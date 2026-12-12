@@ -11,14 +11,13 @@ owner (Michael, the only user) ends up writing Breakout. Read `AGENTS.md` first,
 
 ## Where things stand
 
-**The first slice is complete, `main` is green, and nothing is in flight.** The owner asked to let
-all tasks finish and then stop: **do not start new work (modules 3 to 10 included) until the owner
-says so.** The open question put to them is whether to build on now or first work through modules 0
-to 2 themselves; the orchestrator recommended the latter.
+**The first slice is complete, `main` is green, and nothing is in flight.** The owner tried the app
+("it looks good") and asked for two tickets: T-041 and T-040 were done and merged on 2026-12-12.
+They asked for exactly those two, so **ask before starting more work (modules 3 to 10 included).**
 
-On `main` (commit 8583d2c and this file's commit), all run by the orchestrator:
+On `main` (the merge of T-040 and this file's commit), all run by the orchestrator:
 
-- `npm test`: 994 tests pass, none skipped (with the local 64tass built).
+- `npm test`: 1012 tests pass, none skipped (with the local 64tass built).
 - `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`: pass.
 - `npm run test:browser`: passes.
 - `node scripts/walk-lessons.mjs <out-dir>`: completes all 13 lessons in Chromium, 0 notes.
@@ -33,7 +32,9 @@ What exists:
 - **Workbench:** editor with address/bytes gutter, Assemble & run, C64 in a web worker, registers,
   memory, watch, stack (T-005).
 - **Debugger:** breakpoints, Step, Over, Back (up to 1000 moves or 16 MB), "Run to my code", paused
-  note, trace, per-line cycle counts (T-006).
+  note, trace, per-line cycle counts (T-006). "Assemble & step" (the `❚▶ Step` button) starts the
+  program paused on its first instruction, and "To rts" runs to its final `rts` (T-041). One
+  condition for all breakpoints, e.g. `x = $27`, in the field under the C64's buttons (T-040).
 - **Course:** lesson format and check engine (T-004), course pane with predictions, checks on a
   second hidden C64, hints, solution unlock, quizzes, notes, progress in localStorage with
   export/import (T-007, T-021), course map and Leitner review queue (T-009), "Copy for AI chat" with
@@ -41,22 +42,22 @@ What exists:
 - **Content:** 13 lessons, modules 0 to 2 (T-010), with every debugger instruction tried against the
   real app and rewritten (T-030 to T-032).
 
-24 tickets done, 16 decision records accepted.
+26 tickets done, 16 decision records accepted, one proposed (ADR-0017).
 
 ## Open tickets
 
-| Ticket | What                                                                                                 | Note                                                                                                                                              |
-| ------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T-024  | Editor header overflows when the debugger is paused                                                  | Visible at default width: the "Assemble & run" shortcut hint is clipped. Small.                                                                   |
-| T-040  | Stop on a late pass of a loop without pressing ▶ dozens of times                                     | Found while fixing lessons; they work around it with a breakpoint on `rts`.                                                                       |
-| T-041  | Assemble and stop at the first instruction; "Run to my code" after the program returned runs forever | Same origin. The lessons teach "set a breakpoint, then Assemble & run".                                                                           |
-| T-011  | Split the rest into tickets                                                                          | Modules 3 to 10 with the Pong milestone, sprite editor, character-set editor, raster / frame-budget view, SID view, `.prg` export, capstone spec. |
-| T-012  | Emulator accuracy gaps                                                                               | None is in the planned curriculum. Low priority.                                                                                                  |
+| Ticket | What                                                                                              | Note                                                                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T-024  | Editor header overflows when the debugger is paused                                               | Visible at default width. Since T-041 the new `❚▶ Step` button is the part cut off; include it. Small.                                            |
+| T-061  | Over on an instruction that is not a `jsr` runs on instead of stopping after it                   | A bug: `docs/debugger.md` says Over behaves like Step there. Found in T-040. Small.                                                               |
+| T-060  | "Run to my code" is hidden after the program returned, even if its interrupt handler can reach it | Matters from module 7 (raster interrupts).                                                                                                        |
+| T-011  | Split the rest into tickets                                                                       | Modules 3 to 10 with the Pong milestone, sprite editor, character-set editor, raster / frame-budget view, SID view, `.prg` export, capstone spec. |
+| T-012  | Emulator accuracy gaps                                                                            | None is in the planned curriculum. Low priority.                                                                                                  |
 
 ## Next steps, once the owner says go
 
-1. Get the owner's feedback on modules 0 to 2 if they chose to try them first; turn it into tickets.
-2. T-024, T-040, T-041: small, and they affect every lesson that uses the debugger.
+1. Ask the owner to confirm ADR-0017 (see the open questions).
+2. T-061 and T-024: small, and they affect every lesson that uses the debugger.
 3. T-011, then modules 3 to 10. Before content from module 5 on: the lesson format has no keyboard
    or joystick input during check runs. Land that format change, and its support in the course pane,
    before the lessons that use it.
@@ -78,13 +79,14 @@ What exists:
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-060, ADR-0017.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-062, ADR-0018.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run
   to verify. Export-list conflicts (`src/*/index.ts`) are a plain union. Better: run fewer UI
   tickets in parallel (five at once was too many) and merge each before starting the next that
-  touches the same files.
+  touches the same files. T-041 and T-040 were run one after the other this way and both merged
+  without conflicts.
 - **A format change and its consumer built in parallel broke `main`** (quiz-only lesson 0.1 versus
   the course pane). Land format changes before starting the UI that reads them.
 - **Run the browser test and the lesson walk on `main` after every UI merge.** Chromium is in
@@ -110,12 +112,13 @@ Checks: `npm test`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm r
 
 ## Open questions for the owner
 
-- **Build on now, or try modules 0 to 2 first?** Asked on 2026-12-12; no answer yet.
+- **ADR-0017 (one register condition for all breakpoints) is `proposed`.** It is implemented and
+  merged (T-040); the owner was told they can have a say before it is accepted. Asked on 2026-12-12.
 - **Three decisions were made by the orchestrator as defaults and never confirmed:** the stack
   (ADR-0005), our own assembler with 64tass syntax (ADR-0006), and original ROMs fetched locally
   (ADR-0007). ADR-0008 to 0016 were accepted by the orchestrator on subagent proposals.
 - **The mockups' "Reference" tab** (an instruction reference in the course pane) is in no ticket.
-- **Old worktrees:** 17 worktrees and their merged `t3/*` branches under
+- **Old worktrees:** 19 worktrees and their merged `t3/*` branches under
   `~/.t3/worktrees/c64programming-course/` have not been cleaned up. Every branch is merged into
   `main`. Ask the owner before deleting them.
 
@@ -136,8 +139,11 @@ Checks: `npm test`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm r
 
 ## Known behaviour worth knowing
 
-- A lesson program finishes within one frame and returns to BASIC. To debug it: set a breakpoint in
-  the gutter, then Assemble & run. Step after a plain run walks through the KERNAL.
+- A lesson program finishes within one frame and returns to BASIC. To debug it: press `❚▶ Step`
+  (Assemble & step), or set a breakpoint in the gutter and then Assemble & run. Step after a plain
+  run walks through the KERNAL.
+- The breakpoint condition applies to every breakpoint, is emptied when the learner moves to another
+  exercise, and is not saved. Assemble & step has no keyboard shortcut.
 - While the C64 runs, registers and memory refresh 10 times a second (T-023); while paused they are
   exact and immediate.
 - While paused, the picture is drawn from memory as it is now. A program that changes video

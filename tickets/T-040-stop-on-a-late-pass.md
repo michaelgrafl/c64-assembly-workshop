@@ -1,7 +1,7 @@
 ---
 id: T-040
 title: Stop on a late pass of a loop without pressing Run dozens of times
-status: review
+status: done
 depends: [T-006]
 decisions: [ADR-0016, ADR-0017]
 ---
@@ -84,3 +84,9 @@ Open:
 - One condition for all breakpoints; a per-breakpoint condition or a memory condition can come
   later if a lesson needs it (ADR-0017).
 
+
+### 2026-12-12 orchestrator
+Reviewed the worker-side diff (`condition.ts`, `host.ts`, `debug.ts`, `protocol.ts`) and ADR-0017,
+and merged to main without conflicts. On main: 1012 tests pass with none skipped, lint, typecheck,
+format check and build pass, `npm run test:browser` passes and the lesson walk completes all 13
+lessons with 0 notes. Done. ADR-0017 stays `proposed` until the owner confirms it. Follow-up: T-061.
