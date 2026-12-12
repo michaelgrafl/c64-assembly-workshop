@@ -73,5 +73,5 @@ The learner can download what they wrote and run it on a real C64 or in another 
 - Not tried on a real C64 or in VICE; the evidence is the emulator run and the 64tass equality.
 - Multi-file projects (T-071) and project lessons (T-073): the export takes whatever the Workbench
   assembles, so it follows them; if a project gets its own name, pass it instead of `prgFileName`.
-- File names longer than 16 characters (e.g. `text-from-a-table.prg`) are fine on a PC; a disk
-  image tool truncates them to the 16-character CBM limit.
+- Names are not shortened (e.g. `text-from-a-table.prg`, 17 characters). Whether that matters
+  when copying the file onto a disk image (CBM file-name length) was not checked.
