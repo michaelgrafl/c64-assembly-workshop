@@ -28,6 +28,7 @@ import { HintLadder, SolutionPanel } from '../course/Hints';
 import { LessonBoundary } from '../course/LessonBoundary';
 import { Markdown } from '../course/Markdown';
 import { Predictions } from '../course/Predictions';
+import { ProjectBrief, ProjectHints } from '../course/ProjectView';
 import { Quiz } from '../course/Quiz';
 import { courseLessons, progressStore } from '../course/progressStore';
 import { routeHref } from '../useHashRoute';
@@ -38,6 +39,11 @@ export interface CheckState {
   /** The latest check run of the exercise on screen, this session. */
   response: CheckResponse | null;
   error?: string;
+  /**
+   * T-073: in a project, this session's latest results per milestone id, and the milestone whose
+   * tests are running now (null when none).
+   */
+  project?: { responses: Record<string, CheckResponse>; testing: string | null };
 }
 
 interface Props {
@@ -50,9 +56,12 @@ interface Props {
 
 const TABS = ['Lesson', 'Hints', 'Notes'] as const;
 type Tab = (typeof TABS)[number];
+/** T-073: a project's tabs; its Brief takes the place of the Lesson tab. */
+const PROJECT_TABS: Record<Tab, string> = { Lesson: 'Brief', Hints: 'Hints', Notes: 'Notes' };
 
 export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
+  const project = !!lesson.project;
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
   return (
     <section className="pane" aria-label="Course">
@@ -66,19 +75,31 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
               aria-selected={t === tab}
               onClick={() => setTab(t)}
             >
-              {t}
+              {project ? PROJECT_TABS[t] : t}
             </button>
           </span>
         ))}
       </div>
       <div className="body course">
-        <StepBar lesson={lesson} lp={lp} onGo={(s) => act(goToStep(lesson, s))} />
+        {!project && <StepBar lesson={lesson} lp={lp} onGo={(s) => act(goToStep(lesson, s))} />}
         {/* A lesson the UI cannot display shows a message here instead of breaking the app. */}
         <LessonBoundary
           key={`${lesson.id}/${lp.step}/${tab}`}
-          what={`Lesson ${lesson.id}, ${tab === 'Lesson' ? STEP_TITLES[lp.step] : tab}`}
+          what={`Lesson ${lesson.id}, ${tab === 'Lesson' ? (project ? 'Brief' : STEP_TITLES[lp.step]) : tab}`}
         >
-          {tab === 'Lesson' && (
+          {project && tab === 'Lesson' && (
+            <ProjectBrief
+              lesson={lesson}
+              lp={lp}
+              check={check}
+              act={act}
+              onHints={() => setTab('Hints')}
+            />
+          )}
+          {project && tab === 'Hints' && (
+            <ProjectHints lesson={lesson} lp={lp} check={check} act={act} trace={trace} />
+          )}
+          {!project && tab === 'Lesson' && (
             <LessonTab
               lesson={lesson}
               lp={lp}
@@ -87,7 +108,7 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
               onHints={() => setTab('Hints')}
             />
           )}
-          {tab === 'Hints' && (
+          {!project && tab === 'Hints' && (
             <HintsTab lesson={lesson} lp={lp} check={check} act={act} trace={trace} />
           )}
         </LessonBoundary>

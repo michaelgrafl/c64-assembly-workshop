@@ -120,4 +120,40 @@ export interface Lesson {
   introduces: Introduces;
   /** Every `.asm` file in the lesson directory, by name relative to it. */
   files: Record<string, string>;
+  /**
+   * T-073 (ADR-0021): present when the lesson is a project. Its brief is then the one section
+   * (`make`), and `exercises.make` carries the project's file set (starter, files, library).
+   */
+  project?: Project;
+}
+
+/** T-073 (ADR-0021): a project lesson: a brief and milestones, each with its own tests. */
+export interface Project {
+  /** Markdown: the spec. */
+  brief: string;
+  /** The `.prg` export's file name, e.g. "pong.prg". */
+  export: string;
+  /** In order. */
+  milestones: Milestone[];
+}
+
+export interface Milestone {
+  /** Lower case, digits and dashes; also the directory of its reference solution. */
+  id: string;
+  title: string;
+  /** Markdown. */
+  description: string;
+  /**
+   * The milestone's tests as an exercise on the project's file set: `checks`, `runs`, `hints`,
+   * `run`, with the project's `starter`, `files` and `library`. `solution` and `solutionFiles`
+   * point into the milestone's directory.
+   */
+  exercise: Exercise;
+  /**
+   * The complete reference program up to this milestone: the learner's file name → key of
+   * `Lesson.files` (`paddle.asm` → `paddle/paddle.asm`), the entry first.
+   */
+  solution: Record<string, string>;
+  /** Frames its runs may last together (the plain run if any, plus each scripted run). */
+  frames: number;
 }

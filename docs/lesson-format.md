@@ -149,7 +149,8 @@ exercises:
   the solution. The Hints tab shows every solution file under the learner's names.
 - A `modify` exercise that takes the `run` starter also takes its `files` and `library`, unless it
   lists its own.
-- `uses` and `avoids` look at the starter only.
+- `uses` and `avoids` look at every editable file of the learner's (the starter, `files` and files
+  they added), not at library files (T-100).
 
 ## Checks
 
@@ -174,8 +175,8 @@ when the program returned to BASIC, or when its frames ran out.
 | `flag` | `flag` (`n` `v` `d` `i` `z` `c`), `set` (true/false) | The flag is set or clear. | `Carry flag (C) is set, expected clear` |
 | `returns` | `frames` | The program returned to BASIC within `frames` frames of starting. Needs `stop: return`. | `the program was still running after 3 frames, at $0810 (row.asm line 2)` |
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
-| `uses` | `instruction` | The learner's file contains the instruction (any addressing mode). | `your program never uses dex` |
-| `avoids` | `instruction` | The learner's file does not contain it. | `lines 6 and 12 use inx` |
+| `uses` | `instruction` | One of the learner's files contains the instruction (any addressing mode). | `your program never uses dex` |
+| `avoids` | `instruction` | None of the learner's files contains it. | `lines 6 and 12 use inx`; with several files `fill.asm line 4 uses inx` |
 | `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
@@ -197,8 +198,9 @@ Details:
 - If the run ended badly (still running at the time limit, a crash on a JAM opcode), failing state
   checks say so in brackets, e.g. `X is $00, expected $28 (the program was still running after 50
   frames, at $0812 (row.asm line 5))`.
-- `uses` and `avoids` look only at the learner's file (the exercise's starter), not at included
-  files or the BASIC stub.
+- `uses` and `avoids` look only at the learner's own files: the starter and, in an exercise with
+  several files, every editable file (T-100). Not at library files, other lesson files or the BASIC
+  stub. With more than one learner file the details name the file: `fill.asm line 4 uses inx`.
 - `cycles` counts every CPU cycle between the first instruction and the return, including the RTS,
   cycles the VIC-II steals on bad lines, and time spent in the KERNAL's 60 Hz interrupt handler
   when it fires meanwhile. The count is exactly reproducible, but it is not the sum of the
@@ -355,6 +357,92 @@ only while its screen has focus, never while the learner types in the editor.
   like keys"). A lesson that uses port 1 should say this.
 - The lesson text should still say which keys move the joystick; the line under the C64 screen
   says it too, and how to get the keyboard back.
+
+## Projects
+
+Pong and Breakout are **projects** (T-073, ADR-0021): a brief and an ordered list of milestones,
+each with tests, and no lesson loop. The learner keeps one set of files for the whole project.
+Fixture: `src/course/fixtures/module-5/5.91-project-fixture` (open the app with `?fixtures`).
+
+```
+content/module-6/6.9-pong/
+  lesson.md          front matter with project: + the brief
+  main.asm           the learner's starting files (the starter is the entry)
+  paddle.asm
+  names.asm          a library file: provided, read-only
+  frame-loop/        milestone frame-loop's reference: the complete program up to it
+    main.asm
+  paddle/            milestone paddle's reference
+    main.asm
+    paddle.asm
+  ...
+```
+
+```yaml
+---
+title: Pong
+project:
+  starter: main.asm          # the entry file, required (it may hold little more than * = $0810)
+  files: [paddle.asm]        # optional: more starting files, as in "Several files"
+  library: [names.asm]       # optional: read-only files
+  export: pong.prg           # the name "Export" gives the .prg file
+  stop: frames               # optional defaults for every milestone: entry, frames, stop
+  frames: 50
+  milestones:
+    - id: frame-loop                 # lower case, digits, dashes; also its solution directory
+      title: A frame loop on the raster
+      description: |                 # Markdown, shown under the title
+        Wait for raster line 250 once per frame, forever, and make the border red.
+      checks:                        # as in an exercise; at frames, see Scripted runs
+        - { id: red, title: The border is red at frame 20, kind: memory, range: $d020, equals: 2, after: 20 }
+      hints:
+        - check: red
+          text: Wait for `RASTER` to reach 250, then for it to leave 250, then `jmp` back.
+    - id: paddle
+      title: The paddle follows the joystick
+      description: |
+        ...
+      frames: 40                     # optional: this milestone's own frames and stop
+      runs:                          # scripted runs, as in an exercise
+        - id: left
+          title: With the joystick held left for 10 frames
+          input: [{ frames: 5-14, joy2: left }]
+          checks:
+            - { id: left-steps, title: The paddle moves left, kind: change, address: $fb, amount: -1, every: 6-14 }
+review: [...]                        # optional in a project
+introduces: {...}                    # optional, as in a lesson
+---
+
+The brief: the spec, in Markdown. `##` headings are allowed here (Rules, Screen layout, Files,
+Memory map, What each milestone's tests look at).
+```
+
+- A project has `project` instead of `exercises`, `predictions` and `quiz`. Its body is the brief,
+  not step sections; `#` headings are not allowed in it.
+- **Milestones** are in order. Each has `id`, `title`, `description`, and `checks`, `runs` or
+  both (the same keys and kinds as an exercise; an `assembles` check comes first). `hints` key to
+  the milestone's own check ids. `frames` and `stop` override the project's.
+- **Reference solutions:** milestone `<id>`'s reference is the directory `<id>/`: the complete
+  program up to and including that milestone, under the learner's file names, with the entry file
+  under the starter's name. Library files are not copied there; the project's are used. Copy the
+  previous milestone's directory and change it: each directory stands alone.
+- **Budget:** a milestone's runs may last at most 300 frames together (its plain run when one of
+  its own `checks` needs one, plus every scripted run's frames). At about 5 ms per frame that is
+  1.5 s, and "Assemble & run" can run several milestones. Longer play belongs in the browser walk.
+- **The content tests** (`src/course/content.test.ts`, rules in `projectHarness`,
+  `src/course/project.ts`) require, for every milestone: its reference solution assembles
+  **without errors or warnings** and passes **its own and every earlier milestone's** tests; the
+  **previous milestone's** reference solution (for the first milestone, the starter files)
+  **fails** at least one of its tests. So every milestone asks for something new and none undoes
+  an earlier one.
+
+**In the app** the course pane shows a Brief tab (the brief, then the milestones with their tests),
+Hints (the current milestone's hints, its reference solution and "Copy for AI chat") and Notes.
+The **current milestone** is the first one not passed. "Assemble & run" runs the current
+milestone's tests, then the following milestones' while they pass, then the earlier milestones'
+(a regression shows in red but does not take the pass away). Each milestone's results appear as
+they arrive. A milestone's reference solution unlocks after 3 test runs of it, or once it passed.
+The project is complete when every milestone has passed. "Export" names the file `export`.
 
 ## Hints
 

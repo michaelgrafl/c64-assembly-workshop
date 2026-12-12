@@ -326,15 +326,39 @@ function runProblem(program: AssembleResult, run: RunRecord, options: RunOptions
   }
 }
 
-function sourceLines(program: AssembleResult, main: string, mnemonic: string): number[] {
-  return program.listing
-    .filter((l) => l.file === main && l.mnemonic === mnemonic)
-    .map((l) => l.line);
+/** Lines of the learner's files that use `mnemonic`, by file, in assembly order (T-100). */
+function sourceLines(
+  program: AssembleResult,
+  learner: readonly string[],
+  mnemonic: string,
+): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const l of program.listing) {
+    if (l.mnemonic !== mnemonic || !learner.includes(l.file)) continue;
+    const lines = out.get(l.file) ?? [];
+    if (!lines.includes(l.line)) lines.push(l.line);
+    out.set(l.file, lines);
+  }
+  return out;
 }
 
 function linesText(lines: number[]): string {
   if (lines.length === 1) return `line ${lines[0]}`;
   return `lines ${lines.slice(0, -1).join(', ')} and ${lines[lines.length - 1]}`;
+}
+
+/**
+ * "line 6", or with several learner files "fill.asm line 4 and rows.asm lines 2 and 5"; the
+ * second value is the number of lines.
+ */
+function placesText(found: Map<string, number[]>, nameFiles: boolean): [string, number] {
+  const parts = [...found].map(([file, lines]) =>
+    nameFiles ? `${file} ${linesText(lines)}` : linesText(lines),
+  );
+  const count = [...found.values()].reduce((n, l) => n + l.length, 0);
+  const text =
+    parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  return [text, count];
 }
 
 /** Bytes and first address of the learner's own code (not the BASIC stub). */
@@ -366,7 +390,8 @@ function assemblesDetail(program: AssembleResult, entry: number): string | null 
  * Assemble `main` from `files`, run it on `runner` as `options` say, and evaluate `checks`. Then
  * run it once more for each scripted run (T-070) and evaluate that run's checks; their results
  * follow the exercise's own, each with the run's title. Deterministic: the same files always give
- * the same report.
+ * the same report. `learner` names the learner's own files, which `uses` and `avoids` look at
+ * (T-100); by default the entry file alone.
  */
 export function runChecks(
   runner: ProgramRunner,
@@ -375,10 +400,11 @@ export function runChecks(
   checks: readonly CheckSpec[],
   options: RunOptions,
   runs: readonly ScriptedRun[] = [],
+  learner: readonly string[] = [main],
 ): CheckReport {
   const program = assembleProgram(files, main, options.entry);
   const assembleProblem = assemblesDetail(program, options.entry);
-  const ctx = { runner, program, main, assembleProblem };
+  const ctx = { runner, program, learner, assembleProblem };
   // With scripted runs, the plain run only happens if one of the exercise's own checks needs it.
   const plainRun = runs.length === 0 || checks.some((c) => !STATIC_KINDS.has(c.kind));
   const own = judgeRun(ctx, checks, options, [], plainRun);
@@ -410,7 +436,7 @@ const STATIC_KINDS = new Set<CheckSpec['kind']>(['assembles', 'uses', 'avoids'])
 interface JudgeContext {
   runner: ProgramRunner;
   program: AssembleResult;
-  main: string;
+  learner: readonly string[];
   assembleProblem: string | null;
 }
 
@@ -472,7 +498,7 @@ function sampleTimed(
 
 /** Run the program once (unless `doRun` is false) with `input`, and judge `checks` on that run. */
 function judgeRun(
-  { runner, program, main, assembleProblem }: JudgeContext,
+  { runner, program, learner, assembleProblem }: JudgeContext,
   checks: readonly CheckSpec[],
   options: RunOptions,
   input: readonly InputHold[],
@@ -538,17 +564,15 @@ function judgeRun(
     }
     if (assembleProblem) return r('skipped', 'needs a program that assembles');
     if (check.kind === 'uses' || check.kind === 'avoids') {
-      const lines = sourceLines(program, main, check.instruction);
+      const found = sourceLines(program, learner, check.instruction);
+      const [places, count] = placesText(found, learner.length > 1);
       if (check.kind === 'uses') {
-        return lines.length
-          ? r('pass', `${linesText(lines)}: ${check.instruction}`)
+        return found.size
+          ? r('pass', `${places}: ${check.instruction}`)
           : r('fail', `your program never uses ${check.instruction}`);
       }
-      return lines.length
-        ? r(
-            'fail',
-            `${linesText(lines)} ${lines.length === 1 ? 'uses' : 'use'} ${check.instruction}`,
-          )
+      return found.size
+        ? r('fail', `${places} ${count === 1 ? 'uses' : 'use'} ${check.instruction}`)
         : r('pass', `no ${check.instruction} in your program`);
     }
     if (!run || !run.start) {

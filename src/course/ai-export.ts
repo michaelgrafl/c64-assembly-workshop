@@ -35,6 +35,8 @@ export interface AiExportLesson {
   title: string;
   /** "Make", "Modify", … */
   stepTitle: string;
+  /** T-073: replaces "<stepTitle> step" in the heading, e.g. "project, milestone 2 of 6". */
+  part?: string;
   /** The step's text from the lesson: the task. Markdown. */
   task: string;
   /** The exercise's checks, to find the memory the failing ones look at. */
@@ -130,7 +132,8 @@ export function aiChatExport(input: AiExportInput): string {
   const out: string[] = [OPENING[input.mode], '', setupText(input)];
 
   if (lesson) {
-    out.push('', `## Lesson ${lesson.id}: ${lesson.title} (${lesson.stepTitle} step)`, '');
+    const part = lesson.part ?? `${lesson.stepTitle} step`;
+    out.push('', `## Lesson ${lesson.id}: ${lesson.title} (${part})`, '');
     out.push(lesson.task.trim());
   }
 
@@ -468,6 +471,11 @@ export interface ExerciseExportArgs {
   /** The visible machine, when the learner paused it: replaces the check run's end state. */
   paused?: AiExportMachine | null;
   trace?: readonly TraceEntry[] | null;
+  /**
+   * T-073: in a project (step `make`), the milestone the learner works on: its description, tests
+   * and hints are exported, with the brief as the task. `ep` and `response` are the milestone's.
+   */
+  milestone?: string;
 }
 
 /**
@@ -490,10 +498,16 @@ function exportFiles(
 
 /** The export input for a lesson exercise, from what the course pane has at hand. */
 export function exerciseExportInput(a: ExerciseExportArgs): AiExportInput {
-  const e = a.lesson.exercises[a.step];
-  if (!e) throw new Error(`lesson ${a.lesson.id} has no ${a.step} exercise`);
+  const files = a.lesson.exercises[a.step];
+  if (!files) throw new Error(`lesson ${a.lesson.id} has no ${a.step} exercise`);
+  // T-073: a project's milestone has its own tests and hints on the project's files.
+  const ms = a.lesson.project?.milestones ?? [];
+  const index = a.milestone === undefined ? -1 : ms.findIndex((m) => m.id === a.milestone);
+  const milestone = ms[index] ?? null;
+  const e = milestone?.exercise ?? files;
   const program = assembleExercise(a.lesson, a.step, a.code);
-  const response = a.response?.step === a.step ? a.response : null;
+  const response =
+    a.response?.step === a.step && a.response.milestone === a.milestone ? a.response : null;
   const fresh = response !== null && sameBytes(response.prg, program.prg);
   const results: AiExportResults | null = response
     ? {
@@ -520,13 +534,18 @@ export function exerciseExportInput(a: ExerciseExportArgs): AiExportInput {
       id: a.lesson.id,
       title: a.lesson.title,
       stepTitle: STEP_TITLES[a.step],
-      task: a.lesson.sections.find((s) => s.step === a.step)?.markdown ?? '',
+      ...(milestone ? { part: `a project, milestone ${index + 1} of ${ms.length}` } : {}),
+      task:
+        (a.lesson.sections.find((s) => s.step === a.step)?.markdown ?? '') +
+        (milestone
+          ? `\n\n### Milestone ${index + 1} of ${ms.length}: ${milestone.title}\n\n${milestone.description.trim()}`
+          : ''),
       checks: e.checks,
       revealedHints: a.ep.hints.flatMap((i) => (e.hints[i] ? [e.hints[i].text] : [])),
     },
-    files: exportFiles(a.lesson, e, a.code, program),
-    main: e.starter,
-    ...(e.library?.length ? { readOnly: e.library } : {}),
+    files: exportFiles(a.lesson, files, a.code, program),
+    main: files.starter,
+    ...(files.library?.length ? { readOnly: files.library } : {}),
     program,
     startedWith: 'RUN',
     results,

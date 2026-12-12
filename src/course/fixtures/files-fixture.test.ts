@@ -1,10 +1,12 @@
 // The T-071 fixture lesson: an exercise in several files, one of them a read-only library, and a
 // multi-file reference solution (ADR-0019).
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Mnemonic } from '../../assembler';
 import type { ProgramRunner } from '../../checks';
 import { nodeRunner } from '../../checks/runner-node';
 import { assembleExercise, runCheckRequest } from '../check-service';
 import { checkExercise, checkSolution } from '../exercise';
+import type { Lesson } from '../lesson';
 import { parseLesson } from '../parse';
 import {
   emptyProgress,
@@ -114,6 +116,55 @@ describe('fixture lesson 2.90 (several files)', () => {
         'names.asm': 'BORDER = $d021\n',
       }).passed,
     ).toBe(true);
+  });
+});
+
+describe('uses and avoids over every file of the learner (T-100)', () => {
+  const make = lesson.exercises.make!;
+  const variant = (kind: 'uses' | 'avoids', instruction: Mnemonic): Lesson => ({
+    ...lesson,
+    exercises: {
+      ...lesson.exercises,
+      make: {
+        ...make,
+        checks: [make.checks[0]!, { id: 'k', title: 'k', kind, instruction }],
+      },
+    },
+  });
+  const code = { 'rows.asm': lesson.files['rows.asm']!, 'fill.asm': FILL };
+  const result = (l: Lesson) => checkExercise(runner, l, 'make', code).results[1]!;
+
+  it('an instruction only in fill.asm satisfies uses', () => {
+    expect(result(variant('uses', 'inx'))).toMatchObject({
+      status: 'pass',
+      detail: 'fill.asm line 4: inx',
+    });
+    expect(result(variant('uses', 'dex'))).toMatchObject({
+      status: 'fail',
+      detail: 'your program never uses dex',
+    });
+  });
+
+  it('an instruction only in fill.asm fails avoids, with the file named', () => {
+    expect(result(variant('avoids', 'inx'))).toMatchObject({
+      status: 'fail',
+      detail: 'fill.asm line 4 uses inx',
+    });
+    expect(result(variant('avoids', 'jsr'))).toMatchObject({
+      status: 'fail',
+      detail: 'rows.asm line 5 uses jsr',
+    });
+    expect(result(variant('avoids', 'rts'))).toMatchObject({
+      status: 'fail',
+      detail: 'rows.asm line 6 and fill.asm line 7 use rts',
+    });
+  });
+
+  it("judges the reference solution's files under the learner's names", () => {
+    expect(checkSolution(runner, variant('uses', 'inx'), 'make').results[1]).toMatchObject({
+      status: 'pass',
+      detail: 'fill.asm line 5: inx',
+    });
   });
 });
 

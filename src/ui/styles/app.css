@@ -1544,3 +1544,72 @@ textarea.copy-text {
 .top button.pill[aria-disabled='true']:hover {
   color: var(--dim);
 }
+
+/* T-073: a project's brief and milestones (mockup 4) */
+.brief {
+  margin-bottom: 6px;
+}
+.brief summary {
+  cursor: pointer;
+  color: var(--dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 6px;
+}
+.milestones {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.milestone {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.milestone.current {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.milestone.regressed {
+  border-color: #6b3a33;
+  background: var(--bad-bg);
+}
+.milestone-head {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 13px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.milestone-head i {
+  font-style: normal;
+  font-weight: 700;
+  width: 14px;
+  flex: none;
+  color: var(--dim);
+}
+.milestone.passed .milestone-head i {
+  color: var(--ok);
+}
+.milestone.current .milestone-head i {
+  color: var(--accent);
+}
+.milestone.regressed .milestone-head i {
+  color: var(--bad);
+}
+.milestone-body {
+  padding: 0 10px 10px 33px;
+}
+.mod-lessons .proj-tag {
+  color: var(--accent);
+  font-size: 11px;
+  margin-left: 4px;
+}

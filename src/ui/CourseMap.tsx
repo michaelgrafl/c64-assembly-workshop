@@ -65,10 +65,25 @@ function ModuleCard({ view, progress }: { view: ModuleView; progress: Progress }
               <li key={l.id} className={done ? 'ok' : lp ? 'on' : undefined}>
                 <a
                   href={routeHref.lesson(l.id)}
-                  title={done ? 'complete' : lp ? `at ${STEP_TITLES[lp.step]}` : 'not started'}
+                  title={
+                    done
+                      ? 'complete'
+                      : lp
+                        ? l.project
+                          ? 'started'
+                          : `at ${STEP_TITLES[lp.step]}`
+                        : 'not started'
+                  }
                 >
                   <b>{l.id}</b> {l.title}
                 </a>
+                {l.project && (
+                  <span className="proj-tag" title="A project: a brief and milestones with tests">
+                    project ·{' '}
+                    {l.project.milestones.filter((m) => lp?.milestones?.[m.id]?.passed).length} /{' '}
+                    {l.project.milestones.length} milestones
+                  </span>
+                )}
                 {done && <span aria-label="complete">✓</span>}
               </li>
             );

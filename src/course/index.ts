@@ -53,4 +53,7 @@ export {
 } from './ai-export';
 export * from './review';
 export * from './map';
+// T-073: project lessons
+export * from './project';
+export { MILESTONE_FRAMES } from './parse-project';
 export { MODULES, LANDMARKS, type CourseModule, type Landmark } from './modules';

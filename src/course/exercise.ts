@@ -11,7 +11,7 @@ import {
   type CheckResult,
   type ProgramRunner,
 } from '../checks';
-import { editableFiles, programFiles, solutionProgramFiles } from './files';
+import { editableFiles, programFiles, solutionOthers, solutionProgramFiles } from './files';
 import type { Exercise, ExerciseStep, Hint, Lesson, Measure, Prediction } from './lesson';
 
 function exercise(lesson: Lesson, step: ExerciseStep): Exercise {
@@ -42,13 +42,15 @@ export function checkExercise(
   code?: string | Record<string, string>,
 ): CheckReport {
   const e = exercise(lesson, step);
+  const editable = editableFiles(lesson, e, code ?? lesson.files[e.starter] ?? '');
   return runChecks(
     runner,
-    learnerProgramFiles(lesson, e, code),
+    programFiles(lesson, e, editable),
     e.starter,
     e.checks,
     e.run,
     e.runs,
+    Object.keys(editable),
   );
 }
 
@@ -59,7 +61,16 @@ export function checkSolution(
   step: ExerciseStep,
 ): CheckReport {
   const e = exercise(lesson, step);
-  return runChecks(runner, solutionProgramFiles(lesson, e), e.solution, e.checks, e.run, e.runs);
+  const learner = [e.solution, ...Object.keys(solutionOthers(lesson, e))];
+  return runChecks(
+    runner,
+    solutionProgramFiles(lesson, e),
+    e.solution,
+    e.checks,
+    e.run,
+    e.runs,
+    learner,
+  );
 }
 
 /** Address of the instruction a measure counts, or an explanation why there is none. */

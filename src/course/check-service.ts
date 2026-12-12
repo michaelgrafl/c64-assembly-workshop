@@ -12,6 +12,7 @@ import {
 } from '../checks';
 import { checkExercise, learnerProgramFiles, measurePredictions, type Measured } from './exercise';
 import type { ExerciseStep, Lesson } from './lesson';
+import { checkMilestone } from './project';
 
 export interface CheckRequest {
   lesson: string;
@@ -23,12 +24,16 @@ export interface CheckRequest {
   code: string | Record<string, string>;
   /** Also measure the lesson's predictions on this code (the Run exercise). */
   measure: boolean;
+  /** T-073: in a project (step `make`), run this milestone's tests. */
+  milestone?: string;
 }
 
 /** A CheckReport cut down to what the UI needs, cheap to send between threads. */
 export interface CheckResponse {
   lesson: string;
   step: ExerciseStep;
+  /** T-073: the milestone whose tests ran, in a project. */
+  milestone?: string;
   passed: boolean;
   results: CheckResult[];
   /** The learner's diagnostics (none from the generated BASIC stub). */
@@ -57,11 +62,15 @@ export function runCheckRequest(
   const t0 = now();
   const lesson = lessons.find((l) => l.id === req.lesson);
   if (!lesson) throw new Error(`no lesson ${req.lesson}`);
-  const report = checkExercise(runner, lesson, req.step, req.code);
+  const report =
+    req.milestone !== undefined
+      ? checkMilestone(runner, lesson, req.milestone, req.code)
+      : checkExercise(runner, lesson, req.step, req.code);
   const measured = req.measure ? measurePredictions(runner, lesson, req.code) : null;
   return {
     lesson: req.lesson,
     step: req.step,
+    ...(req.milestone !== undefined ? { milestone: req.milestone } : {}),
     passed: report.passed,
     results: report.results,
     diagnostics: report.program.diagnostics.filter((d) => d.file !== STUB_FILE),

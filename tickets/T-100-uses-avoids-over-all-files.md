@@ -1,7 +1,7 @@
 ---
 id: T-100
 title: The `uses` and `avoids` checks look at every file of the learner's, not only the entry
-status: todo
+status: review
 depends: [T-071]
 decisions: [ADR-0011, ADR-0019]
 ---
@@ -27,3 +27,22 @@ look only at the entry file (the starter), so a learner who writes the loop in `
 - Existing content tests pass unchanged.
 
 ## Log
+
+### 2026-12-12 (implementation agent)
+
+- `runChecks` takes the learner's file names as a last optional argument (default: the entry file
+  alone, so every existing caller and test behaves as before). `uses` / `avoids` collect matching
+  lines from every one of those files; with more than one learner file the detail names the file
+  (`fill.asm line 4 uses inx`, `rows.asm line 6 and fill.asm line 7 use rts`); with one file the
+  text is unchanged (`line 6 uses inx`).
+- `checkExercise` passes the names of the learner's editable files (entry, `files`, files they
+  added; never library files); `checkSolution` passes the solution's entry and its other files under
+  the learner's names.
+- `docs/lesson-format.md`: the `uses`/`avoids` rows, the details paragraph and "Several files".
+- Verified: three new tests in `src/course/fixtures/files-fixture.test.ts` on the 2.90 fixture
+  (`uses inx` passes from `fill.asm`; `avoids inx` fails naming `fill.asm line 4`; the solution is
+  judged under the learner's names). `npx vitest run src/course/content.test.ts src/course/fixtures
+  src/checks/checks.test.ts`: 176 pass, existing content tests unchanged. typecheck, eslint and
+  prettier on the changed files pass.
+- Open: ADR-0019's consequence "`uses` and `avoids` still look at the entry file only" is now out of
+  date; the orchestrator may note that when accepting it (I left the ADR text alone).

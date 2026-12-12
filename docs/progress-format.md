@@ -29,6 +29,7 @@ interface LessonProgress {
   files?: { run?: Files; modify?: Files; make?: Files };   // T-071: the learner's other files, see below
   predictions: Record<string, { guess: string; locked: boolean }>;  // by prediction id
   exercises: { run?: ExerciseProgress; modify?: ExerciseProgress; make?: ExerciseProgress };
+  milestones?: Record<string, ExerciseProgress>;   // T-073: a project's milestones, by id
   quiz?: Record<string, QuizAnswer>; // by question id (lesson.quiz); optional, added by T-021
   scratch?: string;                  // the scratchpad of a lesson with nothing to run; missing = starter
   notes: string;
@@ -60,8 +61,8 @@ interface QuizAnswer {
 }
 ```
 
-`review` (T-009), `quiz` and `scratch` (T-021) and `files` (T-071) are optional fields added to
-version 1 (ADR-0013): data without them is valid, and an app that predates them drops them on load.
+`review` (T-009), `quiz` and `scratch` (T-021), `files` (T-071) and `milestones` (T-073) are
+optional fields added to version 1 (ADR-0013): data without them is valid, and an app that predates them drops them on load.
 
 **Files of an exercise (T-071, ADR-0019).** `type Files = Record<string, string>`: file name → text
 of every editable file of the exercise **except the entry file** (the starter, whose text is
@@ -71,6 +72,13 @@ equal the starters (same names, order and text). Read-only library files and the
 stored. A one-file exercise never has it, so every document written before T-071 means the same
 (test: "loads a version 1 document as the app before T-071 wrote it" in `progress.test.ts`).
 
+**Projects (T-073, ADR-0021).** A project lesson keeps its one set of files where a Make
+exercise's are: the entry file's text in `code.make`, the others in `files.make`, with the same
+rules. `milestones[id]` holds each milestone's test runs like an exercise's: `attempts` counts the
+runs of its tests, `passed` stays true once they all passed, `results` are the latest. Hint indexes
+refer to the milestone's `hints`. `exercises.make` counts "Assemble & run" attempts and is `passed`
+once every milestone has passed; `done` is then `["make"]`.
+
 ## Rules the app applies
 
 - A reading step (Recall, Learn) is done when the learner presses Continue; Predict when every
@@ -78,7 +86,7 @@ stored. A one-file exercise never has it, so every document written before T-071
   checks pass. A step with quiz questions also needs each of them **settled**: answered right, or
   its answer shown. A reading step is marked done as soon as its last question is settled.
 - A lesson is complete when every exercise has passed and every quiz question is settled; a lesson
-  without exercises (0.1) when its quiz is.
+  without exercises (0.1) when its quiz is; a project when every milestone has passed.
 - Quiz questions are shown one at a time and judged with `checkAnswer` when the learner presses
   Check (or Enter, or picks a choice). An answer not written in the notation the question asks for
   (`$05` for "in decimal") is not judged and does not count as a try. A wrong answer can be tried

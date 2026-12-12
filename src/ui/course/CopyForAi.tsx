@@ -26,6 +26,8 @@ interface Props {
   response: CheckResponse | null;
   /** The debugger's recent execution trace (T-006), when there is one. */
   trace?: readonly TraceEntry[] | null;
+  /** T-073: the project milestone the learner works on (`ep` and `response` are its own). */
+  milestone?: string;
 }
 
 type Outcome = { kind: 'copied' } | { kind: 'manual'; text: string; why: string } | null;
@@ -52,7 +54,7 @@ async function pausedState(
   return { when: `(I paused it at ${where})`, cpu: s.cpu, memory };
 }
 
-export function CopyForAi({ lesson, step, code, ep, response, trace }: Props) {
+export function CopyForAi({ lesson, step, code, ep, response, trace, milestone }: Props) {
   const machine = useMachine();
   const [mode, setMode] = useState<AiMode>('hints');
   const [withTrace, setWithTrace] = useState(false);
@@ -65,7 +67,16 @@ export function CopyForAi({ lesson, step, code, ep, response, trace }: Props) {
     setBusy(true);
     let text = '';
     try {
-      const args = { mode, lesson, step, code, ep, response, trace: withTrace ? trace : null };
+      const args = {
+        mode,
+        lesson,
+        step,
+        code,
+        ep,
+        response,
+        trace: withTrace ? trace : null,
+        ...(milestone !== undefined ? { milestone } : {}),
+      };
       const program = exerciseExportInput(args).program;
       const inProgram = (pc: number) => {
         const loc = program.addressToLine.get(pc);

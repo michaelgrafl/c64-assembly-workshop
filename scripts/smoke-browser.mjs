@@ -40,6 +40,7 @@ const { interruptSmoke } = await import('./smoke-interrupts.mjs');
 const { exportSmoke } = await import('./smoke-export.mjs');
 const { filesSmoke } = await import('./smoke-files.mjs');
 const { joystickSmoke } = await import('./smoke-joystick.mjs');
+const { projectSmoke } = await import('./smoke-project.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -118,6 +119,13 @@ try {
     // T-071: an exercise in several files, a breakpoint in the second one.
     await filesSmoke({ browser, url, check });
     await joystickSmoke({ browser, url, check }); // T-066: the Keys menu set by the exercise
+    // T-073: a project lesson: brief, milestones, tests per milestone (args: --project-screenshot).
+    await projectSmoke({
+      browser,
+      url,
+      check,
+      screenshotDir: args.includes('--project-screenshot') ? `${root}docs/progress` : null,
+    });
   }
   // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
   if (!mapOnly && !debuggerOnly) {

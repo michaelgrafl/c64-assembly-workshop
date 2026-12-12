@@ -272,6 +272,17 @@ export function checkSolution(runner, lesson, step): CheckReport;
 export function measurePredictions(runner, lesson, code?: string): { id: string; actual: number | null; problem?: string }[];
 export function formatAnswer(prediction: Prediction, value: number): string;     // "$28" or "40"
 export function hintsFor(exercise, results?, diagnostics?): Hint[];              // reveal order
+
+// T-073 (ADR-0021): a project lesson has `project` (brief, export name, milestones); its file set
+// is `exercises.make` and its brief the one section. parse-project.ts parses it; project.ts:
+export interface Milestone { id; title; description; exercise: Exercise;  // its tests on the project's files
+                             solution: Record<string, string>; frames: number }  // learner name → lesson file
+export function checkMilestone(runner, lesson, id, code?): CheckReport;
+export function checkMilestoneSolution(runner, lesson, solution: Milestone, tests: Milestone): CheckReport;
+export function projectHarness(runner, lesson): string[];        // the content rules; [] = all good
+export function currentMilestone(lesson, lp): number;           // first not passed
+export function nextMilestoneToTest(lesson, current, tested): number | null;  // order of one run
+// LessonUpdates: recordMilestoneRun, revealMilestoneHint, seeMilestoneSolution.
 ```
 
 ### Progress and the check service (T-007)
@@ -296,7 +307,8 @@ export class ProgressStore { constructor(storage: KeyValueStorage | null); get()
 
 // check-service.ts: what the check machine (a second web worker) answers
 export function runCheckRequest(runner, lessons, req: CheckRequest): CheckResponse;
-export interface CheckRequest { lesson: string; step: ExerciseStep; code: string | Record<string, string>; measure: boolean }
+export interface CheckRequest { lesson: string; step: ExerciseStep; code: string | Record<string, string>; measure: boolean;
+                                milestone?: string }   // T-073: run that milestone's tests (a project)
 export interface CheckResponse { passed; results: CheckResult[]; diagnostics; prg; outcome; cycles; measured; ms;
                                  end: { memory; cpu; start } | null }   // end state of the check run (T-008)
 export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches (code as in CheckRequest)

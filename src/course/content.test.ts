@@ -8,6 +8,7 @@ import { nodeRunner } from '../checks/runner-node';
 import { loadCourse } from './content';
 import { checkExercise, checkSolution, measurePredictions } from './exercise';
 import { EXERCISE_STEPS } from './lesson';
+import { projectHarness } from './project';
 import { answerText, checkAnswer } from './questions';
 
 let runner: ProgramRunner;
@@ -31,9 +32,15 @@ describe('content', () => {
   });
 
   describe.each(lessons.map((l) => [`${l.id} ${l.title}`, l] as const))('%s', (_, lesson) => {
+    if (lesson.project) {
+      // T-073 (ADR-0021): the harness rules for projects, milestone by milestone.
+      it('project: every milestone solution passes its own and earlier tests; the one before fails', () => {
+        expect(projectHarness(runner, lesson)).toEqual([]);
+      });
+    }
     for (const step of EXERCISE_STEPS) {
       const e = lesson.exercises[step];
-      if (!e) continue;
+      if (!e || lesson.project) continue;
 
       it(`${step}: the reference solution assembles cleanly and passes every check`, () => {
         const report = checkSolution(runner, lesson, step);
@@ -56,8 +63,9 @@ describe('content', () => {
     }
 
     it('questions: has a review bank, and every shown answer counts as right', () => {
+      // Review questions are optional in a project (ADR-0021).
       expect(lesson.review.length, `${lesson.dir} needs review questions`).toBeGreaterThanOrEqual(
-        3,
+        lesson.project ? 0 : 3,
       );
       const questions = [...Object.values(lesson.quiz).flat(), ...lesson.review];
       for (const q of questions) {
