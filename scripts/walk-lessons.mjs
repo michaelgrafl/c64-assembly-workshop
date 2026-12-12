@@ -61,7 +61,10 @@ try {
     await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
     await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
     for (const step of l.steps) {
-      await page.getByRole('button', { name: step, exact: true }).click();
+      await page
+        .getByRole('region', { name: 'Course' })
+        .getByRole('button', { name: step, exact: true })
+        .click();
       await page.locator('.steptitle', { hasText: step }).waitFor();
       if (await page.getByRole('alert').count()) note(l.id, step, 'an alert is shown');
 

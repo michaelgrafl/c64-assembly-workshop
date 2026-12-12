@@ -35,9 +35,11 @@ owner (Michael, the only user) ends up writing Breakout. Read `AGENTS.md` first,
   the course pane). Land format changes before starting the UI that reads them.
 - Subagents run without the local 64tass build, so they report "125 skipped". On `main`, with
   `.toolchain/64tass` built, nothing is skipped.
-- The orchestrator has not been running the Playwright browser test on `main` (it needs
-  `npm run browser:install`, about 300 MB into `.toolchain/`). Do this once the integrations below
-  land, before calling the first slice done.
+- Chromium for the browser test is installed in `.toolchain/ms-playwright` on this machine. Run
+  `npm run test:browser` and the lesson walk on `main` after every UI merge: the walk script broke
+  once because a merged branch renamed a button.
+- A test that documents a bug ("can stop twice") fails when another ticket fixes the bug. Expected;
+  flip the assertion.
 
 ## Setup on a fresh clone
 
@@ -52,51 +54,43 @@ npm run dev
 Checks: `npm test`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm run format:check`,
 `npm run test:browser`.
 
-## State of `main` (commit 2282ac2)
+## State of `main`
 
-**`main` crashes on start**: the app opens lesson 0.1, a quiz-only lesson, and the course pane
-throws "lesson 0.1 has no exercise". Two tests in `src/ui/App.test.tsx` fail for that reason; the
-other 920 pass, and lint, typecheck, format check and build pass. The fix is T-021, finished on its
-branch and being integrated (below).
+**`main` is green and the first slice is complete** (2026-12-12, after merging T-021 and T-006):
+981 tests pass with none skipped (local 64tass built), lint, typecheck, format check and build pass,
+`npm run test:browser` passes, and `node scripts/walk-lessons.mjs <out-dir>` completes all 13
+lessons in Chromium with 0 notes. All of this was run by the orchestrator on `main`.
 
 Done and merged: scaffold (T-001), emulator core floooh/chips as WebAssembly (T-002), assembler with
 a 64tass-compatible syntax (T-003, cross-checked against real 64tass in T-013), lesson format and
-check engine (T-004), workbench (T-005), course pane and progress storage (T-007), "Copy for AI
-chat" (T-008), course map and review queue (T-009), 13 lessons for modules 0 to 2 (T-010), live
-keyboard (T-014), memory-write highlighting (T-015), exact breakpoints and steps under video-chip
-stalls (T-016).
+check engine (T-004), workbench (T-005), debugger with step back (T-006), course pane and progress
+storage (T-007), "Copy for AI chat" with the debugger trace (T-008, T-019), course map and review
+queue (T-009), 13 lessons for modules 0 to 2 (T-010), live keyboard (T-014), memory-write
+highlighting (T-015), exact breakpoints and steps under video-chip stalls (T-016), quiz questions
+and quiz-only lessons (T-021).
 
 ## In flight when this was written
 
-Two delegated integration tasks were running. Their results arrive in the orchestrating session; if
-that session is gone, look at the branches:
+Two delegated tasks, each in its own worktree. Results arrive in the orchestrating session; if that
+session is gone, look for unmerged `t3/*` branches (`git branch --no-merged main`).
 
-| Task                              | Branch (worktree under `~/.t3/worktrees/c64programming-course/`)                       | What to do when it is finished                                                                                                                                                                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Integrate T-021 (quiz, crash fix) | `t3/merge-lesson-quiz-progress`, merging `t3/lesson-quiz-progress` (7a022bb)           | Merge into `main` first: it makes `main` green. Then set T-021 to `done`.                                                                                                                                                                               |
-| Integrate T-006 (debugger)        | `t3/integrate-debugger-workbench`, merging `t3/implement-debugger-workbench` (9442f73) | Merge into `main` second. Expect a small conflict with the T-021 integration in `src/ui/Workbench.tsx` and `scripts/smoke-browser.mjs`. It renumbers the debugger's ADR to 0016 and its tickets to T-022 / T-023. Accept ADR-0016, set T-006 to `done`. |
+| Task                                    | Tickets                                                                                                         | New ticket ids it may use |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Content fixes after the debugger landed | T-030, T-031, T-032                                                                                             | T-040 to T-049            |
+| Small fixes                             | T-017, T-018, T-020, T-022, T-023, plus removing the debugger's stall workaround and the `walk/` default folder | T-050 to T-059            |
 
-If a branch shows no merge commit, the task did not finish: start it again with the same brief
-(the briefs are summarised in the ticket Logs).
-
-Both were started before T-016 landed on `main`; T-016 touches only the emulator and
-`src/checks/runner.ts`, so no conflict is expected. The debugger keeps its own workaround for the
-T-016 bug in `src/runtime/`; it should now be harmless and can be removed in a follow-up.
+Both touch different areas (`content/` versus `src/`, `scripts/`), so they should merge cleanly.
 
 ## Next steps, in order
 
-1. Land the two integrations. Then run everything on `main`, including `npm run test:browser` and
-   `node scripts/walk-lessons.mjs` (completes all 13 lessons in Chromium; arrives with T-021).
-2. Content fixes found by walking the lessons (tickets arrive with T-021): **T-030** (about ten
-   places tell the learner to step or set a breakpoint, written before the debugger existed; check
-   each against how the debugger really behaves), **T-031** (lesson 0.2 asks about a register box
-   that shows BASIC's values after the run), **T-032** (smaller items).
-3. Small open tickets: T-017 (export diagnostic codes), T-018 (summary line counts the BASIC stub),
-   T-019 (debugger trace in the AI export), T-020 (colour names in check messages), T-022 (C64
-   picture only partly drawn while paused), T-023 (smoke test `--dev` times out).
-4. T-011: split the rest into tickets: modules 3 to 10 with the Pong milestone, sprite editor,
+1. Merge the two tasks above; re-run all checks including the browser test and the lesson walk.
+2. **Ask the owner to work through modules 0 to 2 before building more.** Their experience is the
+   real review of the content and the teaching method, and should shape modules 3 to 10.
+3. T-011: split the rest into tickets: modules 3 to 10 with the Pong milestone, sprite editor,
    character-set editor, raster / frame-budget view, SID view, `.prg` export, capstone spec.
-5. T-012: emulator accuracy gaps. None is in the planned curriculum; low priority.
+   Lessons from module 5 on need keyboard or joystick input during check runs, which the lesson
+   format does not have yet: land that format change before the content that uses it.
+4. T-012: emulator accuracy gaps. None is in the planned curriculum; low priority.
 
 ## Open questions for the owner
 
