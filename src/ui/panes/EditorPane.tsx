@@ -56,6 +56,17 @@ export interface EditorDebug {
   busy: boolean;
 }
 
+/** "IRQ vector ($0314)": what the vectors in ProgramHook are (runtime/host.ts, HOOK_VECTORS). */
+export function vectorName(vector: number): string {
+  const name =
+    vector === 0x0314 || vector === 0xfffe
+      ? 'IRQ vector'
+      : vector === 0x0318 || vector === 0xfffa
+        ? 'NMI vector'
+        : 'vector';
+  return `${name} ($${hex4(vector)})`;
+}
+
 function DebugBar({ d, onAssembleStep }: { d: EditorDebug; onAssembleStep?: () => void }) {
   if (d.stale && d.pausedAt) {
     return (
@@ -76,9 +87,13 @@ function DebugBar({ d, onAssembleStep }: { d: EditorDebug; onAssembleStep?: () =
       {o.routine ? ` (${o.routine})` : ''}: <code>{o.instruction}</code>.{' '}
       {d.nothingLaunched
         ? 'No program of yours is running yet: Assemble & run starts it.'
-        : d.returned
-          ? 'Your program has finished: its last rts returned to BASIC, and nothing runs your code again until you start it.'
-          : 'No line of your code is here.'}
+        : d.returned && o.hook
+          ? `Your program has returned to BASIC, but the ${vectorName(o.hook.vector)} still ` +
+            `points to your code at $${hex4(o.hook.address)}${o.hook.label ? ` (${o.hook.label})` : ''}, ` +
+            'so it runs again at the next interrupt.'
+          : d.returned
+            ? 'Your program has finished: its last rts returned to BASIC, and nothing runs your code again until you start it.'
+            : 'No line of your code is here.'}
       {d.returned && onAssembleStep && (
         <button
           type="button"
@@ -89,12 +104,16 @@ function DebugBar({ d, onAssembleStep }: { d: EditorDebug; onAssembleStep?: () =
           ❚▶ Assemble &amp; step
         </button>
       )}
-      {!d.nothingLaunched && !d.returned && (
+      {!d.nothingLaunched && (!d.returned || o.hook) && (
         <button
           type="button"
           className="btn"
           disabled={d.busy}
-          title="Run until the CPU reaches an instruction of your program (interrupts and ROM routines run at full speed until then)"
+          title={
+            d.returned
+              ? 'Run until the CPU reaches an instruction of your program: your interrupt handler, at the next interrupt (❚❚ stops it if none comes)'
+              : 'Run until the CPU reaches an instruction of your program (interrupts and ROM routines run at full speed until then)'
+          }
           onClick={d.onRunToSource}
         >
           ⤴ Run to my code

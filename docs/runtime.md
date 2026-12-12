@@ -62,9 +62,13 @@ the check machine does (`checks/runner.ts`):
   it resolves to `paused: true`. If BASIC took longer, the machine runs on and stops there in
   real time.
 
-Every status carries `program: { entry, sp, returned } | null` (`sp` is null until the CPU got to
-`entry`). The editor uses `returned` to say the program has finished instead of offering "Run to
-my code", and the "To rts" move (`runToReturn`, docs/debugger.md) runs to the final `rts`.
+Every status carries `program: { entry, sp, returned, hook } | null` (`sp` is null until the CPU
+got to `entry`). The editor uses `returned` to say the program has finished instead of offering
+"Run to my code", and the "To rts" move (`runToReturn`, docs/debugger.md) runs to the final `rts`.
+`hook` (T-060) is `{ vector, address }` when one of the interrupt vectors $0314, $0318, $FFFE,
+$FFFA (`HOOK_VECTORS` in `host.ts`, read as the CPU sees them) points to an instruction of the
+program (the `setSource` addresses), else null: then the program's code runs again at the next
+interrupt even after it returned, and the editor offers "Run to my code" after the return.
 
 ## The protocol
 
@@ -194,7 +198,7 @@ Assemble & run of the lesson 2.3 program, the gutter, the filled top row, that t
 the memory view after Pause equal what the machine reports, Step, canvas pixels, audio sample
 rate, 50 Hz pacing, typing on the C64 keyboard, DEL, the cursor keys and HOME, joystick port 2, the highlight of a store that did not change the value,
 and no page errors. Then the course pane and map (T-007, T-009) and the debugger on lesson 2.4
-(`scripts/smoke-debugger.mjs`, T-006; docs/debugger.md). `--map-only` and `--debugger-only` run
+(`scripts/smoke-debugger.mjs`, T-006; docs/debugger.md), and a raster interrupt that returns to BASIC and a frame loop that never returns in the debugger (`scripts/smoke-interrupts.mjs`, T-060). `--map-only` and `--debugger-only` run
 only those parts; `--debug-screenshot <png>` saves lesson 2.4 paused in the debugger.
 
 The browser is installed project-locally, once: `npm run browser:install` (into

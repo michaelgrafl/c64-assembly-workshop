@@ -78,7 +78,7 @@ describe('Assemble & step', () => {
     expect(s.cpu.atBoundary).toBe(true);
     // RUN, then the stub's SYS: measured 2 frames after the launch.
     expect(s.frames).toBeLessThanOrEqual(3);
-    expect(s.program).toEqual({ entry: ENTRY, sp: s.cpu.sp, returned: false });
+    expect(s.program).toEqual({ entry: ENTRY, sp: s.cpu.sp, returned: false, hook: null });
     expect(s.debug.back).toBe(0);
     // SYS (BASIC's code in the KERNAL ROM chip) pushed $E146: its rts goes on at $E147.
     const lo = m.read(0x100 + ((s.cpu.sp + 1) & 0xff), 1)[0]!;

@@ -13,6 +13,7 @@ import {
   type MachineStatus,
   type MemoryRange,
   type PauseReason,
+  type ProgramHook,
   type ProgramState,
 } from './protocol';
 
@@ -57,6 +58,16 @@ const CLEARS_TRACE = new Set<Command['op']>(['boot', 'reset', 'launch', 'restore
  * if it takes longer, the machine runs on and stops there in real time.
  */
 const LAUNCH_SYNC_FRAMES = 10;
+
+/**
+ * The vectors through which an interrupt reaches code (T-060), read as the CPU sees them. The
+ * KERNAL's handlers jump through the RAM vectors CINV ($0314, IRQ) and NMINV ($0318, NMI); the
+ * CPU itself through $FFFE (IRQ) and $FFFA (NMI), which are the KERNAL ROM's own unless a program
+ * banks RAM in there. ("Mapping the Commodore 64", S. Leemon, locations 788-793 and 65530-65535;
+ * the defaults and the KERNAL's jump through $0314 are checked in irq-hook.test.ts.)
+ * The BRK vector ($0316) is left out: nothing executes a brk after the program returned.
+ */
+export const HOOK_VECTORS = [0x0314, 0x0318, 0xfffe, 0xfffa] as const;
 
 /** The program the last launch started, followed so the UI knows whether it is still running. */
 interface Program {
@@ -390,7 +401,19 @@ export class MachineHost {
 
   private programState(): ProgramState | null {
     const p = this.program;
-    return p ? { entry: p.entry, sp: p.sp, returned: p.returnedAt !== null } : null;
+    return p
+      ? { entry: p.entry, sp: p.sp, returned: p.returnedAt !== null, hook: this.hook() }
+      : null;
+  }
+
+  /** The first interrupt vector that points to an instruction of the program, if any (T-060). */
+  private hook(): ProgramHook | null {
+    for (const vector of HOOK_VECTORS) {
+      const b = this.machine.read(vector, 2);
+      const address = b[0]! | (b[1]! << 8);
+      if (this.dbg.hasSource(address)) return { vector, address };
+    }
+    return null;
   }
 
   private setProgram(start: { entry: number; pause?: boolean } | null): void {

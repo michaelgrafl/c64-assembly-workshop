@@ -35,6 +35,11 @@ export interface OffSource {
   instruction: string;
   /** What the routine at this address is, when it is a well-known entry point. */
   routine: string | null;
+  /**
+   * An interrupt vector points into the program (T-060), so its code runs again at the next
+   * interrupt even after it returned. `label` is the program's name for the address, if any.
+   */
+  hook: { vector: number; address: number; label: string | null } | null;
 }
 
 const key = (file: string, line: number) => `${file}\n${line}`;
@@ -314,6 +319,7 @@ export function useDebugger(opts: Options) {
     return out;
   }, [mapping]);
 
+  const hook = program ? (paused?.program?.hook ?? null) : null;
   const offSource = useMemo<OffSource | null>(() => {
     if (!paused || loc) return null;
     const cpu = paused.cpu;
@@ -323,8 +329,9 @@ export function useDebugger(opts: Options) {
       where: whereIs(cpu.pc, peek(0x01)),
       instruction: formatInstruction(d),
       routine: KNOWN_ROUTINES[cpu.pc] ?? null,
+      hook: hook ? { ...hook, label: labelOf(hook.address) } : null,
     };
-  }, [paused, loc, peek]);
+  }, [paused, loc, peek, hook, labelOf]);
 
   // Memory the notes need: zero page (pointers, $01), the stack (rts), and the operand's byte.
   // (A primitive dependency, so a new status with the same operand does not re-send `watch`.)

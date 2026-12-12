@@ -134,15 +134,15 @@ describe('helpers', () => {
     const s = { running: false, stop: 'entry', cpu: cpu(), fps: 0 } as unknown as MachineStatus;
     expect(machineSummary(s)).toBe('paused at $081C');
     expect(canRunToReturn({ ...s, program: null })).toBe(false);
-    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: null, returned: false } })).toBe(
-      false,
-    );
-    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: false } })).toBe(
-      true,
-    );
-    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: true } })).toBe(
-      false,
-    );
+    expect(
+      canRunToReturn({ ...s, program: { entry: 0x810, sp: null, returned: false, hook: null } }),
+    ).toBe(false);
+    expect(
+      canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: false, hook: null } }),
+    ).toBe(true);
+    expect(
+      canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: true, hook: null } }),
+    ).toBe(false);
     const moved = {
       ...s,
       debug: {
