@@ -128,6 +128,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { address: 0x00fb, name: 'free zero page' },
   { address: 0x0400, name: 'screen RAM' },
   { address: 0xd800, name: 'colour RAM' },
+  { address: 0x0100, name: 'the stack' },
   { address: 0xd012, name: 'raster line' },
   { address: 0xdc00, name: 'joystick 2' },
   { address: 0xd000, name: 'sprite 0 X' },

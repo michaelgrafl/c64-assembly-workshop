@@ -9,7 +9,7 @@ predictions:
     answer: 4
     measure: { kind: memory, address: $d814 }
     explain: >-
-      '20 is `$14`, `%00010100`. `and #$0f` keeps the low 4 bits, `%0100`, which is 4: purple.'
+      20 is `$14`, `%00010100`. `and #$0f` keeps the low 4 bits, `%0100`, which is 4: purple.
   - id: and-count
     question: 'How many times does line 8, `and #$0f`, run?'
     answer: 40
@@ -113,7 +113,7 @@ exercises:
         flip bit 7, and store it back to the same cell.
       - check: reversed
         text: >-
-          'Bit 7 is `%10000000`, `$80`. `eor #$80` flips it. If some cells are right and others not,'
+          Bit 7 is `%10000000`, `$80`. `eor #$80` flips it. If some cells are right and others not,
           put a breakpoint on `rts`, press **Assemble & run** and type `$0428` into the memory
           view's address field: every byte of row 1 should be `$80` or more.
       - check: same
@@ -126,7 +126,7 @@ exercises:
           and the `sta` at `$0428,x`?
       - check: returns
         text: >-
-          'A loop that never ends: is `inx`, `cpx #40`, `bne loop` at the end of the loop?'
+          A loop that never ends: is `inx`, `cpx #40`, `bne loop` at the end of the loop?
 
 quiz:
   recall:

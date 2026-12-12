@@ -59,7 +59,7 @@ exercises:
       - check: low
         text: >-
           `$18` − `$28` borrows: it gives `$F0` with C clear. If `$FB` is something else, check the
-          'low byte you start from and that the first subtraction is `sbc #$28`.'
+          low byte you start from and that the first subtraction is `sbc #$28`.
       - check: high
         text: >-
           If `$FC` is `$05`, the borrow got lost. Use one `sec`, before the low byte, and no `clc` or
@@ -98,7 +98,7 @@ exercises:
           each time: `$0428`, `$0450`, …
       - check: returns
         text: >-
-          'If the program never returns, the loop never ends. Is `ldx #24` before the loop label, not'
+          If the program never returns, the loop never ends. Is `ldx #24` before the loop label, not
           inside the loop?
 
 quiz:
