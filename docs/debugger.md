@@ -68,7 +68,7 @@ code, an execution trace and cycle counts per line.
 | Button | Does |
 |---|---|
 | Step | One instruction of the program. If the CPU takes an interrupt first, the handler runs to its `rti` in one go and then the instruction executes, unless the handler reaches a breakpoint or a line of the program (a learner's own IRQ handler), where it stops. |
-| Over | Like Step, but a `jsr` runs until the subroutine returns (PC = the address after the `jsr` and SP back to its value). Breakpoints inside stop it. |
+| Over | Like Step, but a `jsr` runs until the subroutine returns (PC = the address after the `jsr` and SP back to its value). Breakpoints inside stop it. On any other instruction it is exactly Step: one instruction, even with breakpoints elsewhere (T-061). |
 | Run to my code | Runs until the PC is the address of an instruction that has a source line. |
 | To rts | Runs until the program's final `rts` (the one that returns to BASIC: SP two below SYS's return address) is next, or the program has returned some other way. Only while a launched program has started and not returned. |
 | Frame | Step frame: to the start of the next frame (T-005). Undoable. |
