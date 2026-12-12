@@ -8,7 +8,8 @@
 // answer shown, a reload), its scratchpad runs, and the Recall questions of 0.2 are judged.
 // "Copy for AI chat" (T-008) on a failing attempt. Finally the course map and a review session
 // (T-009) on seeded progress. Then the debugger (T-006) on lesson 2.4
-// (smoke-debugger.mjs, on a page of its own), and the editor header at three widths (T-024,
+// (smoke-debugger.mjs, on a page of its own), interrupt handlers and frame loops in the debugger
+// (T-060, smoke-interrupts.mjs), and the editor header at three widths (T-024,
 // smoke-header.mjs).
 //
 // Usage: npm run test:browser            (builds first)
@@ -31,6 +32,7 @@ const { chromium } = await import('playwright');
 const { preview, createServer } = await import('vite');
 const { debuggerSmoke, lastPassSmoke } = await import('./smoke-debugger.mjs');
 const { headerSmoke } = await import('./smoke-header.mjs');
+const { interruptSmoke } = await import('./smoke-interrupts.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -92,6 +94,8 @@ try {
     await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot, pictureScreenshot });
     // T-040: a breakpoint condition reaches the last pass of lesson 2.3's loop.
     await lastPassSmoke({ browser, url, check });
+    // T-060: a raster interrupt that returns to BASIC, and a frame loop that never returns.
+    await interruptSmoke({ browser, url, check });
     // T-024: the editor header fits, paused or not, at the default and the narrowest widths.
     await headerSmoke({
       browser,

@@ -40,8 +40,11 @@ code, an execution trace and cycle counts per line.
   ROM at $E147: php."), names well-known routines ($FFD2 CHROUT, $FF48, $EA31), and offers
   **Run to my code**. Once the program has returned to BASIC (its final `rts` popped SYS's return
   address, docs/runtime.md), the bar says it has finished and offers Assemble & step instead: BASIC
-  waits for input, and nothing would reach the program again. (A program that installs its own
-  interrupt handler and returns could be reached again; see T-060.)
+  waits for input, and nothing would reach the program again. Unless an interrupt vector points
+  into the program (T-060): then the bar says so ("Your program has returned to BASIC, but the IRQ
+  vector ($0314) still points to your code at $0837 (irq), so it runs again at the next
+  interrupt.") and offers **Run to my code** as well, which stops in the handler at the next
+  interrupt (❚❚ stops it if none comes). See "Interrupt handlers" below.
 - **Changed code**: if the editor text differs from what was assembled at the last Assemble & run,
   no line is highlighted and a bar says so: the C64 still runs the old program.
 - **Cycles column**: base cycles per instruction from the table, `4+` when crossing a page costs
@@ -92,6 +95,30 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
   one instruction and a breakpoint fires once per execution (fixed in the core by T-016,
   `stall.test.ts`). The debugger therefore steps with `Machine.step()` itself, and Run from a
   breakpoint needs no special case (`debug.test.ts`: each Run goes once round a loop).
+
+## Interrupt handlers (T-060)
+
+A program can point an interrupt vector at its own code (module 7: a raster interrupt) and return
+to BASIC; its handler then runs at every interrupt. The worker reports such a hook in every status
+(`program.hook`, docs/runtime.md): the first of the vectors $0314 (IRQ, CINV), $0318 (NMI,
+NMINV), $FFFE (IRQ) and $FFFA (NMI), read as the CPU sees them, that points to an instruction of
+the program ("Mapping the Commodore 64", S. Leemon, locations 788-793 and 65530-65535; the boot
+values $EA31, $FE66, $FE47, $FE43, $FCE2, $FF48 and the KERNAL's IRQ entry at $FF48, which jumps
+through $0316 for BRK and through $0314 otherwise, are checked in `irq-hook.test.ts`).
+
+- After the return, with a hook: **Run to my code** is offered and stops at the handler's first
+  instruction at the next interrupt. Measured: a raster interrupt set for line $80 is entered (the
+  KERNAL's entry code at $FF48 included) while the beam is still on line $80.
+- **Breakpoints** in the handler stop Run and every move, before and after the return (nothing new
+  was needed: the learner's breakpoints are always on the Machine).
+- **Step and Over** in the handler are one instruction each; the `jmp $ea31` (or `$ea81`) at its end
+  goes into the KERNAL, and **Run to my code** from there is the next entry into the handler (or,
+  in a program that has not returned, the main program where the interrupt left it).
+- **To rts** is not offered after the return: the program's final `rts` has run.
+- No "run to the end of this interrupt" move: the worker cannot tell, after a free-running stop
+  inside a handler, where that interrupt's stack frame is, so the move could not be offered
+  reliably; Step through the handler, then Run to my code, covers it.
+- The BRK vector ($0316) is not counted: nothing executes a `brk` after the program returned.
 
 ## Step back: limits
 

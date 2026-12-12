@@ -42,6 +42,19 @@ export interface ProgramState {
   entry: number;
   sp: number | null;
   returned: boolean;
+  /**
+   * An interrupt vector that points to an instruction of the program (T-060), so the program's
+   * code runs again at the next interrupt even after it returned: `vector` is the address of the
+   * vector ($0314 IRQ, $0318 NMI, or the CPU's own $FFFE / $FFFA when RAM is banked in there),
+   * `address` where it points. null if none does.
+   */
+  hook: ProgramHook | null;
+}
+
+/** See ProgramState.hook. */
+export interface ProgramHook {
+  vector: number;
+  address: number;
 }
 
 /** `launch` option: the program's first instruction, and whether to pause there. */

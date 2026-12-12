@@ -279,6 +279,11 @@ export class Debugger {
     this.source = new Set(addrs.map((a) => a & 0xffff));
   }
 
+  /** Is `addr` the address of an instruction that has a source line? */
+  hasSource(addr: number): boolean {
+    return this.source.has(addr & 0xffff);
+  }
+
   get goalActive(): boolean {
     return this.pending !== null;
   }
