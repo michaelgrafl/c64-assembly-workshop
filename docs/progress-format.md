@@ -27,6 +27,8 @@ interface LessonProgress {
   code: { run?: string; modify?: string; make?: string };   // the learner's code; missing = starter
   predictions: Record<string, { guess: string; locked: boolean }>;  // by prediction id
   exercises: { run?: ExerciseProgress; modify?: ExerciseProgress; make?: ExerciseProgress };
+  quiz?: Record<string, QuizAnswer>; // by question id (lesson.quiz); optional, added by T-021
+  scratch?: string;                  // the scratchpad of a lesson with nothing to run; missing = starter
   notes: string;
   updated: number;                   // ms since 1970
 }
@@ -38,13 +40,33 @@ interface ExerciseProgress {
   results?: CheckResult[];           // latest check run (shown again after a reload)
   diagnostics?: string[];            // assembler diagnostic codes of that run
 }
+interface QuizAnswer {
+  answer: string;                    // what the learner typed or chose last
+  tries: number;                     // answers judged, the right one included (1 + right = first time)
+  right: boolean;                    // the last judged answer was right
+  revealed: boolean;                 // the learner had the answer shown after a wrong try
+}
 ```
+
+`quiz` and `scratch` are optional fields added to version 1 (ADR-0013): data without them is
+valid, and an app that predates them drops them on load.
 
 ## Rules the app applies
 
 - A reading step (Recall, Learn) is done when the learner presses Continue; Predict when every
   prediction is locked in with a number (`40`, `$28`, `%101`); Run, Modify and Make when all their
-  checks pass. A lesson is complete when every exercise has passed.
+  checks pass. A step with quiz questions also needs each of them **settled**: answered right, or
+  its answer shown. A reading step is marked done as soon as its last question is settled.
+- A lesson is complete when every exercise has passed and every quiz question is settled; a lesson
+  without exercises (0.1) when its quiz is.
+- Quiz questions are shown one at a time and judged with `checkAnswer` when the learner presses
+  Check (or Enter, or picks a choice). An answer not written in the notation the question asks for
+  (`$05` for "in decimal") is not judged and does not count as a try. A wrong answer can be tried
+  again; after one wrong try the answer can be shown. Settled answers cannot change. The text
+  being typed is saved too, so nothing is lost on reload.
+- In a lesson without exercises the editor is a scratchpad (`scratch.asm`): it assembles and runs
+  like an exercise (behind the BASIC stub, from `$0810`), and nothing checks it. In other lessons,
+  Recall, Learn and Predict show the next exercise's program (normally Run's).
 - The machine's value for a prediction is shown only for a locked guess, after the Run program ran.
 - Hints are offered one at a time in `hintsFor` order (keyed to a failing check or a reported
   diagnostic first, then general ones); a revealed hint stays revealed.

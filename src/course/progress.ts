@@ -9,6 +9,7 @@
 import type { Diagnostic } from '../assembler';
 import type { CheckResult } from '../checks';
 import { hintsFor } from './exercise';
+import { checkAnswer, type Question } from './questions';
 import {
   EXERCISE_STEPS,
   STEPS,
@@ -29,6 +30,18 @@ export interface PredictionAnswer {
   guess: string;
   /** Locked in: the guess can no longer change and the machine's value may be revealed. */
   locked: boolean;
+}
+
+/** The learner's answer to a quiz question (`lesson.quiz`), judged when they press Check. */
+export interface QuizAnswer {
+  /** What the learner typed or chose last. */
+  answer: string;
+  /** Answers judged so far, the right one included: 1 with `right` means right first time. */
+  tries: number;
+  /** The last judged answer was right. */
+  right: boolean;
+  /** The learner gave up and had the answer shown (possible after a wrong try). */
+  revealed: boolean;
 }
 
 export interface ExerciseProgress {
@@ -56,6 +69,13 @@ export interface LessonProgress {
   /** By prediction id. */
   predictions: Record<string, PredictionAnswer>;
   exercises: Partial<Record<ExerciseStep, ExerciseProgress>>;
+  /** By question id: answers to the lesson's quiz questions. Missing in older data. */
+  quiz?: Record<string, QuizAnswer>;
+  /**
+   * The editor's text in a lesson with nothing to run (a quiz-only lesson such as 0.1), where the
+   * editor is a scratchpad. Missing means SCRATCH_STARTER.
+   */
+  scratch?: string;
   /** Free text, the learner's own. */
   notes: string;
   /** Last change, ms since 1970. */
@@ -112,15 +132,51 @@ export function isExerciseStep(step: Step): step is ExerciseStep {
 /**
  * The exercise whose code the editor shows on `step`: the step's own exercise, or for Recall,
  * Learn and Predict the next exercise in the lesson (normally Run: "read the program before you
- * run it").
+ * run it"). Null in a lesson without exercises (quiz only, e.g. 0.1): the editor is a scratchpad.
  */
-export function exerciseStepFor(lesson: Lesson, step: Step): ExerciseStep {
+export function exerciseStepFor(lesson: Lesson, step: Step): ExerciseStep | null {
   if (isExerciseStep(step) && lesson.exercises[step]) return step;
   const from = STEPS.indexOf(step);
   const later = EXERCISE_STEPS.find((s) => STEPS.indexOf(s) >= from && lesson.exercises[s]);
-  const any = later ?? EXERCISE_STEPS.find((s) => lesson.exercises[s]);
-  if (!any) throw new Error(`lesson ${lesson.id} has no exercise`);
-  return any;
+  return later ?? EXERCISE_STEPS.find((s) => lesson.exercises[s]) ?? null;
+}
+
+/** File name of the scratchpad, the editor's file in a lesson with nothing to run. */
+export const SCRATCH_FILE = 'scratch.asm';
+
+/** What the scratchpad holds until the learner changes it. */
+export const SCRATCH_STARTER = `; Scratchpad: this lesson has nothing to
+; run or check. What you write is kept.
+; The bytes next to each line show how
+; the assembler stores it: try numbers in
+; hex, binary and decimal.
+        * = $0810
+
+        lda #40         ; 40 in decimal
+        lda #$28        ; the same number in hex
+        lda #%00101000  ; and in binary
+        rts
+`;
+
+/** The scratchpad's text in a lesson with nothing to run. */
+export function scratchCode(lp: LessonProgress): string {
+  return lp.scratch ?? SCRATCH_STARTER;
+}
+
+/** The quiz questions shown on `step` (none for most steps). */
+export function quizFor(lesson: Lesson, step: Step): Question[] {
+  return lesson.quiz[step] ?? [];
+}
+
+/** A question is settled when it was answered right, or its answer was shown. */
+export function quizSettled(lp: LessonProgress, id: string): boolean {
+  const a = lp.quiz?.[id];
+  return a !== undefined && (a.right || a.revealed);
+}
+
+/** Every quiz question of `step` is settled. */
+function stepQuizSettled(lesson: Lesson, lp: LessonProgress, step: Step): boolean {
+  return quizFor(lesson, step).every((q) => quizSettled(lp, q.id));
 }
 
 /** The learner's code for an exercise (the starter until they change it). */
@@ -137,17 +193,25 @@ export function nextStep(lesson: Lesson, step: Step): Step | null {
   return steps[steps.indexOf(step) + 1] ?? null;
 }
 
-/** A lesson is complete when every exercise in it has passed. */
+/**
+ * A lesson is complete when every exercise in it has passed and every quiz question is settled
+ * (answered right or shown). A lesson without exercises is complete when its quiz is.
+ */
 export function lessonComplete(lesson: Lesson, lp: LessonProgress | undefined): boolean {
   if (!lp) return false;
-  return EXERCISE_STEPS.every((s) => !lesson.exercises[s] || lp.exercises[s]?.passed === true);
+  return (
+    EXERCISE_STEPS.every((s) => !lesson.exercises[s] || lp.exercises[s]?.passed === true) &&
+    lessonSteps(lesson).every((s) => stepQuizSettled(lesson, lp, s))
+  );
 }
 
 /**
  * May the learner finish `step` and go on? Exercise steps need their checks to pass, Predict
- * needs every prediction locked in; reading steps can always be finished.
+ * needs every prediction locked in, and a step with quiz questions needs each one settled.
+ * Reading steps without questions can always be finished.
  */
 export function canComplete(lesson: Lesson, lp: LessonProgress, step: Step): boolean {
+  if (!stepQuizSettled(lesson, lp, step)) return false;
   if (isExerciseStep(step) && lesson.exercises[step]) {
     return exerciseProgress(lp, step).passed;
   }
@@ -261,6 +325,69 @@ export const setCode =
     if (code === starter) delete next[step];
     else next[step] = code;
     return { ...lp, code: next };
+  };
+
+export const setScratch =
+  (code: string): LessonUpdate =>
+  (lp) => {
+    const next = { ...lp };
+    if (code === SCRATCH_STARTER) delete next.scratch;
+    else next.scratch = code;
+    return next;
+  };
+
+function updateQuiz(lp: LessonProgress, id: string, f: (a: QuizAnswer) => QuizAnswer) {
+  const a = lp.quiz?.[id] ?? { answer: '', tries: 0, right: false, revealed: false };
+  return { ...lp, quiz: { ...lp.quiz, [id]: f(a) } };
+}
+
+/** The step a quiz question belongs to. */
+function quizStep(lesson: Lesson, id: string): Step | undefined {
+  return lessonSteps(lesson).find((s) => quizFor(lesson, s).some((q) => q.id === id));
+}
+
+/**
+ * Mark the step of question `id` done once nothing else holds it up (all its questions settled,
+ * and for reading steps nothing more is asked), as locking predictions does for Predict.
+ */
+function doneIfSettled(lesson: Lesson, id: string, lp: LessonProgress): LessonProgress {
+  const step = quizStep(lesson, id);
+  if (!step || isExerciseStep(step) || !canComplete(lesson, lp, step)) return lp;
+  return { ...lp, done: withDone(lesson, lp.done, step) };
+}
+
+/** The learner types an answer. A settled question keeps its answer. */
+export const setQuizInput =
+  (id: string, text: string): LessonUpdate =>
+  (lp) =>
+    quizSettled(lp, id) ? lp : updateQuiz(lp, id, (a) => ({ ...a, answer: text }));
+
+/** Judge the learner's answer to quiz question `q` (with `checkAnswer`) and record it. */
+export const answerQuiz =
+  (lesson: Lesson, q: Question, input: string): LessonUpdate =>
+  (lp) => {
+    if (quizSettled(lp, q.id)) return lp;
+    const right = checkAnswer(q, input);
+    const next = updateQuiz(lp, q.id, (a) => ({
+      ...a,
+      answer: input,
+      tries: a.tries + 1,
+      right,
+    }));
+    return doneIfSettled(lesson, q.id, next);
+  };
+
+/** Show the answer of a question the learner got wrong at least once. */
+export const revealQuiz =
+  (lesson: Lesson, id: string): LessonUpdate =>
+  (lp) => {
+    const a = lp.quiz?.[id];
+    if (!a || a.tries === 0 || quizSettled(lp, id)) return lp;
+    return doneIfSettled(
+      lesson,
+      id,
+      updateQuiz(lp, id, (x) => ({ ...x, revealed: true })),
+    );
   };
 
 export const setGuess =
@@ -382,6 +509,21 @@ function cleanLesson(v: unknown): LessonProgress {
     for (const [k, e] of Object.entries(v.exercises))
       if (isExStep(k)) lp.exercises[k] = cleanExercise(e);
   }
+  if (isObj(v.quiz)) {
+    const quiz: Record<string, QuizAnswer> = {};
+    for (const [id, a] of Object.entries(v.quiz)) {
+      if (isObj(a) && typeof a.answer === 'string') {
+        quiz[id] = {
+          answer: a.answer,
+          tries: nat(a.tries),
+          right: a.right === true,
+          revealed: a.revealed === true,
+        };
+      }
+    }
+    lp.quiz = quiz;
+  }
+  if (typeof v.scratch === 'string') lp.scratch = v.scratch;
   if (typeof v.notes === 'string') lp.notes = v.notes;
   lp.updated = nat(v.updated);
   return lp;

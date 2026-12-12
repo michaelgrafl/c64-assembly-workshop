@@ -130,7 +130,7 @@ review:
 
 ## Recall
 
-From lesson 2.2: how a loop that counts up decides to stop.
+From lessons 1.3 and 2.2: how a loop that counts up decides to stop.
 
 ## Learn
 
@@ -143,7 +143,7 @@ The screen is 25 rows of 40 cells, stored row after row: the top row is $0400–
 row starts at $0400 + 40 = $0428, and the last cell of the screen is $07E7. In these lessons rows
 and columns count from 0, just like X does: the top row is row 0.
 
-The program below puts screen code $51, a ball (●), into each of the 40 cells of row 0.
+The program in the editor puts screen code $51, a ball (●), into each of the 40 cells of row 0.
 
 ## Predict
 

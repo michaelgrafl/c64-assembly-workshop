@@ -73,3 +73,11 @@ export function assembleExercise(lesson: Lesson, step: ExerciseStep, code: strin
   if (!e) throw new Error(`lesson ${lesson.id} has no ${step} exercise`);
   return assembleProgram({ ...lesson.files, [e.starter]: code }, e.starter, e.run.entry);
 }
+
+/**
+ * Assemble the scratchpad of a lesson with nothing to run, like an exercise (behind the BASIC
+ * stub, started at $0810), so "Assemble & run" works the same way. Nothing checks it.
+ */
+export function assembleScratch(code: string, file: string) {
+  return assembleProgram({ [file]: code }, file, 0x0810);
+}

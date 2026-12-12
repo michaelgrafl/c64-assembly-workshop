@@ -151,7 +151,7 @@ all three also take an address (`cmp $c000`).
 | register = value                        | set   | set   |
 | register > value                        | clear | set   |
 
-So Z means "equal", and C means "greater or equal". N is set too, from bit 7 of the difference,
+So Z means "equal", and C means "greater or equal". N changes too: it is set from bit 7 of the difference,
 which is rarely useful after a compare.
 ([masswerk, 6502 instruction set](https://www.masswerk.at/6502/6502_instruction_set.html),
 "Compare instructions".) The compare treats both as numbers from 0 to 255; module 3 explains why

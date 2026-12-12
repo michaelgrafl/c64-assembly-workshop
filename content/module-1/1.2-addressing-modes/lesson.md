@@ -140,8 +140,8 @@ From lesson 1.1.
 
 ### Three ways to name a byte
 
-The same instruction can get its byte from different places. Which place is called its
-**addressing mode**, and the assembler sees it from how you write the operand:
+The same instruction can get its byte from different places. Where it gets the byte from is
+called its **addressing mode**, and the assembler sees it from how you write the operand:
 
 | Mode      | Example     | A gets                     | Bytes | Cycles |
 | --------- | ----------- | -------------------------- | ----- | ------ |

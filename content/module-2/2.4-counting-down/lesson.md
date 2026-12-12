@@ -143,7 +143,7 @@ otherwise. So a loop that counts down to 0 needs no `cpx`: `dex` followed by `bn
 round until X reaches 0.
 
 The catch: the loop body never runs with X = 0. Starting at 40, it runs for X = 40, 39, … 1.
-That is why the program below stores to `$03ff,x`, one cell before the screen: with X = 1 it
+That is why the program in the editor stores to `$03ff,x`, one cell before the screen: with X = 1 it
 writes $0400, and with X = 40 it writes $0427.
 
 ## Predict

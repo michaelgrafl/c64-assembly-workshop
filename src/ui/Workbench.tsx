@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  SCRATCH_FILE,
+  SCRATCH_STARTER,
   assembleExercise,
+  assembleScratch,
   codeFor,
   exerciseStepFor,
   lessonProgress,
   recordCheckRun,
+  scratchCode,
   setCode,
+  setScratch,
   updateLesson,
   type ExerciseStep,
   type Lesson,
 } from '../course';
 import { launchPlan } from '../runtime/launch';
 import { checker } from './course/checker';
+import { LessonBoundary } from './course/LessonBoundary';
 import { progressStore, useProgress } from './course/progressStore';
 import { audioOut, useMachine } from './machine/useMachine';
 import { CoursePane, type CheckState } from './panes/CoursePane';
@@ -23,9 +29,10 @@ import { Splitter } from './Splitter';
 /** Live assembly runs this long after the last keystroke. */
 const ASSEMBLE_DELAY_MS = 250;
 
-function assembleCode(lesson: Lesson, step: ExerciseStep, code: string): Assembly {
+/** `step` null: the scratchpad of a lesson with nothing to run. */
+function assembleCode(lesson: Lesson, step: ExerciseStep | null, code: string): Assembly {
   const t0 = performance.now();
-  const result = assembleExercise(lesson, step, code);
+  const result = step ? assembleExercise(lesson, step, code) : assembleScratch(code, SCRATCH_FILE);
   return { result, ms: performance.now() - t0 };
 }
 
@@ -92,7 +99,10 @@ export function Workbench({ lesson }: { lesson: Lesson | null }) {
       style={{ gridTemplateColumns: `${widths.course}px 0 minmax(0, 1fr) 0 ${widths.machine}px` }}
     >
       {lesson ? (
-        <LessonPanes key={lesson.id} lesson={lesson} update={update} />
+        // Last resort: the course pane catches its own errors (CoursePane), this catches the rest.
+        <LessonBoundary key={lesson.id} what={`Lesson ${lesson.id}`}>
+          <LessonPanes lesson={lesson} update={update} />
+        </LessonBoundary>
       ) : (
         <section className="pane" aria-label="Course">
           <div className="body">
@@ -114,10 +124,13 @@ function LessonPanes({
 }) {
   const progress = useProgress();
   const lp = lessonProgress(progress, lesson);
+  // Null in a lesson with nothing to run (quiz only): the editor is a scratchpad, the C64 runs
+  // whatever is written there, and nothing is checked.
   const exStep = exerciseStepFor(lesson, lp.step);
-  const exercise = lesson.exercises[exStep]!;
-  const code = codeFor(lesson, lp, exStep);
-  const project: Project = { files: { [exercise.starter]: code }, active: exercise.starter };
+  const exercise = exStep ? lesson.exercises[exStep]! : null;
+  const file = exercise?.starter ?? SCRATCH_FILE;
+  const code = exStep ? codeFor(lesson, lp, exStep) : scratchCode(lp);
+  const project: Project = { files: { [file]: code }, active: file };
 
   const [assembly, setAssembly] = useState<Assembly>(() => assembleCode(lesson, exStep, code));
   const [runNote, setRunNote] = useState<string | null>(null);
@@ -144,7 +157,9 @@ function LessonPanes({
 
   const onText = useCallback(
     (_file: string, text: string) =>
-      progressStore.update((p) => updateLesson(p, lesson, setCode(lesson, exStep, text))),
+      progressStore.update((p) =>
+        updateLesson(p, lesson, exStep ? setCode(lesson, exStep, text) : setScratch(text)),
+      ),
     [lesson, exStep],
   );
 
@@ -155,7 +170,7 @@ function LessonPanes({
   const runChecks = useCallback(
     (source: string, record: boolean, launched: Uint8Array | null) => {
       const c = checker();
-      if (!c) return;
+      if (!c || !exStep) return;
       const seq = ++checkSeq.current;
       c.check({ lesson: lesson.id, step: exStep, code: source, measure: exStep === 'run' })
         .then((response) => {
@@ -218,6 +233,7 @@ function LessonPanes({
         .call({ op: 'launch', prg: prg.slice(), plan })
         .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
     }
+    if (!exStep) return; // the scratchpad: nothing to check
     // The checks judge every attempt, including one that does not assemble.
     setCheck((s) => ({ ...s, checking: true }));
     runChecks(code, true, plan ? prg : null);
@@ -225,9 +241,9 @@ function LessonPanes({
 
   const resetToStarter = useCallback(() => {
     if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
-      onText(exercise.starter, lesson.files[exercise.starter] ?? '');
+      onText(file, exercise ? (lesson.files[exercise.starter] ?? '') : SCRATCH_STARTER);
     }
-  }, [onText, exercise, lesson]);
+  }, [onText, file, exercise, lesson]);
 
   return (
     <>
@@ -238,7 +254,7 @@ function LessonPanes({
         onReset={() => update((w) => ({ ...w, course: DEFAULT_WIDTHS.course }))}
       />
       <EditorPane
-        key={exStep}
+        key={exStep ?? 'scratch'}
         project={project}
         assembly={assembly}
         onText={onText}
