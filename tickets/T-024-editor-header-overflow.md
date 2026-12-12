@@ -1,7 +1,7 @@
 ---
 id: T-024
 title: Editor header overflows when the debugger is paused
-status: review
+status: done
 depends: [T-006]
 decisions: []
 ---
@@ -60,3 +60,10 @@ or not; verified with a screenshot.
   - **Open:** at narrow widths the gutters take about 196 px, so the code and the note get little
     room (new ticket T-064). More than one file tab will need the tab row itself to wrap or scroll
     (T-071). The tabs already wrap, but that was not tested with many files.
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts, on top of T-061. Looked at the 1440 px paused screenshot: both
+buttons and the pill are whole. On main: 1015 tests pass with none skipped, lint, typecheck, format
+check and build pass, `npm run test:browser` (with the new header checks) passes and the lesson
+walk completes all 13 lessons with 0 notes. Done. Follow-up: T-064.
