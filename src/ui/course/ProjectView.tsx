@@ -65,8 +65,28 @@ export function focusMilestone(lesson: Lesson, lp: LessonProgress): number {
   return Math.min(currentMilestone(lesson, lp), n - 1);
 }
 
-/** The Brief tab: what to build, and the milestones with their tests. */
-export function ProjectBrief({ lesson, lp, check, act, onHints }: Props & { onHints: () => void }) {
+/**
+ * T-115: the milestones the Hints tab offers: every passed one (to compare with its reference
+ * solution) and the focused one, in order. Later milestones are left out.
+ */
+export function hintsMilestones(lesson: Lesson, lp: LessonProgress): number[] {
+  const focus = focusMilestone(lesson, lp);
+  return lesson
+    .project!.milestones.map((_, i) => i)
+    .filter((i) => i === focus || milestoneProgress(lp, lesson.project!.milestones[i]!.id).passed);
+}
+
+/**
+ * The Brief tab: what to build, and the milestones with their tests. `onHints(id)` opens the Hints
+ * tab, at milestone `id` if given (else the current one).
+ */
+export function ProjectBrief({
+  lesson,
+  lp,
+  check,
+  act,
+  onHints,
+}: Props & { onHints: (milestone?: string) => void }) {
   const ms = lesson.project!.milestones;
   const current = currentMilestone(lesson, lp);
   const complete = lessonComplete(lesson, lp);
@@ -132,6 +152,7 @@ export function ProjectBrief({ lesson, lp, check, act, onHints }: Props & { onHi
                   act={act}
                   m={m}
                   isCurrent={state === 'current'}
+                  passed={state === 'passed' || state === 'regressed'}
                   onHints={onHints}
                 />
               )}
@@ -156,8 +177,14 @@ function MilestoneBody({
   act,
   m,
   isCurrent,
+  passed,
   onHints,
-}: Omit<Props, 'lesson'> & { m: Milestone; isCurrent: boolean; onHints: () => void }) {
+}: Omit<Props, 'lesson'> & {
+  m: Milestone;
+  isCurrent: boolean;
+  passed: boolean;
+  onHints: (milestone?: string) => void;
+}) {
   const { response, results } = latest(check, lp, m);
   const ep = milestoneProgress(lp, m.id);
   const codes = response ? response.diagnostics.map((d) => d.code) : (ep.diagnostics ?? []);
@@ -181,9 +208,17 @@ function MilestoneBody({
           codes={codes}
           act={act}
           compact
-          onMore={onHints}
+          onMore={() => onHints()}
           onReveal={(i) => act(revealMilestoneHint(m.id, i))}
         />
+      )}
+      {passed && (
+        <div className="ladder">
+          {/* T-115: compare with the reference solution of a milestone that passed. */}
+          <button type="button" className="chip" onClick={() => onHints(m.id)}>
+            Hints and reference solution →
+          </button>
+        </div>
       )}
     </div>
   );
@@ -208,16 +243,27 @@ function ProjectDone({ lesson }: { lesson: Lesson }) {
   );
 }
 
-/** The Hints tab: hints, reference solution and "Copy for AI chat" of the focused milestone. */
+/**
+ * The Hints tab: hints, reference solution and "Copy for AI chat" of one milestone: `milestone` if
+ * it is one of `hintsMilestones` (T-115: a passed one), else the focused one.
+ */
 export function ProjectHints({
   lesson,
   lp,
   check,
   act,
   trace,
-}: Props & { trace?: readonly TraceEntry[] | null }) {
+  milestone = null,
+  onMilestone,
+}: Props & {
+  trace?: readonly TraceEntry[] | null;
+  milestone?: string | null;
+  onMilestone?: (id: string) => void;
+}) {
   const ms = lesson.project!.milestones;
-  const index = focusMilestone(lesson, lp);
+  const offered = hintsMilestones(lesson, lp);
+  const chosen = ms.findIndex((x) => x.id === milestone);
+  const index = offered.includes(chosen) ? chosen : focusMilestone(lesson, lp);
   const m = ms[index]!;
   const { response, results } = latest(check, lp, m);
   const ep = milestoneProgress(lp, m.id);
@@ -227,6 +273,23 @@ export function ProjectHints({
       <h1>
         Hints · milestone {index + 1}: {m.title}
       </h1>
+      {offered.length > 1 && onMilestone && (
+        <label className="milestone-pick">
+          Milestone{' '}
+          <select value={m.id} onChange={(e) => onMilestone(e.target.value)}>
+            {offered.map((i) => {
+              const x = ms[i]!;
+              const passed = milestoneProgress(lp, x.id).passed;
+              return (
+                <option key={x.id} value={x.id}>
+                  {i + 1} · {x.title}
+                  {passed ? ' ✓' : ' (current)'}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      )}
       <p className="dim">
         Hints are written for this milestone. The ones about a test that fails, or an assembler
         message you got, come first. Each one gives a little more away.

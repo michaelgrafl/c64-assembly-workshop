@@ -2,7 +2,7 @@
 // `keys`, docs/lesson-format.md "What the keys do"). Kept apart from parse.ts so the format's one
 // addition stays in one place.
 import { Issues, join, oneOf } from '../checks';
-import type { Exercise } from './lesson';
+import type { Exercise, Project } from './lesson';
 
 /**
  * `keyboard`: the keys type on the C64. `joystick`: arrows and fire move joystick 2 (port 2,
@@ -35,3 +35,10 @@ export const exerciseKeys = (e: Exercise | null): KeyMode => e?.keys ?? 'keyboar
  */
 export const readsSpaceKey = (e: Exercise | null): boolean =>
   !!e?.runs?.some((run) => run.input.some((hold) => hold.keys.includes('SPACE')));
+
+/**
+ * T-116: the project's programs read the SPACE key (a scripted run of one of its milestones holds
+ * it). A project has one `keys` for all milestones, so one milestone that reads SPACE decides.
+ */
+export const projectReadsSpaceKey = (p: Project | undefined): boolean =>
+  !!p?.milestones.some((m) => readsSpaceKey(m.exercise));

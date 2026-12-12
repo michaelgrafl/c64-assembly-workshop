@@ -15,6 +15,7 @@ import {
   type ScriptedRun,
 } from '../checks';
 import { isFileName } from './files';
+import { parseExerciseKeys } from './keys';
 import type { Exercise, Lesson, Milestone, Project } from './lesson';
 import { file, parseFileSet, parseHints, parseIntroduces } from './parse';
 import { parseQuestions, type Question } from './questions';
@@ -91,10 +92,12 @@ function parseProject(
 ): { project: Project; make: Exercise } | null {
   const r = record(v, path, issues, {
     required: ['starter', 'export', 'milestones'],
-    optional: ['files', 'library', 'entry', 'frames', 'stop'],
+    optional: ['files', 'library', 'entry', 'frames', 'stop', 'keys'],
   });
   if (!r) return null;
   const before = issues.list.length;
+  // T-116: one `keys` for the whole project, carried by the make exercise (keys.ts).
+  const keyMode = parseExerciseKeys(r, path, issues);
   const starter = file(r.starter, join(path, 'starter'), issues, files);
   if (starter !== null && !isFileName(starter)) {
     issues.add(join(path, 'starter'), 'use letters, digits, _, - or /, ending in .asm');
@@ -129,6 +132,7 @@ function parseProject(
     checks: [{ ...ASSEMBLES_CHECK }],
     hints: [],
     run,
+    ...keyMode,
   };
   return { project: { brief, export: exportName, milestones }, make };
 }

@@ -7,6 +7,7 @@ import { nodeRunner } from '../../checks/runner-node';
 import { aiChatExport, exerciseExportInput } from '../ai-export';
 import { runCheckRequest } from '../check-service';
 import { loadCourse } from '../content';
+import { exerciseKeys, projectReadsSpaceKey } from '../keys';
 import type { Lesson } from '../lesson';
 import { parseLesson } from '../parse';
 import {
@@ -50,6 +51,7 @@ describe('fixture project 5.91', () => {
       starter: 'main.asm',
       files: ['paddle.asm'],
       library: ['names.asm'],
+      keys: 'joystick', // T-116
     });
     expect(lesson.sections.map((s) => s.step)).toEqual(['make']);
     expect(lesson.sections[0]!.markdown).toMatch(/^Build a paddle/);
@@ -265,6 +267,38 @@ describe('project format errors', () => {
       'project.milestones[2]: needs checks, runs or both: a milestone is passed by its tests',
       'project.milestones[2]: no reference solution: put the complete program up to this milestone in the directory "three/", with its entry file three/main.asm',
       'project.milestones[3]: its runs last 400 frames together, more than the 300 a milestone may take (about 5 ms each on every Assemble & run); shorten runs or drop the plain run',
+    ]);
+  });
+
+  it('takes one keys for the whole project, on its file set (T-116)', () => {
+    const one =
+      '    - { id: one, title: One, description: d, checks: [{ id: r, title: R, kind: returns, frames: 1 }] }\n';
+    const parse = (extra: string, milestones = one) =>
+      parseLesson('content/module-6/6.9-p', {
+        'lesson.md': project(milestones, extra),
+        'main.asm': '* = $0810\n',
+        'one/main.asm': '* = $0810\n rts\n',
+        'two/main.asm': '* = $0810\n rts\n',
+      });
+    const plain = parse('');
+    expect(plain.exercises.make!.keys).toBeUndefined();
+    expect(exerciseKeys(plain.exercises.make!)).toBe('keyboard');
+    const joy = parse('  keys: two-joysticks\n');
+    expect(exerciseKeys(joy.exercises.make!)).toBe('two-joysticks');
+    expect(projectReadsSpaceKey(joy.project)).toBe(false);
+    expect(projectReadsSpaceKey(lesson.project)).toBe(false);
+    // a milestone whose scripted run holds SPACE: the project's programs read the SPACE key
+    const space = parse(
+      '  keys: joystick\n',
+      one +
+        '    - id: two\n      title: Two\n      description: d\n      runs:\n        - id: s\n          title: S\n' +
+        '          input: [{ frames: 1-, keys: SPACE }]\n          checks: [{ id: c, title: C, kind: returns, frames: 2 }]\n',
+    );
+    expect(projectReadsSpaceKey(space.project)).toBe(true);
+    expect(
+      problems(project(one, '  keys: joystik\n'), { 'one/main.asm': '* = $0810\n rts\n' }),
+    ).toEqual([
+      'project.keys: expected one of keyboard, joystick, two-joysticks, got string "joystik" (did you mean "joystick"?)',
     ]);
   });
 

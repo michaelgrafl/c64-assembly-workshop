@@ -384,9 +384,9 @@ sprites, character set, SID). Tabs wrap to a second row when the pane is narrow;
 The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
 pane cannot show falls back to the first tab.
 
-The Keys menu (T-066, `src/ui/machine/keyMode.ts`) is set by the open exercise's `keys`
-(docs/lesson-format.md, "What the keys do"); the learner's change is remembered per exercise in
-localStorage (`machine.keys`). In a joystick mode the menu is highlighted and a line under the
+The Keys menu (T-066, `src/ui/machine/keyMode.ts`) is set by the open exercise's `keys` (for a
+project, the one on `project:`, T-116; docs/lesson-format.md, "What the keys do"); the learner's
+change is remembered per exercise in localStorage (`machine.keys`). In a joystick mode the menu is highlighted and a line under the
 screen says which keys move which joystick and how to get the keyboard back. `Screen` turns key
 events into `setJoystick(port, mask)` only while the canvas has focus and lets go on blur.
 

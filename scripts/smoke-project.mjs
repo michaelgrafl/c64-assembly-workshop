@@ -57,6 +57,12 @@ export async function projectSmoke({ browser, url, check, screenshotDir = null }
     .getByRole('button', { name: /^Export / })
     .textContent();
   check(exportName === 'Export paddle.prg', `5.91: the export is named paddle.prg (${exportName})`);
+  // T-116: the project's `keys: joystick` sets the C64 pane's Keys menu.
+  const keyMode = await page.locator('.machset select').inputValue();
+  check(
+    keyMode === 'joystick' && (await page.getByTestId('key-note').isVisible()),
+    `5.91 (keys: joystick on project:) opens with the Keys menu at "${keyMode}" and the note shown`,
+  );
 
   const tab = (name) =>
     editor.getByRole('tab', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
@@ -122,6 +128,17 @@ export async function projectSmoke({ browser, url, check, screenshotDir = null }
   check(
     hintsTitle === 'Hints · milestone 2: Draw the paddle',
     `5.91: the Hints tab is about the current milestone (${hintsTitle})`,
+  );
+  // T-115: milestone 1 passed, so its reference solution can be opened while milestone 2 is current.
+  await course.getByRole('combobox', { name: 'Milestone' }).selectOption('frame-loop');
+  await course.getByRole('button', { name: 'Show the reference solution' }).click();
+  const firstLine = read('frame-loop/main.asm')
+    .split('\n')
+    .find((x) => x.trim() !== '');
+  check(
+    (await course.getByRole('heading', { level: 1 }).innerText()) ===
+      'Hints · milestone 1: A frame loop' && (await course.innerText()).includes(firstLine),
+    "5.91: milestone 1's reference solution opens in the Hints tab while milestone 2 is current",
   );
   await course.getByRole('tab', { name: 'Brief' }).click();
 

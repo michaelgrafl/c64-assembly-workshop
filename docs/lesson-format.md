@@ -325,7 +325,7 @@ runs short: three runs of 40 frames cost about as much as a 120-frame run.
 
 ## What the keys do
 
-For joystick lessons (module 5 on). Ticket: T-066. Optional exercise key:
+For joystick lessons (module 5 on). Tickets: T-066, T-116 (projects). Optional exercise key:
 
 ```yaml
 exercises:
@@ -349,6 +349,9 @@ only while its screen has focus, never while the learner types in the editor.
 - When one of the exercise's scripted runs holds the SPACE key (`keys: space` in a hold), its
   program reads SPACE: in `joystick` mode SPACE then stays a key and only Ctrl is fire. The menu
   says so ("Joystick 2 (arrows, Ctrl)").
+- A **project** (see "Projects") has one `keys` on `project:` for all its milestones, with the
+  same values. The learner's choice is remembered for the project as for an exercise. SPACE stays
+  a key when a scripted run of any milestone holds it.
 - `two-joysticks` is for two players (Pong). Port 1 shares `$DC01` with the keyboard matrix's
   columns, as on a real C64: joystick 1 reads exactly like the keys of every row the program
   selects in `$DC00` (up like `1` in row 7), and the KERNAL's keyboard scan reads it as keys (at
@@ -386,6 +389,7 @@ project:
   files: [paddle.asm]        # optional: more starting files, as in "Several files"
   library: [names.asm]       # optional: read-only files
   export: pong.prg           # the name "Export" gives the .prg file
+  keys: two-joysticks        # optional: what the C64 pane's keys do (see "What the keys do")
   stop: frames               # optional defaults for every milestone: entry, frames, stop
   frames: 50
   milestones:
@@ -426,6 +430,8 @@ Memory map, What each milestone's tests look at).
   program up to and including that milestone, under the learner's file names, with the entry file
   under the starter's name. Library files are not copied there; the project's are used. Copy the
   previous milestone's directory and change it: each directory stands alone.
+- **Keys:** `keys` (optional, `keyboard` by default) sets the C64 pane's Keys menu when the project
+  opens, as an exercise's `keys` does ("What the keys do"): one value for the whole project.
 - **Budget:** a milestone's runs may last at most 300 frames together (its plain run when one of
   its own `checks` needs one, plus every scripted run's frames). At about 5 ms per frame that is
   1.5 s, and "Assemble & run" can run several milestones. Longer play belongs in the browser walk.
@@ -435,9 +441,17 @@ Memory map, What each milestone's tests look at).
   **previous milestone's** reference solution (for the first milestone, the starter files)
   **fails** at least one of its tests. So every milestone asks for something new and none undoes
   an earlier one.
+- **The lesson walk** (`node scripts/walk-lessons.mjs`, after `npm run build`) completes a project
+  like a learner who knows the answers (T-114): for each milestone in order it puts the files of
+  `<id>/` into the editor (adding the ones it lacks), presses Assemble & run, and expects that
+  milestone and every earlier one passed and the next one current; at the end "✓ Project
+  complete". `--fixtures` walks the fixture projects instead of `content/`.
 
 **In the app** the course pane shows a Brief tab (the brief, then the milestones with their tests),
 Hints (the current milestone's hints, its reference solution and "Copy for AI chat") and Notes.
+The Hints tab's **Milestone** menu, or "Hints and reference solution →" under a passed milestone
+in the Brief, shows a passed milestone's instead, to compare with its reference (T-115); later
+milestones are not offered.
 The **current milestone** is the first one not passed. "Assemble & run" runs the current
 milestone's tests, then the following milestones' while they pass, then the earlier milestones'
 (a regression shows in red but does not take the pass away). Each milestone's results appear as

@@ -61,6 +61,8 @@ const PROJECT_TABS: Record<Tab, string> = { Lesson: 'Brief', Hints: 'Hints', Not
 
 export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
+  // T-115: the milestone a project's Hints tab shows; null: the current one.
+  const [hintsMilestone, setHintsMilestone] = useState<string | null>(null);
   const project = !!lesson.project;
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
   return (
@@ -73,7 +75,10 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
               role="tab"
               className="tabbtn"
               aria-selected={t === tab}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setTab(t);
+                setHintsMilestone(null);
+              }}
             >
               {project ? PROJECT_TABS[t] : t}
             </button>
@@ -93,11 +98,22 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
               lp={lp}
               check={check}
               act={act}
-              onHints={() => setTab('Hints')}
+              onHints={(milestone) => {
+                setHintsMilestone(milestone ?? null);
+                setTab('Hints');
+              }}
             />
           )}
           {project && tab === 'Hints' && (
-            <ProjectHints lesson={lesson} lp={lp} check={check} act={act} trace={trace} />
+            <ProjectHints
+              lesson={lesson}
+              lp={lp}
+              check={check}
+              act={act}
+              trace={trace}
+              milestone={hintsMilestone}
+              onMilestone={setHintsMilestone}
+            />
           )}
           {!project && tab === 'Lesson' && (
             <LessonTab
