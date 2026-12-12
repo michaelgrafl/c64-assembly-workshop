@@ -41,3 +41,4 @@ Rules:
 | 0012 | In the app, checks run on a second C64 in a second web worker | accepted |
 | 0013 | Progress is one versioned JSON document in localStorage, exported and imported as a file | accepted |
 | 0014 | Lesson Markdown is rendered with the marked library | accepted |
+| 0015 | The review queue schedules with five Leitner boxes on calendar days, six questions a session | proposed |

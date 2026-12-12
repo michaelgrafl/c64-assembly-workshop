@@ -47,3 +47,6 @@ export {
   type ExerciseExportArgs,
   type TraceEntry,
 } from './ai-export';
+export * from './review';
+export * from './map';
+export { MODULES, LANDMARKS, type CourseModule, type Landmark } from './modules';

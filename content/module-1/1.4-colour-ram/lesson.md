@@ -1,5 +1,7 @@
 ---
 title: 'Colour RAM: your name in colour'
+introduces:
+  addresses: [$d800]
 
 predictions:
   - id: h-colour

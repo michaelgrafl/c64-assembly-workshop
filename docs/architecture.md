@@ -269,10 +269,36 @@ export interface CheckResponse { passed; results: CheckResult[]; diagnostics; pr
 export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches
 ```
 
+### Course map and review queue (T-009)
+
+Scheduling rule: ADR-0015. All pure, in `src/course/`; the UI passes the clock in.
+
+```ts
+// modules.ts: the planned course, one place
+export const MODULES: CourseModule[];      // modules 0-10 and the Pong milestone: title, summary, project
+export const LANDMARKS: Landmark[];        // memory landmarks shown on the map: { address, name }
+// Lesson.introduces: { instructions: Mnemonic[]; addresses: number[] }   (front matter `introduces`)
+
+// review.ts: Leitner boxes, state in Progress.review
+export function reviewSession(lessons, p: Progress, now: number, size = SESSION_SIZE): ReviewItem[];
+export function dueItems(lessons, p, now): ReviewItem[];      // every due question, in session order
+export function recordReview(p: Progress, key: string, correct: boolean, now: number): Progress;
+export function nextDueDay(lessons, p, now): Day | null;
+export interface ReviewItem { key: string; lesson: Lesson; question: Question; card?: CardState }
+
+// map.ts: what the map shows
+export function moduleViews(lessons, p): ModuleView[];        // status: done | current | started | ahead | unwritten
+export function instructionCoverage(lessons, p, mnemonics): CoverageItem<Mnemonic>[];  // fluent | introduced | not-yet
+export function landmarkCoverage(lessons, p): CoverageItem<Landmark>[];
+export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: MissedQuestion[] };
+```
+
 ### UI wiring (T-007)
 
 - Routes: `#/` continues with the lesson opened last, `#/lesson/<id>` opens one, `#/map` is the
-  course map (for now a lesson list with export and import).
+  course map (`src/ui/CourseMap.tsx`: modules, review queue, coverage, export and import),
+  `#/review` a review session (`src/ui/ReviewPage.tsx`). The top bar's "Review due" pill shows the
+  size of the next session and links to `#/review`.
 - `src/ui/course/progressStore.ts` holds the app's `ProgressStore` (localStorage). The Workbench
   shows the exercise of the current step: the editor edits the learner's code for it, "Assemble &
   run" launches it on the visible machine (`MachineClient`, ADR-0009) and sends the same code to the

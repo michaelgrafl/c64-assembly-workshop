@@ -26,7 +26,7 @@ describe('App shell', () => {
       window.location.hash = '#/map';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(screen.getByRole('heading', { name: 'Course map' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /to Breakout/ })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Editor' })).toBeNull();
   });
 });
@@ -36,6 +36,7 @@ describe('parseRoute', () => {
     ['', { page: 'lesson', lesson: null }],
     ['#/', { page: 'lesson', lesson: null }],
     ['#/map', { page: 'map' }],
+    ['#/review', { page: 'review' }],
     ['#map', { page: 'map' }],
     ['#/lesson/2.3', { page: 'lesson', lesson: '2.3' }],
     ['#/lesson/2.10/', { page: 'lesson', lesson: '2.10' }],

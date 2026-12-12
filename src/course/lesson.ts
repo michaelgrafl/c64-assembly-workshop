@@ -1,5 +1,5 @@
 // The lesson model. The file format is documented in docs/lesson-format.md.
-import type { DiagnosticCode } from '../assembler';
+import type { DiagnosticCode, Mnemonic } from '../assembler';
 import type { CheckSpec, Flag, Register, RunOptions } from '../checks';
 import type { Question } from './questions';
 
@@ -62,6 +62,14 @@ export interface Prediction {
   explain?: string;
 }
 
+/** Instructions and addresses a lesson introduces (front matter `introduces`). */
+export interface Introduces {
+  /** Lower case, in the order the lesson lists them. */
+  instructions: Mnemonic[];
+  /** Addresses of memory landmarks (see `LANDMARKS` in modules.ts). */
+  addresses: number[];
+}
+
 export interface Lesson {
   /** "2.3": module 2, lesson 3. From the lesson's directory name. */
   id: string;
@@ -84,6 +92,11 @@ export interface Lesson {
   quiz: Partial<Record<Step, Question[]>>;
   /** The lesson's review bank: questions for spaced recall (T-009). Empty when there are none. */
   review: Question[];
+  /**
+   * What the lesson teaches first, for the course map (T-009): instructions and memory landmarks.
+   * Empty lists when the lesson introduces none.
+   */
+  introduces: Introduces;
   /** Every `.asm` file in the lesson directory, by name relative to it. */
   files: Record<string, string>;
 }

@@ -1,5 +1,8 @@
 ---
 title: Store and copy
+introduces:
+  instructions: [stx, sty, tax, tay, txa, tya]
+  addresses: [$c000]
 
 predictions:
   - id: x-after

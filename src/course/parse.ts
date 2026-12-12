@@ -18,6 +18,7 @@ import {
   REGISTERS,
   type Flag,
 } from '../checks';
+import { MNEMONICS, type Mnemonic } from '../assembler';
 import { DIAGNOSTIC_CODES } from './diagnostic-codes';
 import { parseQuestions, type Question } from './questions';
 import {
@@ -27,6 +28,7 @@ import {
   type Exercise,
   type ExerciseStep,
   type Hint,
+  type Introduces,
   type Lesson,
   type Measure,
   type Prediction,
@@ -361,7 +363,7 @@ function parseFront(
 ): Parsed | null {
   const r = record(front, '', issues, {
     required: ['title'],
-    optional: ['exercises', 'predictions', 'quiz', 'review'],
+    optional: ['exercises', 'predictions', 'quiz', 'review', 'introduces'],
   });
   if (!r) return null;
   const title = str(r.title, 'title', issues);
@@ -387,6 +389,11 @@ function parseFront(
   }
   const review: Question[] =
     r.review === undefined ? [] : parseQuestions(r.review, 'review', issues, ids);
+
+  const introduces =
+    r.introduces === undefined
+      ? { instructions: [], addresses: [] }
+      : parseIntroduces(r.introduces, 'introduces', issues);
 
   const exercises: Lesson['exercises'] = {};
   if (r.exercises === undefined && r.quiz === undefined) {
@@ -435,5 +442,38 @@ function parseFront(
     issues.add('predictions', 'are measured on the Run exercise, but there is none');
   }
   if (!title) return null;
-  return { title, sections, exercises, predictions, quiz, review, files };
+  return { title, sections, exercises, predictions, quiz, review, introduces, files };
+}
+
+/** `introduces: { instructions: [lda, sta], addresses: [$d020] }`; both keys optional. */
+function parseIntroduces(v: unknown, path: string, issues: Issues): Introduces {
+  const out: Introduces = { instructions: [], addresses: [] };
+  const r = record(v, path, issues, { optional: ['instructions', 'addresses'] });
+  if (!r) return out;
+  if (r.instructions !== undefined) {
+    const p = join(path, 'instructions');
+    (list(r.instructions, p, issues) ?? []).forEach((m, i) => {
+      const s = typeof m === 'string' ? m.toLowerCase() : null;
+      if (s === null || !MNEMONICS.includes(s)) {
+        const hint = s !== null ? suggest(s, MNEMONICS) : '';
+        issues.add(
+          join(p, i),
+          `expected an instruction name such as dex, got ${describe(m)}${hint}`,
+        );
+      } else if (out.instructions.includes(s as Mnemonic)) {
+        issues.add(join(p, i), `${s} is listed twice`);
+      } else out.instructions.push(s as Mnemonic);
+    });
+  }
+  if (r.addresses !== undefined) {
+    const p = join(path, 'addresses');
+    (list(r.addresses, p, issues) ?? []).forEach((a, i) => {
+      const n = int(a, join(p, i), issues, 0, 0xffff);
+      if (n === null) return;
+      if (out.addresses.includes(n)) issues.add(join(p, i), `${String(a)} is listed twice`);
+      else out.addresses.push(n);
+    });
+  }
+  if (Object.keys(r).length === 0) issues.add(path, 'needs instructions or addresses');
+  return out;
 }

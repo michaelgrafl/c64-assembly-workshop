@@ -31,4 +31,7 @@ introduces; everything else it uses comes from an earlier row.
 | 2.6    | Colour bars                     | reverse characters (`$A0`, a solid block), one loop filling five bands of 200 cells                          | Run, Modify, Make: **project**, colour bars             |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
-and addresses, for the review queue (T-009).
+and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
+also listed in each lesson's `introduces:` front matter, for the course map; `npm test` checks them
+against the lessons' programs and text (`docs/lesson-format.md`, "What a lesson introduces"). The
+module list and landmarks of the whole course are in `src/course/modules.ts`.
