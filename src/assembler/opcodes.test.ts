@@ -186,7 +186,12 @@ describe('opcode table', () => {
   });
 
   test('shift and rotate instructions accept both `asl` and `asl a`', () => {
-    for (const [mn, code] of [['asl', 0x0a], ['lsr', 0x4a], ['rol', 0x2a], ['ror', 0x6a]] as const) {
+    for (const [mn, code] of [
+      ['asl', 0x0a],
+      ['lsr', 0x4a],
+      ['rol', 0x2a],
+      ['ror', 0x6a],
+    ] as const) {
       expect(bytesOf(mn)).toEqual([code]);
       expect(bytesOf(`${mn} a`)).toEqual([code]);
       expect(bytesOf(`${mn} A`)).toEqual([code]);

@@ -40,7 +40,10 @@ export class SourceError extends Error {
 /** A cursor over a line's tokens. */
 export class TokenStream {
   pos = 0;
-  constructor(readonly tokens: Token[], readonly lineEnd: number) {}
+  constructor(
+    readonly tokens: Token[],
+    readonly lineEnd: number,
+  ) {}
   peek(offset = 0): Token | undefined {
     return this.tokens[this.pos + offset];
   }
@@ -106,8 +109,13 @@ function parseUnary(ts: TokenStream): Expr {
     return { k: 'neg', e, col: t.col, end: e.end };
   }
   if (t && t.kind === 'op' && t.text === '+') {
-    throw new SourceError('unsupported-syntax', 'A leading `+` is not supported here.', t.col, t.end,
-      'Remove the `+`. (Anonymous `+` labels are not supported either: give the label a name.)');
+    throw new SourceError(
+      'unsupported-syntax',
+      'A leading `+` is not supported here.',
+      t.col,
+      t.end,
+      'Remove the `+`. (Anonymous `+` labels are not supported either: give the label a name.)',
+    );
   }
   return parsePrimary(ts);
 }
@@ -116,22 +124,43 @@ function parsePrimary(ts: TokenStream): Expr {
   const t = ts.next();
   if (!t) {
     const c = ts.endCol();
-    throw new SourceError('syntax', 'A value is missing at the end of the line.', c, c + 1,
-      'Add a number or a label, e.g. `$d020` or `loop`.');
+    throw new SourceError(
+      'syntax',
+      'A value is missing at the end of the line.',
+      c,
+      c + 1,
+      'Add a number or a label, e.g. `$d020` or `loop`.',
+    );
   }
   switch (t.kind) {
     case 'number':
-      return { k: 'num', value: t.value as number, base: t.base as 'dec' | 'hex' | 'bin', col: t.col, end: t.end };
+      return {
+        k: 'num',
+        value: t.value as number,
+        base: t.base as 'dec' | 'hex' | 'bin',
+        col: t.col,
+        end: t.end,
+      };
     case 'ident':
       return { k: 'sym', name: t.text, col: t.col, end: t.end };
     case 'string': {
       if (t.text.length === 0) {
-        throw new SourceError('bad-string', 'An empty character constant has no value.', t.col, t.end,
-          "Put one character between the quotes, e.g. 'a'.");
+        throw new SourceError(
+          'bad-string',
+          'An empty character constant has no value.',
+          t.col,
+          t.end,
+          "Put one character between the quotes, e.g. 'a'.",
+        );
       }
       if ([...t.text].length !== 1) {
-        throw new SourceError('bad-string', `\`${t.quote}${t.text}${t.quote}\` is more than one character, so it is not a single value.`,
-          t.col, t.end, 'Use `.text` to store a string of characters.');
+        throw new SourceError(
+          'bad-string',
+          `\`${t.quote}${t.text}${t.quote}\` is more than one character, so it is not a single value.`,
+          t.col,
+          t.end,
+          'Use `.text` to store a string of characters.',
+        );
       }
       return { k: 'char', ch: t.text, col: t.col, end: t.end };
     }
@@ -146,23 +175,44 @@ function parsePrimary(ts: TokenStream): Expr {
     const close = ts.next();
     if (!close || close.kind !== 'op' || close.text !== ')') {
       const c = close ? close.col : ts.endCol();
-      throw new SourceError('syntax', 'A `(` has no matching `)`.', t.col, c,
-        'Add the missing `)`.');
+      throw new SourceError(
+        'syntax',
+        'A `(` has no matching `)`.',
+        t.col,
+        c,
+        'Add the missing `)`.',
+      );
     }
     return { ...e, col: t.col, end: close.end } as Expr;
   }
   if (t.text === '<' || t.text === '>') {
-    throw new SourceError('unsupported-syntax',
-      `\`${t.text}\` (${t.text === '<' ? 'low' : 'high'} byte) must start the value or follow \`(\`.`, t.col, t.end,
-      `In 64tass \`${t.text}\` applies to everything to its right. Use parentheses to say what you mean, e.g. \`(${t.text}label)+1\` or \`${t.text}(label+1)\`.`);
+    throw new SourceError(
+      'unsupported-syntax',
+      `\`${t.text}\` (${t.text === '<' ? 'low' : 'high'} byte) must start the value or follow \`(\`.`,
+      t.col,
+      t.end,
+      `In 64tass \`${t.text}\` applies to everything to its right. Use parentheses to say what you mean, e.g. \`(${t.text}label)+1\` or \`${t.text}(label+1)\`.`,
+    );
   }
-  if (t.text === ')') throw new SourceError('syntax', 'This `)` has no matching `(`.', t.col, t.end);
-  if (t.text === ',') throw new SourceError('syntax', 'A value is missing before this comma.', t.col, t.end);
+  if (t.text === ')')
+    throw new SourceError('syntax', 'This `)` has no matching `(`.', t.col, t.end);
+  if (t.text === ',')
+    throw new SourceError('syntax', 'A value is missing before this comma.', t.col, t.end);
   if (t.text === '#') {
-    throw new SourceError('syntax', '`#` (immediate value) can only come directly after the instruction name.', t.col, t.end);
+    throw new SourceError(
+      'syntax',
+      '`#` (immediate value) can only come directly after the instruction name.',
+      t.col,
+      t.end,
+    );
   }
-  throw new SourceError('syntax', `Expected a value but found \`${t.text}\`.`, t.col, t.end,
-    'A value is a number ($hex, %binary or decimal), a label, a character in quotes, or `*`.');
+  throw new SourceError(
+    'syntax',
+    `Expected a value but found \`${t.text}\`.`,
+    t.col,
+    t.end,
+    'A value is a number ($hex, %binary or decimal), a label, a character in quotes, or `*`.',
+  );
 }
 
 export interface EvalContext {
@@ -186,8 +236,12 @@ export function evaluate(e: Expr, ctx: EvalContext): number | null {
       return ctx.lookup(e.name, e);
     case 'pc':
       if (ctx.pc === null) {
-        ctx.error('no-origin', '`*` (the current address) has no value yet.', e,
-          'Set the start address first, e.g. `* = $0810`.');
+        ctx.error(
+          'no-origin',
+          '`*` (the current address) has no value yet.',
+          e,
+          'Set the start address first, e.g. `* = $0810`.',
+        );
       }
       return ctx.pc;
     case 'neg': {
@@ -199,7 +253,11 @@ export function evaluate(e: Expr, ctx: EvalContext): number | null {
       const v = evaluate(e.e, ctx);
       if (v === null) return null;
       if (v < 0) {
-        ctx.error('negative-value', `The value is negative (${v}), so it has no ${e.k === 'lo' ? 'low' : 'high'} byte here.`, e);
+        ctx.error(
+          'negative-value',
+          `The value is negative (${v}), so it has no ${e.k === 'lo' ? 'low' : 'high'} byte here.`,
+          e,
+        );
         return null;
       }
       return e.k === 'lo' ? v & 0xff : Math.floor(v / 256) & 0xff;
@@ -209,9 +267,12 @@ export function evaluate(e: Expr, ctx: EvalContext): number | null {
       const r = evaluate(e.r, ctx);
       if (l === null || r === null) return null;
       switch (e.op) {
-        case '+': return l + r;
-        case '-': return l - r;
-        case '*': return l * r;
+        case '+':
+          return l + r;
+        case '-':
+          return l - r;
+        case '*':
+          return l * r;
         case '/':
           if (r === 0) {
             ctx.error('division-by-zero', 'Division by zero.', e.r);
@@ -226,10 +287,20 @@ export function evaluate(e: Expr, ctx: EvalContext): number | null {
 /** Symbols an expression refers to. */
 export function symbolsIn(e: Expr, out: Expr[] = []): Expr[] {
   switch (e.k) {
-    case 'sym': out.push(e); break;
-    case 'neg': case 'lo': case 'hi': symbolsIn(e.e, out); break;
-    case 'bin': symbolsIn(e.l, out); symbolsIn(e.r, out); break;
-    default: break;
+    case 'sym':
+      out.push(e);
+      break;
+    case 'neg':
+    case 'lo':
+    case 'hi':
+      symbolsIn(e.e, out);
+      break;
+    case 'bin':
+      symbolsIn(e.l, out);
+      symbolsIn(e.r, out);
+      break;
+    default:
+      break;
   }
   return out;
 }
@@ -241,11 +312,19 @@ export function symbolsIn(e: Expr, out: Expr[] = []): Expr[] {
  */
 export function isValueLike(e: Expr, valueLikeSymbol: (name: string) => boolean): boolean {
   switch (e.k) {
-    case 'num': return e.base === 'dec';
-    case 'char': return true;
-    case 'sym': return valueLikeSymbol(e.name);
-    case 'pc': return false;
-    case 'neg': case 'lo': case 'hi': return isValueLike(e.e, valueLikeSymbol);
-    case 'bin': return isValueLike(e.l, valueLikeSymbol) && isValueLike(e.r, valueLikeSymbol);
+    case 'num':
+      return e.base === 'dec';
+    case 'char':
+      return true;
+    case 'sym':
+      return valueLikeSymbol(e.name);
+    case 'pc':
+      return false;
+    case 'neg':
+    case 'lo':
+    case 'hi':
+      return isValueLike(e.e, valueLikeSymbol);
+    case 'bin':
+      return isValueLike(e.l, valueLikeSymbol) && isValueLike(e.r, valueLikeSymbol);
   }
 }

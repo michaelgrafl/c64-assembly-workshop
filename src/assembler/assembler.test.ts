@@ -3,7 +3,9 @@ import { assemble } from './index.js';
 import { asm, bytes, errors, warnings } from './testutil.js';
 
 const hex = (b: Uint8Array | null | undefined): string =>
-  Array.from(b ?? []).map((x) => x.toString(16).padStart(2, '0')).join(' ');
+  Array.from(b ?? [])
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join(' ');
 
 describe('the lesson 2.3 program from the mockup', () => {
   // design/mockups/1-lesson.html shows these addresses and bytes in the editor gutter.
@@ -24,8 +26,21 @@ describe('the lesson 2.3 program from the mockup', () => {
     const r = asm(src);
     expect(r.ok).toBe(true);
     expect(r.diagnostics).toEqual([]);
-    const gutter = r.listing.map((l) => (l.address === null ? '' : `${l.address.toString(16)}  ${hex(l.bytes)}`.trim()));
-    expect(gutter).toEqual(['', '', '', '810  a2 00', '812  a9 51', '814  9d 00 04', '817  e8', '818  e0 28', '81a  d0 f6', '81c  60']);
+    const gutter = r.listing.map((l) =>
+      l.address === null ? '' : `${l.address.toString(16)}  ${hex(l.bytes)}`.trim(),
+    );
+    expect(gutter).toEqual([
+      '',
+      '',
+      '',
+      '810  a2 00',
+      '812  a9 51',
+      '814  9d 00 04',
+      '817  e8',
+      '818  e0 28',
+      '81a  d0 f6',
+      '81c  60',
+    ]);
     expect(hex(r.prg)).toBe('10 08 a2 00 a9 51 9d 00 04 e8 e0 28 d0 f6 60');
     expect(r.labels).toEqual({ start: 0x0810, loop: 0x0812 });
     expect(r.segments).toHaveLength(1);
@@ -34,7 +49,15 @@ describe('the lesson 2.3 program from the mockup', () => {
 
   test('listing names the mnemonic of instruction lines', () => {
     const r = asm(src);
-    expect(r.listing.filter((l) => l.mnemonic).map((l) => l.mnemonic)).toEqual(['ldx', 'lda', 'sta', 'inx', 'cpx', 'bne', 'rts']);
+    expect(r.listing.filter((l) => l.mnemonic).map((l) => l.mnemonic)).toEqual([
+      'ldx',
+      'lda',
+      'sta',
+      'inx',
+      'cpx',
+      'bne',
+      'rts',
+    ]);
   });
 });
 
@@ -42,7 +65,13 @@ describe('labels', () => {
   test('with or without colon, alone or before an instruction', () => {
     const r = asm('* = $1000\none\ntwo:\nthree nop\nfour: nop\n  five: nop');
     expect(r.ok).toBe(true);
-    expect(r.labels).toEqual({ one: 0x1000, two: 0x1000, three: 0x1000, four: 0x1001, five: 0x1002 });
+    expect(r.labels).toEqual({
+      one: 0x1000,
+      two: 0x1000,
+      three: 0x1000,
+      four: 0x1001,
+      five: 0x1002,
+    });
   });
 
   test('an instruction may start in the first column', () => {
@@ -50,11 +79,15 @@ describe('labels', () => {
   });
 
   test('forward references', () => {
-    expect(bytes('jmp end', 'lda data,x', 'end: rts', 'data: .byte 7')).toEqual([0x4c, 0x06, 0x10, 0xbd, 0x07, 0x10, 0x60, 0x07]);
+    expect(bytes('jmp end', 'lda data,x', 'end: rts', 'data: .byte 7')).toEqual([
+      0x4c, 0x06, 0x10, 0xbd, 0x07, 0x10, 0x60, 0x07,
+    ]);
   });
 
   test('constants, defined before or after use', () => {
-    expect(bytes('BORDER = $d020', 'lda #WHITE', 'sta BORDER', 'WHITE = 1')).toEqual([0xa9, 0x01, 0x8d, 0x20, 0xd0]);
+    expect(bytes('BORDER = $d020', 'lda #WHITE', 'sta BORDER', 'WHITE = 1')).toEqual([
+      0xa9, 0x01, 0x8d, 0x20, 0xd0,
+    ]);
     const r = asm('* = $1000\nWIDTH = 40\n nop');
     expect(r.listing[1]?.value).toBe(40);
     expect(r.listing[1]?.address).toBe(null);
@@ -74,7 +107,12 @@ describe('labels', () => {
     ].join('\n');
     const r = asm(src);
     expect(r.ok).toBe(true);
-    expect(r.labels).toEqual({ first: 0x1000, 'first._loop': 0x1002, second: 0x1005, 'second._loop': 0x1007 });
+    expect(r.labels).toEqual({
+      first: 0x1000,
+      'first._loop': 0x1002,
+      second: 0x1005,
+      'second._loop': 0x1007,
+    });
     expect(hex(r.prg)).toBe('00 10 a2 03 ca d0 fd a0 03 88 d0 fd 60');
   });
 
@@ -110,7 +148,9 @@ describe('zero-page selection', () => {
   });
 
   test('zero-page labels made with * = and .fill', () => {
-    const r = asm(['* = $02', 'counter: .fill 1', '* = $1000', 'inc counter', 'lda counter,x'].join('\n'));
+    const r = asm(
+      ['* = $02', 'counter: .fill 1', '* = $1000', 'inc counter', 'lda counter,x'].join('\n'),
+    );
     expect(r.ok).toBe(true);
     expect(hex(r.prg)).toBe('00 10 e6 02 b5 02');
   });
@@ -157,7 +197,9 @@ describe('branches', () => {
 
 describe('data directives', () => {
   test('.byte and .word', () => {
-    expect(bytes('.byte 1, $ff, %10, "a"', '.word $1234, 2')).toEqual([1, 0xff, 2, 0x41, 0x34, 0x12, 0x02, 0x00]);
+    expect(bytes('.byte 1, $ff, %10, "a"', '.word $1234, 2')).toEqual([
+      1, 0xff, 2, 0x41, 0x34, 0x12, 0x02, 0x00,
+    ]);
   });
 
   test('.text uses the "none" encoding by default (64tass -a)', () => {
@@ -168,13 +210,18 @@ describe('data directives', () => {
 
   test('.enc "screen" switches .text to screen codes', () => {
     // 64tass manual, .enc example: "screen codes" gives 13 03 12 05 05 0e 20 03 0f 04 05 13.
-    expect(bytes('.enc "screen"', '.text "screen codes"')).toEqual([0x13, 0x03, 0x12, 0x05, 0x05, 0x0e, 0x20, 0x03, 0x0f, 0x04, 0x05, 0x13]);
+    expect(bytes('.enc "screen"', '.text "screen codes"')).toEqual([
+      0x13, 0x03, 0x12, 0x05, 0x05, 0x0e, 0x20, 0x03, 0x0f, 0x04, 0x05, 0x13,
+    ]);
     expect(bytes('.enc "screen"', '.text "@[]!0"')).toEqual([0x00, 0x1b, 0x1d, 0x21, 0x30]);
     expect(bytes('.enc "screen"', '.enc "none"', '.text "@"')).toEqual([0x40]);
   });
 
   test('the encoding carries over into and out of included files', () => {
-    const r = assemble({ 'm.asm': '* = $1000\n.include "s.asm"\n.text "a"', 's.asm': '.enc "screen"\n.text "a"' }, 'm.asm');
+    const r = assemble(
+      { 'm.asm': '* = $1000\n.include "s.asm"\n.text "a"', 's.asm': '.enc "screen"\n.text "a"' },
+      'm.asm',
+    );
     expect(hex(r.prg)).toBe('00 10 01 01');
   });
 
@@ -182,7 +229,10 @@ describe('data directives', () => {
     expect(bytes('.fill 3, $ea')).toEqual([0xea, 0xea, 0xea]);
     const r = asm('* = $1000\n nop\n.fill 2\n nop\n.fill 5');
     expect(hex(r.prg)).toBe('00 10 ea 00 00 ea'); // gap filled with zero, trailing reserve not saved
-    expect(r.segments.map((s) => [s.start, s.bytes.length])).toEqual([[0x1000, 1], [0x1003, 1]]);
+    expect(r.segments.map((s) => [s.start, s.bytes.length])).toEqual([
+      [0x1000, 1],
+      [0x1003, 1],
+    ]);
   });
 });
 
@@ -190,7 +240,11 @@ describe('output', () => {
   test('several blocks: segments, and a .prg with the gaps filled with zero', () => {
     const r = asm('* = $1000\n.byte 1, 2\n* = $1004\n.byte 3\n* = $0ffe\n.byte 9');
     expect(r.ok).toBe(true);
-    expect(r.segments.map((s) => [s.start, hex(s.bytes)])).toEqual([[0x0ffe, '09'], [0x1000, '01 02'], [0x1004, '03']]);
+    expect(r.segments.map((s) => [s.start, hex(s.bytes)])).toEqual([
+      [0x0ffe, '09'],
+      [0x1000, '01 02'],
+      [0x1004, '03'],
+    ]);
     expect(hex(r.prg)).toBe('fe 0f 09 00 01 02 00 00 03');
   });
 
@@ -259,7 +313,11 @@ describe('includes and multi-file programs', () => {
 
   test('listing lists every line of every file in assembly order', () => {
     const r = assemble(files, 'main.asm');
-    expect(r.listing.map((l) => `${l.file}:${l.line} ${l.address === null ? '-' : l.address.toString(16)} ${hex(l.bytes)}`.trim())).toEqual([
+    expect(
+      r.listing.map((l) =>
+        `${l.file}:${l.line} ${l.address === null ? '-' : l.address.toString(16)} ${hex(l.bytes)}`.trim(),
+      ),
+    ).toEqual([
       'main.asm:1 -',
       'main.asm:2 -',
       'lib/screen.asm:1 -',
@@ -288,12 +346,18 @@ describe('includes and multi-file programs', () => {
   });
 
   test('.. and . in include paths', () => {
-    const r = assemble({ 'src/main.asm': '* = $1000\n.include "../data/./x.asm"', 'data/x.asm': '.byte 7' }, 'src/main.asm');
+    const r = assemble(
+      { 'src/main.asm': '* = $1000\n.include "../data/./x.asm"', 'data/x.asm': '.byte 7' },
+      'src/main.asm',
+    );
     expect(hex(r.prg)).toBe('00 10 07');
   });
 
   test('diagnostics name the included file and its line', () => {
-    const r = assemble({ 'm.asm': '* = $1000\n.include "b.asm"', 'b.asm': 'nop\n lda #300' }, 'm.asm');
+    const r = assemble(
+      { 'm.asm': '* = $1000\n.include "b.asm"', 'b.asm': 'nop\n lda #300' },
+      'm.asm',
+    );
     expect(errors(r)[0]).toMatchObject({ file: 'b.asm', line: 2, code: 'value-out-of-range' });
   });
 });

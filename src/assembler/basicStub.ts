@@ -21,8 +21,14 @@ export function basicStubEnd(sysAddress: number): number {
  * followed by `* = $0810`.
  */
 export function basicStub(sysAddress: number, lineNumber = 10): string {
-  if (!Number.isInteger(sysAddress) || sysAddress < basicStubEnd(sysAddress) || sysAddress > 0xffff) {
-    throw new RangeError(`basicStub: the SYS address must be an integer from $${basicStubEnd(sysAddress).toString(16)} to $ffff`);
+  if (
+    !Number.isInteger(sysAddress) ||
+    sysAddress < basicStubEnd(sysAddress) ||
+    sysAddress > 0xffff
+  ) {
+    throw new RangeError(
+      `basicStub: the SYS address must be an integer from $${basicStubEnd(sysAddress).toString(16)} to $ffff`,
+    );
   }
   if (!Number.isInteger(lineNumber) || lineNumber < 0 || lineNumber > 63999) {
     throw new RangeError('basicStub: the BASIC line number must be an integer from 0 to 63999');

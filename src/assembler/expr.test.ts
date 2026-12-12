@@ -17,7 +17,9 @@ describe('number literals', () => {
     expect(bytes("lda #'a'")).toEqual([0xa9, 0x41]);
     expect(bytes("lda #'0'")).toEqual([0xa9, 0x30]);
     // 64tass manual, .enc example: in screen code "u" is $15.
-    expect(bytes('.enc "screen"', 'cmp #"u"', '.enc "none"', 'cmp #"u"')).toEqual([0xc9, 0x15, 0xc9, 0x55]);
+    expect(bytes('.enc "screen"', 'cmp #"u"', '.enc "none"', 'cmp #"u"')).toEqual([
+      0xc9, 0x15, 0xc9, 0x55,
+    ]);
   });
 });
 

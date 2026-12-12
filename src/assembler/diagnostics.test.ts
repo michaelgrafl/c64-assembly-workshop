@@ -21,18 +21,40 @@ interface Case {
 // DiagnosticCode has a test here.
 const CASES: Record<DiagnosticCode, Case[]> = {
   'file-not-found': [
-    { src: '* = $1000\n.include "sprite.asm"', files: { 'sprites.asm': '' }, line: 2, column: 10, message: 'no file called "sprite.asm"', hint: 'Did you mean "sprites.asm"?' },
+    {
+      src: '* = $1000\n.include "sprite.asm"',
+      files: { 'sprites.asm': '' },
+      line: 2,
+      column: 10,
+      message: 'no file called "sprite.asm"',
+      hint: 'Did you mean "sprites.asm"?',
+    },
     { src: '', entry: 'nope.asm', line: 1, message: 'no file called "nope.asm"' },
   ],
   'include-cycle': [
-    { src: '.include "b.asm"', files: { 'b.asm': '.include "t.asm"' }, line: 1, message: '"t.asm" is already being included' },
+    {
+      src: '.include "b.asm"',
+      files: { 'b.asm': '.include "t.asm"' },
+      line: 1,
+      message: '"t.asm" is already being included',
+    },
   ],
   'include-repeated': [
-    { src: '.include "b.asm"\n.include "b.asm"', files: { 'b.asm': '' }, line: 2, message: '"b.asm" is included twice' },
+    {
+      src: '.include "b.asm"\n.include "b.asm"',
+      files: { 'b.asm': '' },
+      line: 2,
+      message: '"b.asm" is included twice',
+    },
   ],
   'unexpected-character': [
     { src: '* = $1000\n lda #1 \\ 2', line: 2, column: 9, message: 'Unexpected character `\\`' },
-    { src: '* = $1000\n lda [$12],y', line: 2, message: 'Unexpected character `[`', hint: 'round brackets' },
+    {
+      src: '* = $1000\n lda [$12],y',
+      line: 2,
+      message: 'Unexpected character `[`',
+      hint: 'round brackets',
+    },
   ],
   'unterminated-string': [
     { src: '* = $1000\n.text "hello', line: 2, column: 7, message: 'no closing "' },
@@ -40,28 +62,77 @@ const CASES: Record<DiagnosticCode, Case[]> = {
   syntax: [
     { src: '* = $1000\n lda #$', line: 2, message: 'must be followed by hex digits' },
     { src: '* = $1000\n lda #0x10', line: 2, message: '`0x10` is not a number', hint: '`$10`' },
-    { src: '* = $1000\n lda #10h', line: 2, message: '`10h` is not a number', hint: 'Hex numbers start with `$`' },
-    { src: '* = $1000\n lda #1 2', line: 2, column: 9, message: 'Unexpected `2`', hint: 'operator' },
+    {
+      src: '* = $1000\n lda #10h',
+      line: 2,
+      message: '`10h` is not a number',
+      hint: 'Hex numbers start with `$`',
+    },
+    {
+      src: '* = $1000\n lda #1 2',
+      line: 2,
+      column: 9,
+      message: 'Unexpected `2`',
+      hint: 'operator',
+    },
     { src: '* = $1000\n lda $12,z', line: 2, message: 'index register `x` or `y`' },
     { src: '* = $1000\n.byte 1,', line: 2, message: 'missing after the last comma' },
     { src: '* = $1000\n.byte', line: 2, message: 'needs at least one value' },
-    { src: '* = $1000\n.text 13', line: 2, message: '`.text` takes text in quotes', hint: '`.byte`' },
+    {
+      src: '* = $1000\n.text 13',
+      line: 2,
+      message: '`.text` takes text in quotes',
+      hint: '`.byte`',
+    },
     { src: '*\n', line: 1, message: 'must set the address' },
     { src: '* = $1000\nloop: = 3', line: 2, message: 'without a colon' },
   ],
   'unknown-instruction': [
-    { src: '* = $1000\n lad #1', line: 2, column: 2, endColumn: 5, message: '`lad` is not a 6502 instruction', hint: 'Did you mean `lda`?' },
+    {
+      src: '* = $1000\n lad #1',
+      line: 2,
+      column: 2,
+      endColumn: 5,
+      message: '`lad` is not a 6502 instruction',
+      hint: 'Did you mean `lda`?',
+    },
     { src: '* = $1000\nloop: sta $d020\n bnee loop', line: 3, message: '`bnee`', hint: '`bne`' },
-    { src: '* = $1000\nlad #1', line: 2, column: 1, message: '`lad` is not a 6502 instruction', hint: '`lda`' },
+    {
+      src: '* = $1000\nlad #1',
+      line: 2,
+      column: 1,
+      message: '`lad` is not a 6502 instruction',
+      hint: '`lda`',
+    },
     { src: '* = $1000\n frobnicate', line: 2, message: '`frobnicate`', hint: 'first column' },
   ],
   'unknown-directive': [
-    { src: '* = $1000\n.bytes 1', line: 2, message: '`.bytes` is not a directive', hint: 'Did you mean `.byte`?' },
+    {
+      src: '* = $1000\n.bytes 1',
+      line: 2,
+      message: '`.bytes` is not a directive',
+      hint: 'Did you mean `.byte`?',
+    },
   ],
   'unsupported-directive': [
-    { src: '* = $1000\n.null "hi"', line: 2, message: '64tass directive that this assembler does not support', hint: '.byte 0' },
-    { src: '* = $1000\n.macro', line: 2, message: 'does not support', hint: 'Supported directives' },
-    { src: '.enc "petscii"', line: 1, message: 'Unknown encoding "petscii"', hint: '.enc "screen"' },
+    {
+      src: '* = $1000\n.null "hi"',
+      line: 2,
+      message: '64tass directive that this assembler does not support',
+      hint: '.byte 0',
+    },
+    {
+      src: '* = $1000\n.macro',
+      line: 2,
+      message: 'does not support',
+      hint: 'Supported directives',
+    },
+    {
+      src: '.enc "petscii"',
+      line: 1,
+      message: 'Unknown encoding "petscii"',
+      hint: '.enc "screen"',
+    },
   ],
   'unsupported-syntax': [
     { src: '* = $1000\n- dex\n bne -', line: 2, message: 'Anonymous labels' },
@@ -71,21 +142,58 @@ const CASES: Record<DiagnosticCode, Case[]> = {
     { src: '* = $1000\n lda #+5', line: 2, message: 'leading `+`' },
   ],
   'space-in-index': [
-    { src: '* = $1000\n sta $0400, x', line: 2, column: 11, endColumn: 14, message: 'without spaces', hint: '`$0400,x`' },
+    {
+      src: '* = $1000\n sta $0400, x',
+      line: 2,
+      column: 11,
+      endColumn: 14,
+      message: 'without spaces',
+      hint: '`$0400,x`',
+    },
     { src: '* = $1000\n lda ($fb), y', line: 2, message: 'without spaces' },
   ],
   'undefined-symbol': [
-    { src: '* = $1000\nloop: nop\n jmp lop', line: 3, column: 6, endColumn: 9, message: '`lop` is not defined', hint: 'Did you mean `loop`?' },
-    { src: '* = $1000\n jmp nowhere', line: 2, message: '`nowhere` is not defined', hint: 'Define it' },
-    { src: '* = $1000\na1: nop\n_x: nop\na2: jmp _x', line: 4, message: '`_x` is not defined', hint: 'local label' },
+    {
+      src: '* = $1000\nloop: nop\n jmp lop',
+      line: 3,
+      column: 6,
+      endColumn: 9,
+      message: '`lop` is not defined',
+      hint: 'Did you mean `loop`?',
+    },
+    {
+      src: '* = $1000\n jmp nowhere',
+      line: 2,
+      message: '`nowhere` is not defined',
+      hint: 'Define it',
+    },
+    {
+      src: '* = $1000\na1: nop\n_x: nop\na2: jmp _x',
+      line: 4,
+      message: '`_x` is not defined',
+      hint: 'local label',
+    },
   ],
   'symbol-case': [
-    { src: '* = $1000\nScreen = $0400\n sta screen', line: 3, message: '`screen` is written differently from its definition `Screen`' },
+    {
+      src: '* = $1000\nScreen = $0400\n sta screen',
+      line: 3,
+      message: '`screen` is written differently from its definition `Screen`',
+    },
   ],
   'duplicate-symbol': [
-    { src: '* = $1000\nloop: nop\nloop: nop', line: 3, message: '`loop` is already defined on line 2' },
+    {
+      src: '* = $1000\nloop: nop\nloop: nop',
+      line: 3,
+      message: '`loop` is already defined on line 2',
+    },
     { src: '* = $1000\nWIDTH = 40\nwidth = 40', line: 3, message: 'only in upper/lower case' },
-    { src: '.include "b.asm"\nx1 = 2', files: { 'b.asm': 'x1 = 1' }, line: 2, message: 'line 1 of "b.asm"' },
+    {
+      src: '.include "b.asm"\nx1 = 2',
+      files: { 'b.asm': 'x1 = 1' },
+      line: 2,
+      message: 'line 1 of "b.asm"',
+    },
   ],
   'reserved-name': [
     { src: '* = $1000\ninx: nop', line: 2, message: '`inx` is an instruction name' },
@@ -108,16 +216,20 @@ const CASES: Record<DiagnosticCode, Case[]> = {
     { src: '* = $10000', line: 1, message: 'outside memory' },
     { src: '* = $1000\n.fill -1', line: 2, message: "can't reserve -1 bytes" },
   ],
-  'number-too-large': [
-    { src: '* = $1000\n.word $123456789', line: 2, message: 'too large' },
-  ],
+  'number-too-large': [{ src: '* = $1000\n.word $123456789', line: 2, message: 'too large' }],
   'bad-string': [
     { src: '* = $1000\n lda #""', line: 2, message: 'empty character constant' },
     { src: '* = $1000\n.byte "ab"', line: 2, message: 'more than one character', hint: '.text' },
     { src: '* = $1000\n.text ""', line: 2, message: 'This text is empty' },
   ],
   'unencodable-character': [
-    { src: '* = $1000\n.text "a{clr}"', line: 2, column: 9, message: 'The character `{`', hint: 'Escape sequences' },
+    {
+      src: '* = $1000\n.text "a{clr}"',
+      line: 2,
+      column: 9,
+      message: 'The character `{`',
+      hint: 'Escape sequences',
+    },
     { src: '* = $1000\n.text "~"', line: 2, message: 'The character `~`' },
     { src: '* = $1000\n lda #"é"', line: 2, message: 'The character `é`' },
   ],
@@ -126,7 +238,12 @@ const CASES: Record<DiagnosticCode, Case[]> = {
     { src: '* = $1000\n inx $10', line: 2, message: '`inx` takes no operand' },
     { src: '* = $1000\n lda', line: 2, message: '`lda` needs an operand', hint: '`lda #$12`' },
     { src: '* = $1000\n inc $10,y', line: 2, message: '`inc` has no ,y mode', hint: '`inc $12,x`' },
-    { src: '* = $1000\n lda ($10)', line: 2, message: '`lda (address)` does not exist', hint: '($10),y' },
+    {
+      src: '* = $1000\n lda ($10)',
+      line: 2,
+      message: '`lda (address)` does not exist',
+      hint: '($10),y',
+    },
     { src: '* = $1000\n jmp ($10),y', line: 2, message: '`jmp` has no (address),y mode' },
     { src: '* = $1000\n lda ($10),x', line: 2, message: '`(address),x` does not exist' },
     { src: '* = $1000\nloop: bne #3', line: 2, message: 'a branch takes a label' },
@@ -136,36 +253,94 @@ const CASES: Record<DiagnosticCode, Case[]> = {
   ],
   'needs-zero-page': [
     { src: '* = $1000\n lda ($1234),y', line: 2, message: 'must be in zero page' },
-    { src: '* = $1000\n stx $1234,y', line: 2, message: 'only works with a zero-page address', hint: '`stx $12,y`' },
+    {
+      src: '* = $1000\n stx $1234,y',
+      line: 2,
+      message: 'only works with a zero-page address',
+      hint: '`stx $12,y`',
+    },
   ],
   'branch-out-of-range': [
-    { src: '* = $1000\nhere: .fill 200, 0\n beq here', line: 3, message: '202 bytes back', hint: '`bne skip`, then `jmp here`' },
+    {
+      src: '* = $1000\nhere: .fill 200, 0\n beq here',
+      line: 3,
+      message: '202 bytes back',
+      hint: '`bne skip`, then `jmp here`',
+    },
   ],
   'no-origin': [
-    { src: ' lda #1', line: 1, column: 2, message: 'start address has not been set', hint: '* = $0810' },
+    {
+      src: ' lda #1',
+      line: 1,
+      column: 2,
+      message: 'start address has not been set',
+      hint: '* = $0810',
+    },
     { src: 'N = *', line: 1, message: '`*` (the current address) has no value yet' },
   ],
   'address-overflow': [
     { src: '* = $fffe\n jmp $1000', line: 2, message: 'past the end of memory' },
   ],
   overlap: [
-    { src: '* = $1000\n.byte 1, 2\n* = $1001\n.byte 3', line: 4, message: 'writes to $1001, which line 2 already filled' },
+    {
+      src: '* = $1000\n.byte 1, 2\n* = $1001\n.byte 3',
+      line: 4,
+      message: 'writes to $1001, which line 2 already filled',
+    },
   ],
   unstable: [
     // The size of the .fill depends on a label after it, so every pass moves the label again.
-    { src: '* = $1000\n.fill end - $1000 + 1\nend: rts', line: 3, column: 1, endColumn: 4, message: 'keep changing' },
+    {
+      src: '* = $1000\n.fill end - $1000 + 1\nend: rts',
+      line: 3,
+      column: 1,
+      endColumn: 4,
+      message: 'keep changing',
+    },
   ],
   'missing-hash': [
-    { src: '* = $1000\n cpx 40', line: 2, column: 6, endColumn: 8, severity: 'warning', message: 'uses the byte stored at address 40 ($28), not the number 40', hint: '`cpx #40`' },
-    { src: 'WIDTH = 40\n* = $1000\n ldx WIDTH', line: 3, severity: 'warning', message: 'not the number WIDTH', hint: '`ldx #WIDTH`' },
+    {
+      src: '* = $1000\n cpx 40',
+      line: 2,
+      column: 6,
+      endColumn: 8,
+      severity: 'warning',
+      message: 'uses the byte stored at address 40 ($28), not the number 40',
+      hint: '`cpx #40`',
+    },
+    {
+      src: 'WIDTH = 40\n* = $1000\n ldx WIDTH',
+      line: 3,
+      severity: 'warning',
+      message: 'not the number WIDTH',
+      hint: '`ldx #WIDTH`',
+    },
     { src: "* = $1000\n lda 'a'", line: 2, severity: 'warning', message: 'not the number' },
   ],
   'uppercase-text': [
-    { src: '* = $1000\n.text "Hello"', line: 2, column: 7, severity: 'warning', message: 'Capital letters become shifted PETSCII', hint: '`hello`' },
-    { src: '* = $1000\n.enc "screen"\n.text "HI"', line: 3, severity: 'warning', message: 'graphics symbols in screen code', hint: '`hi`' },
+    {
+      src: '* = $1000\n.text "Hello"',
+      line: 2,
+      column: 7,
+      severity: 'warning',
+      message: 'Capital letters become shifted PETSCII',
+      hint: '`hello`',
+    },
+    {
+      src: '* = $1000\n.enc "screen"\n.text "HI"',
+      line: 3,
+      severity: 'warning',
+      message: 'graphics symbols in screen code',
+      hint: '`hi`',
+    },
   ],
   'jmp-indirect-bug': [
-    { src: '* = $1000\n jmp ($02ff)', line: 2, severity: 'warning', message: 'read from $0200, not $0300' },
+    {
+      src: '* = $1000\n jmp ($02ff)',
+      line: 2,
+      severity: 'warning',
+      message: 'read from $0200, not $0300',
+    },
   ],
 };
 
@@ -209,7 +384,10 @@ describe('diagnostics are not repeated or cascading', () => {
 
   test('an undefined symbol used twice on separate lines gives two errors, not more', () => {
     const r = assemble({ 't.asm': '* = $1000\n lda nope\n sta nope' }, 't.asm');
-    expect(r.diagnostics.map((d) => `${d.code}@${d.line}`)).toEqual(['undefined-symbol@2', 'undefined-symbol@3']);
+    expect(r.diagnostics.map((d) => `${d.code}@${d.line}`)).toEqual([
+      'undefined-symbol@2',
+      'undefined-symbol@3',
+    ]);
   });
 
   test('a missing start address is reported once', () => {
@@ -223,7 +401,10 @@ describe('diagnostics are not repeated or cascading', () => {
   });
 
   test('hex addresses and immediate values do not trigger the missing-# warning', () => {
-    const r = assemble({ 't.asm': 'ptr = $fb\n* = $1000\n lda $02\n lda ptr\n lda #40\n sta 53280\n jmp 4096' }, 't.asm');
+    const r = assemble(
+      { 't.asm': 'ptr = $fb\n* = $1000\n lda $02\n lda ptr\n lda #40\n sta 53280\n jmp 4096' },
+      't.asm',
+    );
     expect(r.diagnostics).toEqual([]);
   });
 });

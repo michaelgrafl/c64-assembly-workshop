@@ -3,15 +3,31 @@ import { assemble, basicStub, basicStubEnd, BASIC_START } from './index.js';
 
 describe('basicStub', () => {
   test('assembles to the BASIC line "10 SYS 2064" at $0801', () => {
-    const r = assemble({ 'm.asm': basicStub(0x0810) + '        * = $0810\n        rts\n' }, 'm.asm');
+    const r = assemble(
+      { 'm.asm': basicStub(0x0810) + '        * = $0810\n        rts\n' },
+      'm.asm',
+    );
     expect(r.diagnostics).toEqual([]);
     // Layout per C64-Wiki "BASIC token": next-line pointer, line number, SYS token $9e, the
     // digits "2064" in PETSCII, a zero byte, then a zero pointer ending the program.
     expect(Array.from(r.prg ?? [])).toEqual([
-      0x01, 0x08, // load address $0801
-      0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x34, 0x00, // 10 SYS 2064
-      0x00, 0x00, // end of program at $080b
-      0x00, 0x00, 0x00, // gap up to $0810
+      0x01,
+      0x08, // load address $0801
+      0x0b,
+      0x08,
+      0x0a,
+      0x00,
+      0x9e,
+      0x32,
+      0x30,
+      0x36,
+      0x34,
+      0x00, // 10 SYS 2064
+      0x00,
+      0x00, // end of program at $080b
+      0x00,
+      0x00,
+      0x00, // gap up to $0810
       0x60,
     ]);
   });

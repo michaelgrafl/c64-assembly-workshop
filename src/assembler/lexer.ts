@@ -18,7 +18,12 @@ export interface Token {
 }
 
 export interface LexError {
-  code: 'unexpected-character' | 'unterminated-string' | 'syntax' | 'number-too-large' | 'unsupported-syntax';
+  code:
+    | 'unexpected-character'
+    | 'unterminated-string'
+    | 'syntax'
+    | 'number-too-large'
+    | 'unsupported-syntax';
   message: string;
   hint?: string;
   col: number;
@@ -88,8 +93,11 @@ export function lexLine(src: string): LexedLine {
         base = 'hex';
         if (digits === '') {
           return fail({
-            code: 'syntax', message: 'A `$` must be followed by hex digits (0-9, a-f).',
-            hint: 'For example `$d020`.', col, end: col + 1,
+            code: 'syntax',
+            message: 'A `$` must be followed by hex digits (0-9, a-f).',
+            hint: 'For example `$d020`.',
+            col,
+            end: col + 1,
           });
         }
       } else if (c === '%') {
@@ -99,8 +107,11 @@ export function lexLine(src: string): LexedLine {
         base = 'bin';
         if (digits === '') {
           return fail({
-            code: 'syntax', message: 'A `%` must be followed by binary digits (0 and 1).',
-            hint: 'For example `%00010000`.', col, end: col + 1,
+            code: 'syntax',
+            message: 'A `%` must be followed by binary digits (0 and 1).',
+            hint: 'For example `%00010000`.',
+            col,
+            end: col + 1,
           });
         }
       } else {
@@ -120,16 +131,38 @@ export function lexLine(src: string): LexedLine {
             : base === 'dec'
               ? 'Hex numbers start with `$`, binary numbers with `%`. Labels must start with a letter.'
               : 'Hex digits are 0-9 and a-f.';
-        return fail({ code: 'syntax', message: `\`${word}\` is not a number this assembler understands.`, hint, col, end: k + 1 });
-      }
-      const value = base === 'hex' ? parseInt(digits, 16) : base === 'bin' ? parseInt(digits, 2) : parseInt(digits, 10);
-      if (!(value <= MAX_NUMBER)) {
         return fail({
-          code: 'number-too-large', message: `The number \`${src.slice(i, j)}\` is too large.`,
-          hint: 'The 6502 works with bytes ($00-$ff) and 16-bit addresses ($0000-$ffff).', col, end: j + 1,
+          code: 'syntax',
+          message: `\`${word}\` is not a number this assembler understands.`,
+          hint,
+          col,
+          end: k + 1,
         });
       }
-      tokens.push({ kind: 'number', text: src.slice(i, j), value, base, col, end: j + 1, spaceBefore });
+      const value =
+        base === 'hex'
+          ? parseInt(digits, 16)
+          : base === 'bin'
+            ? parseInt(digits, 2)
+            : parseInt(digits, 10);
+      if (!(value <= MAX_NUMBER)) {
+        return fail({
+          code: 'number-too-large',
+          message: `The number \`${src.slice(i, j)}\` is too large.`,
+          hint: 'The 6502 works with bytes ($00-$ff) and 16-bit addresses ($0000-$ffff).',
+          col,
+          end: j + 1,
+        });
+      }
+      tokens.push({
+        kind: 'number',
+        text: src.slice(i, j),
+        value,
+        base,
+        col,
+        end: j + 1,
+        spaceBefore,
+      });
       i = j;
       continue;
     }
@@ -141,7 +174,11 @@ export function lexLine(src: string): LexedLine {
       while (j < n) {
         const d = src[j] as string;
         if (d === c) {
-          if (src[j + 1] === c) { text += c; j += 2; continue; }
+          if (src[j + 1] === c) {
+            text += c;
+            j += 2;
+            continue;
+          }
           closed = true;
           j++;
           break;
@@ -151,8 +188,11 @@ export function lexLine(src: string): LexedLine {
       }
       if (!closed) {
         return fail({
-          code: 'unterminated-string', message: `This text has no closing ${c}.`,
-          hint: `Add a ${c} at the end of the text.`, col, end: n + 1,
+          code: 'unterminated-string',
+          message: `This text has no closing ${c}.`,
+          hint: `Add a ${c} at the end of the text.`,
+          col,
+          end: n + 1,
         });
       }
       tokens.push({ kind: 'string', text, quote: c, col, end: j + 1, spaceBefore });
@@ -168,20 +208,26 @@ export function lexLine(src: string): LexedLine {
 
     if (c === '@' && /^@[bwl]/i.test(src.slice(i, i + 2))) {
       return fail({
-        code: 'unsupported-syntax', message: `Address size forcing (\`${src.slice(i, i + 2)}\`) is not supported here.`,
-        hint: 'The assembler picks zero page or absolute addressing from the value.', col, end: col + 2,
+        code: 'unsupported-syntax',
+        message: `Address size forcing (\`${src.slice(i, i + 2)}\`) is not supported here.`,
+        hint: 'The assembler picks zero page or absolute addressing from the value.',
+        col,
+        end: col + 2,
       });
     }
 
     const shown = c === '\t' ? 'tab' : c;
     return fail({
-      code: 'unexpected-character', message: `Unexpected character \`${shown}\`.`,
-      hint: c === '[' || c === ']'
-        ? 'Use round brackets `( )` for grouping and for indirect addressing.'
-        : '&|^~!'.includes(c)
-          ? 'Only the operators + - * / < > and brackets are supported.'
-          : 'Comments start with `;`.',
-      col, end: col + 1,
+      code: 'unexpected-character',
+      message: `Unexpected character \`${shown}\`.`,
+      hint:
+        c === '[' || c === ']'
+          ? 'Use round brackets `( )` for grouping and for indirect addressing.'
+          : '&|^~!'.includes(c)
+            ? 'Only the operators + - * / < > and brackets are supported.'
+            : 'Comments start with `;`.',
+      col,
+      end: col + 1,
     });
   }
   return { tokens, commentCol: null, error: null };

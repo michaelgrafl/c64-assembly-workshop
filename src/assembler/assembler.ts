@@ -2,14 +2,36 @@
 // all label values are stable, then emit bytes, listing and source map from the stable pass.
 
 import { encodeChar, hasUppercase, ENCODINGS, type Encoding } from './encoding.js';
-import { evaluate, isValueLike, parseExpr, SourceError, TokenStream, type EvalContext, type Expr } from './expr.js';
+import {
+  evaluate,
+  isValueLike,
+  parseExpr,
+  SourceError,
+  TokenStream,
+  type EvalContext,
+  type Expr,
+} from './expr.js';
 import { lexLine, type Token } from './lexer.js';
 import {
-  BRANCHES, INVERSE_BRANCH, MNEMONICS, MODE_SIZE, isMnemonic, modesOf, opcodeFor, type Mnemonic, type Mode,
+  BRANCHES,
+  INVERSE_BRANCH,
+  MNEMONICS,
+  MODE_SIZE,
+  isMnemonic,
+  modesOf,
+  opcodeFor,
+  type Mnemonic,
+  type Mode,
 } from './opcodes.js';
 import { nearest } from './suggest.js';
 import type {
-  AssembleResult, Diagnostic, DiagnosticCode, ListingLine, Segment, Severity, SourceLocation,
+  AssembleResult,
+  Diagnostic,
+  DiagnosticCode,
+  ListingLine,
+  Segment,
+  Severity,
+  SourceLocation,
 } from './types.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -20,7 +42,11 @@ type Operand =
   | { k: 'acc'; col: number; end: number }
   | { k: 'imm' | 'dir' | 'x' | 'y' | 'ind' | 'indx' | 'indy'; e: Expr; col: number; end: number };
 
-interface TextItem { text: string; col: number; end: number }
+interface TextItem {
+  text: string;
+  col: number;
+  end: number;
+}
 
 type Stmt =
   | { k: 'org'; e: Expr; col: number }
@@ -101,17 +127,103 @@ const UNSUPPORTED_DIRECTIVES: Record<string, string> = {
   '.edef': 'Only the built-in encodings "none" and "screen" are supported.',
 };
 const OTHER_64TASS_DIRECTIVES = [
-  '.align', '.as', '.al', '.assert', '.autsiz', '.bend', '.block', '.break', '.breakpoint', '.case',
-  '.cerror', '.check', '.comment', '.continue', '.cpu', '.cwarn', '.databank', '.default', '.dpage',
-  '.dsection', '.dstruct', '.dunion', '.else', '.elsif', '.end', '.endblock', '.endc', '.endf',
-  '.endfunction', '.endif', '.endlogical', '.endm', '.endmacro', '.endn', '.endnamespace', '.endp',
-  '.endpage', '.endproc', '.endrept', '.ends', '.endsection', '.endsegment', '.endstruct',
-  '.endswitch', '.endu', '.endunion', '.endv', '.endvirtual', '.endweak', '.endwhile', '.endwith',
-  '.eor', '.error', '.fi', '.for', '.function', '.goto', '.here', '.hidemac', '.if', '.ifeq', '.ifmi',
-  '.ifne', '.ifpl', '.lbl', '.logical', '.macro', '.mansiz', '.namespace', '.next', '.offs',
-  '.option', '.page', '.pend', '.proc', '.rept', '.section', '.seed', '.segment', '.send',
-  '.showmac', '.struct', '.switch', '.tdef', '.union', '.virtual', '.warn', '.weak', '.while',
-  '.with', '.xl', '.xs', '.bfor', '.bwhile', '.brept', '.sfunction', '.from',
+  '.align',
+  '.as',
+  '.al',
+  '.assert',
+  '.autsiz',
+  '.bend',
+  '.block',
+  '.break',
+  '.breakpoint',
+  '.case',
+  '.cerror',
+  '.check',
+  '.comment',
+  '.continue',
+  '.cpu',
+  '.cwarn',
+  '.databank',
+  '.default',
+  '.dpage',
+  '.dsection',
+  '.dstruct',
+  '.dunion',
+  '.else',
+  '.elsif',
+  '.end',
+  '.endblock',
+  '.endc',
+  '.endf',
+  '.endfunction',
+  '.endif',
+  '.endlogical',
+  '.endm',
+  '.endmacro',
+  '.endn',
+  '.endnamespace',
+  '.endp',
+  '.endpage',
+  '.endproc',
+  '.endrept',
+  '.ends',
+  '.endsection',
+  '.endsegment',
+  '.endstruct',
+  '.endswitch',
+  '.endu',
+  '.endunion',
+  '.endv',
+  '.endvirtual',
+  '.endweak',
+  '.endwhile',
+  '.endwith',
+  '.eor',
+  '.error',
+  '.fi',
+  '.for',
+  '.function',
+  '.goto',
+  '.here',
+  '.hidemac',
+  '.if',
+  '.ifeq',
+  '.ifmi',
+  '.ifne',
+  '.ifpl',
+  '.lbl',
+  '.logical',
+  '.macro',
+  '.mansiz',
+  '.namespace',
+  '.next',
+  '.offs',
+  '.option',
+  '.page',
+  '.pend',
+  '.proc',
+  '.rept',
+  '.section',
+  '.seed',
+  '.segment',
+  '.send',
+  '.showmac',
+  '.struct',
+  '.switch',
+  '.tdef',
+  '.union',
+  '.virtual',
+  '.warn',
+  '.weak',
+  '.while',
+  '.with',
+  '.xl',
+  '.xs',
+  '.bfor',
+  '.bwhile',
+  '.brept',
+  '.sfunction',
+  '.from',
 ];
 
 const REGISTER_NAMES = new Set(['a', 'x', 'y']);
@@ -133,7 +245,9 @@ const MODE_EXAMPLE: Record<Mode, (m: string) => string> = {
 };
 
 function formsOf(mn: Mnemonic): string {
-  return modesOf(mn).map((md) => `\`${MODE_EXAMPLE[md](mn)}\``).join(', ');
+  return modesOf(mn)
+    .map((md) => `\`${MODE_EXAMPLE[md](mn)}\``)
+    .join(', ');
 }
 
 const hex2 = (v: number): string => '$' + v.toString(16).padStart(2, '0');
@@ -171,8 +285,25 @@ class Parser {
 
   constructor(private files: Record<string, string>) {}
 
-  error(line: Line, code: DiagnosticCode, message: string, col: number, end: number, hint?: string): void {
-    this.diags.push({ severity: 'error', code, message, hint, line, file: line.file, lineNo: line.line, col, end });
+  error(
+    line: Line,
+    code: DiagnosticCode,
+    message: string,
+    col: number,
+    end: number,
+    hint?: string,
+  ): void {
+    this.diags.push({
+      severity: 'error',
+      code,
+      message,
+      hint,
+      line,
+      file: line.file,
+      lineNo: line.line,
+      col,
+      end,
+    });
   }
 
   parseFile(name: string): void {
@@ -183,8 +314,14 @@ class Parser {
     if (texts.length > 1 && texts[texts.length - 1] === '') texts.pop();
     for (let i = 0; i < texts.length; i++) {
       const line: Line = {
-        index: this.lines.length, file: name, line: i + 1, text: texts[i] as string,
-        encoding: this.encoding, scope: this.scope, label: null, stmt: null,
+        index: this.lines.length,
+        file: name,
+        line: i + 1,
+        text: texts[i] as string,
+        encoding: this.encoding,
+        scope: this.scope,
+        label: null,
+        stmt: null,
       };
       this.lines.push(line);
       this.parseLine(line);
@@ -224,7 +361,12 @@ class Parser {
     if (t0.kind === 'op' && t0.text === '*') {
       ts.next();
       if (!ts.isOp('=')) {
-        throw new SourceError('syntax', 'A line starting with `*` must set the address: `* = $0810`.', t0.col, t0.end);
+        throw new SourceError(
+          'syntax',
+          'A line starting with `*` must set the address: `* = $0810`.',
+          t0.col,
+          t0.end,
+        );
       }
       ts.next();
       const e = this.expr(ts);
@@ -234,8 +376,13 @@ class Parser {
     }
 
     if (t0.kind === 'op' && (t0.text === '+' || t0.text === '-')) {
-      throw new SourceError('unsupported-syntax', `Anonymous labels (\`${t0.text}\`) are not supported.`, t0.col, t0.end,
-        'Give the label a name, e.g. `skip:`, and branch to that name.');
+      throw new SourceError(
+        'unsupported-syntax',
+        `Anonymous labels (\`${t0.text}\`) are not supported.`,
+        t0.col,
+        t0.end,
+        'Give the label a name, e.g. `skip:`, and branch to that name.',
+      );
     }
 
     if (t0.kind === 'directive') {
@@ -244,15 +391,26 @@ class Parser {
     }
 
     if (t0.kind !== 'ident') {
-      throw new SourceError('syntax', `A line can't start with \`${t0.text}\`.`, t0.col, t0.end,
-        'A line holds an optional label, then an instruction or a directive, then an optional `; comment`.');
+      throw new SourceError(
+        'syntax',
+        `A line can't start with \`${t0.text}\`.`,
+        t0.col,
+        t0.end,
+        'A line holds an optional label, then an instruction or a directive, then an optional `; comment`.',
+      );
     }
 
     const t1 = ts.peek(1);
     // NAME = value
     if (t1 && t1.kind === 'op' && t1.text === '=') {
       ts.pos = 2;
-      if (ts.isOp('=')) throw new SourceError('syntax', '`==` compares values; use a single `=` to define a constant.', t1.col, t1.end + 1);
+      if (ts.isOp('='))
+        throw new SourceError(
+          'syntax',
+          '`==` compares values; use a single `=` to define a constant.',
+          t1.col,
+          t1.end + 1,
+        );
       this.checkName(t0, 'constant');
       const e = this.expr(ts);
       this.expectEnd(ts);
@@ -261,9 +419,22 @@ class Parser {
     }
 
     const t2 = ts.peek(2);
-    if (t1 && t1.kind === 'op' && t1.text === ':' && t2 && t2.kind === 'op' && t2.text === '=' && !t2.spaceBefore) {
-      throw new SourceError('unsupported-syntax', 'Variables (`:=`) are not supported.', t1.col, t2.end,
-        `Define a constant with \`${t0.text} = value\`.`);
+    if (
+      t1 &&
+      t1.kind === 'op' &&
+      t1.text === ':' &&
+      t2 &&
+      t2.kind === 'op' &&
+      t2.text === '=' &&
+      !t2.spaceBefore
+    ) {
+      throw new SourceError(
+        'unsupported-syntax',
+        'Variables (`:=`) are not supported.',
+        t1.col,
+        t2.end,
+        `Define a constant with \`${t0.text} = value\`.`,
+      );
     }
     const hasColon = !!t1 && t1.kind === 'op' && t1.text === ':' && !t1.spaceBefore;
 
@@ -298,9 +469,19 @@ class Parser {
       if (guess) throw this.unknownInstruction(t0, false);
     }
     if (t.kind === 'op' && t.text === '=') {
-      throw new SourceError('syntax', 'To define a constant, write `NAME = value` without a colon.', t.col, t.end);
+      throw new SourceError(
+        'syntax',
+        'To define a constant, write `NAME = value` without a colon.',
+        t.col,
+        t.end,
+      );
     }
-    throw new SourceError('syntax', `Expected an instruction after the label \`${t0.text}\`, but found \`${t.text}\`.`, t.col, t.end);
+    throw new SourceError(
+      'syntax',
+      `Expected an instruction after the label \`${t0.text}\`, but found \`${t.text}\`.`,
+      t.col,
+      t.end,
+    );
   }
 
   private unknownInstruction(t: Token, indented: boolean): SourceError {
@@ -310,29 +491,57 @@ class Parser {
       : indented
         ? 'If this is a label, start it in the first column or end it with a colon (`name:`).'
         : 'The 6502 has 56 instructions, such as `lda`, `sta`, `jmp` and `rts`.';
-    const extra = guess && indented ? ' (If it is a label, start it in the first column or add a colon.)' : '';
-    return new SourceError('unknown-instruction', `\`${t.text}\` is not a 6502 instruction.`, t.col, t.end, hint + extra);
+    const extra =
+      guess && indented ? ' (If it is a label, start it in the first column or add a colon.)' : '';
+    return new SourceError(
+      'unknown-instruction',
+      `\`${t.text}\` is not a 6502 instruction.`,
+      t.col,
+      t.end,
+      hint + extra,
+    );
   }
 
   private checkName(t: Token, what: 'label' | 'constant'): void {
     const lower = t.text.toLowerCase();
     if (isMnemonic(lower)) {
-      throw new SourceError('reserved-name', `\`${t.text}\` is an instruction name, so it can't be used as a ${what} name.`, t.col, t.end,
-        `Pick another name, e.g. \`${lower}_1\` or something that says what it is for.`);
+      throw new SourceError(
+        'reserved-name',
+        `\`${t.text}\` is an instruction name, so it can't be used as a ${what} name.`,
+        t.col,
+        t.end,
+        `Pick another name, e.g. \`${lower}_1\` or something that says what it is for.`,
+      );
     }
     if (REGISTER_NAMES.has(lower)) {
-      throw new SourceError('reserved-name', `\`${t.text}\` is a register name, so it can't be used as a ${what} name.`, t.col, t.end,
-        'Pick a longer name.');
+      throw new SourceError(
+        'reserved-name',
+        `\`${t.text}\` is a register name, so it can't be used as a ${what} name.`,
+        t.col,
+        t.end,
+        'Pick a longer name.',
+      );
     }
     if (t.text.startsWith('__')) {
-      throw new SourceError('reserved-name', 'Names starting with two underscores are reserved by 64tass.', t.col, t.end);
+      throw new SourceError(
+        'reserved-name',
+        'Names starting with two underscores are reserved by 64tass.',
+        t.col,
+        t.end,
+      );
     }
   }
 
   private expr(ts: TokenStream): Expr {
     if (ts.atEnd()) {
       const c = ts.endCol();
-      throw new SourceError('syntax', 'A value is missing.', c, c + 1, 'Add a number or a label, e.g. `$0810`.');
+      throw new SourceError(
+        'syntax',
+        'A value is missing.',
+        c,
+        c + 1,
+        'Add a number or a label, e.g. `$0810`.',
+      );
     }
     return parseExpr(ts);
   }
@@ -341,10 +550,23 @@ class Parser {
     const t = ts.peek();
     if (!t) return;
     if (t.kind === 'op' && t.text === ',') {
-      throw new SourceError('syntax', 'Unexpected comma.', t.col, t.end, 'Only `.byte`, `.word` and `.text` take a list of values.');
+      throw new SourceError(
+        'syntax',
+        'Unexpected comma.',
+        t.col,
+        t.end,
+        'Only `.byte`, `.word` and `.text` take a list of values.',
+      );
     }
-    throw new SourceError('syntax', `Unexpected \`${t.text}\` here.`, t.col, t.end,
-      t.kind === 'ident' || t.kind === 'number' ? 'Is an operator such as `+` missing? Comments start with `;`.' : undefined);
+    throw new SourceError(
+      'syntax',
+      `Unexpected \`${t.text}\` here.`,
+      t.col,
+      t.end,
+      t.kind === 'ident' || t.kind === 'number'
+        ? 'Is an operator such as `+` missing? Comments start with `;`.'
+        : undefined,
+    );
   }
 
   // ----- instructions
@@ -363,10 +585,19 @@ class Parser {
     const col = first.col;
     const end = lastTok.end;
 
-    if (first.kind === 'ident' && REGISTER_NAMES.has(first.text.toLowerCase()) && ts.tokens.length - ts.pos === 1) {
+    if (
+      first.kind === 'ident' &&
+      REGISTER_NAMES.has(first.text.toLowerCase()) &&
+      ts.tokens.length - ts.pos === 1
+    ) {
       if (first.text.toLowerCase() === 'a') return { k: 'acc', col, end };
-      throw new SourceError('bad-addressing-mode', `\`${first.text}\` is a register, not an address.`, first.col, first.end,
-        'To copy between registers use the transfer instructions, e.g. `txa` or `tay`.');
+      throw new SourceError(
+        'bad-addressing-mode',
+        `\`${first.text}\` is a register, not an address.`,
+        first.col,
+        first.end,
+        'To copy between registers use the transfer instructions, e.g. `txa` or `tay`.',
+      );
     }
 
     if (first.kind === 'op' && first.text === '#') {
@@ -384,13 +615,30 @@ class Parser {
         const t = ts.tokens[i] as Token;
         if (t.kind !== 'op') continue;
         if (t.text === '(') depth++;
-        else if (t.text === ')' && --depth === 0) { close = i; break; }
+        else if (t.text === ')' && --depth === 0) {
+          close = i;
+          break;
+        }
       }
-      if (close < 0) throw new SourceError('syntax', 'A `(` has no matching `)`.', first.col, end, 'Add the missing `)`.');
+      if (close < 0)
+        throw new SourceError(
+          'syntax',
+          'A `(` has no matching `)`.',
+          first.col,
+          end,
+          'Add the missing `)`.',
+        );
       const before = ts.tokens[close - 1];
       const comma = ts.tokens[close - 2];
       // (expr,x)
-      if (before && comma && before.kind === 'ident' && before.text.toLowerCase() === 'x' && comma.kind === 'op' && comma.text === ',') {
+      if (
+        before &&
+        comma &&
+        before.kind === 'ident' &&
+        before.text.toLowerCase() === 'x' &&
+        comma.kind === 'op' &&
+        comma.text === ','
+      ) {
         this.checkIndexSpacing(comma, before);
         const inner = new TokenStream(ts.tokens.slice(ts.pos + 1, close - 2), comma.col);
         const e = this.wholeExpr(inner);
@@ -398,7 +646,10 @@ class Parser {
         this.expectEnd(ts);
         return { k: 'indx', e, col, end };
       }
-      const inner = new TokenStream(ts.tokens.slice(ts.pos + 1, close), (ts.tokens[close] as Token).col);
+      const inner = new TokenStream(
+        ts.tokens.slice(ts.pos + 1, close),
+        (ts.tokens[close] as Token).col,
+      );
       const rest = ts.tokens.slice(close + 1);
       if (rest.length === 0) {
         const e = this.wholeExpr(inner);
@@ -413,12 +664,22 @@ class Parser {
           return { k: 'indy', e, col, end };
         }
         if (reg === 'x') {
-          throw new SourceError('bad-addressing-mode', '`(address),x` does not exist on the 6502.', col, end,
-            'Indirect with X is written `(address,x)`; indirect with Y is written `(address),y`.');
+          throw new SourceError(
+            'bad-addressing-mode',
+            '`(address),x` does not exist on the 6502.',
+            col,
+            end,
+            'Indirect with X is written `(address,x)`; indirect with Y is written `(address),y`.',
+          );
         }
       }
-      throw new SourceError('unsupported-syntax', 'An operand that starts with `(` means indirect addressing.', first.col, end,
-        'To calculate an address, don\'t start with a bracket: write `2*(a+b)`, not `(a+b)*2`.');
+      throw new SourceError(
+        'unsupported-syntax',
+        'An operand that starts with `(` means indirect addressing.',
+        first.col,
+        end,
+        "To calculate an address, don't start with a bracket: write `2*(a+b)`, not `(a+b)*2`.",
+      );
     }
 
     const e = this.expr(ts);
@@ -426,12 +687,22 @@ class Parser {
     const c = ts.peek() as Token;
     if (c.kind === 'op' && c.text === ',') {
       const r = ts.peek(1);
-      if (r && r.kind === 'ident' && (r.text.toLowerCase() === 'x' || r.text.toLowerCase() === 'y') && ts.tokens.length - ts.pos === 2) {
+      if (
+        r &&
+        r.kind === 'ident' &&
+        (r.text.toLowerCase() === 'x' || r.text.toLowerCase() === 'y') &&
+        ts.tokens.length - ts.pos === 2
+      ) {
         this.checkIndexSpacing(c, r);
         return { k: r.text.toLowerCase() === 'x' ? 'x' : 'y', e, col, end };
       }
-      throw new SourceError('syntax', 'After a comma, an instruction expects the index register `x` or `y`.', c.col, (r ?? c).end,
-        'For example `lda table,x`.');
+      throw new SourceError(
+        'syntax',
+        'After a comma, an instruction expects the index register `x` or `y`.',
+        c.col,
+        (r ?? c).end,
+        'For example `lda table,x`.',
+      );
     }
     this.expectEnd(ts);
     return { k: 'dir', e, col, end };
@@ -439,8 +710,13 @@ class Parser {
 
   private checkIndexSpacing(comma: Token, reg: Token): void {
     if (comma.spaceBefore || reg.spaceBefore) {
-      throw new SourceError('space-in-index', `Write \`,${reg.text}\` without spaces around the comma.`, comma.col, reg.end,
-        `64tass only recognises the index register when it follows the comma directly, e.g. \`$0400,${reg.text}\`.`);
+      throw new SourceError(
+        'space-in-index',
+        `Write \`,${reg.text}\` without spaces around the comma.`,
+        comma.col,
+        reg.end,
+        `64tass only recognises the index register when it follows the comma directly, e.g. \`$0400,${reg.text}\`.`,
+      );
     }
   }
 
@@ -464,19 +740,46 @@ class Parser {
       }
       case '.text': {
         const items: TextItem[] = [];
-        if (ts.atEnd()) throw new SourceError('syntax', '`.text` needs some text in quotes.', d.col, d.end, 'For example `.text "hello"`.');
+        if (ts.atEnd())
+          throw new SourceError(
+            'syntax',
+            '`.text` needs some text in quotes.',
+            d.col,
+            d.end,
+            'For example `.text "hello"`.',
+          );
         for (;;) {
           const t = ts.next() as Token;
           if (t.kind !== 'string') {
-            throw new SourceError('syntax', '`.text` takes text in quotes.', t.col, t.end,
-              t.kind === 'number' || t.kind === 'ident' ? 'Use `.byte` for numbers, e.g. `.byte 0`.' : 'For example `.text "hello"`.');
+            throw new SourceError(
+              'syntax',
+              '`.text` takes text in quotes.',
+              t.col,
+              t.end,
+              t.kind === 'number' || t.kind === 'ident'
+                ? 'Use `.byte` for numbers, e.g. `.byte 0`.'
+                : 'For example `.text "hello"`.',
+            );
           }
-          if (t.text.length === 0) throw new SourceError('bad-string', 'This text is empty.', t.col, t.end);
+          if (t.text.length === 0)
+            throw new SourceError('bad-string', 'This text is empty.', t.col, t.end);
           items.push({ text: t.text, col: t.col, end: t.end });
           if (ts.atEnd()) break;
           const c = ts.next() as Token;
-          if (c.kind !== 'op' || c.text !== ',') throw new SourceError('syntax', `Unexpected \`${c.text}\`; separate items with commas.`, c.col, c.end);
-          if (ts.atEnd()) throw new SourceError('syntax', 'Something is missing after the last comma.', c.col, c.end);
+          if (c.kind !== 'op' || c.text !== ',')
+            throw new SourceError(
+              'syntax',
+              `Unexpected \`${c.text}\`; separate items with commas.`,
+              c.col,
+              c.end,
+            );
+          if (ts.atEnd())
+            throw new SourceError(
+              'syntax',
+              'Something is missing after the last comma.',
+              c.col,
+              c.end,
+            );
         }
         const last = items[items.length - 1] as TextItem;
         line.stmt = { k: 'text', items, col: (items[0] as TextItem).col, end: last.end };
@@ -486,8 +789,13 @@ class Parser {
         const items = this.list(ts, d);
         if (items.length > 2) {
           const third = items[2] as Expr;
-          throw new SourceError('syntax', '`.fill` takes a count and an optional byte value.', third.col, third.end,
-            'For example `.fill 40, $20`.');
+          throw new SourceError(
+            'syntax',
+            '`.fill` takes a count and an optional byte value.',
+            third.col,
+            third.end,
+            'For example `.fill 40, $20`.',
+          );
         }
         line.stmt = { k: 'fill', count: items[0] as Expr, value: items[1] ?? null };
         return;
@@ -495,13 +803,23 @@ class Parser {
       case '.enc': {
         const t = ts.next();
         if (!t || t.kind !== 'string') {
-          throw new SourceError('syntax', '`.enc` needs an encoding name in quotes.', (t ?? d).col, (t ?? d).end,
-            'Use `.enc "screen"` for screen codes or `.enc "none"` for PETSCII.');
+          throw new SourceError(
+            'syntax',
+            '`.enc` needs an encoding name in quotes.',
+            (t ?? d).col,
+            (t ?? d).end,
+            'Use `.enc "screen"` for screen codes or `.enc "none"` for PETSCII.',
+          );
         }
         this.expectEnd(ts);
         if (!(ENCODINGS as readonly string[]).includes(t.text)) {
-          throw new SourceError('unsupported-directive', `Unknown encoding "${t.text}".`, t.col, t.end,
-            'Use `.enc "screen"` for screen codes or `.enc "none"` for PETSCII.');
+          throw new SourceError(
+            'unsupported-directive',
+            `Unknown encoding "${t.text}".`,
+            t.col,
+            t.end,
+            'Use `.enc "screen"` for screen codes or `.enc "none"` for PETSCII.',
+          );
         }
         this.encoding = t.text as Encoding;
         line.stmt = { k: 'enc' };
@@ -510,24 +828,48 @@ class Parser {
       case '.include': {
         const t = ts.next();
         if (!t || t.kind !== 'string') {
-          throw new SourceError('syntax', '`.include` needs a file name in quotes.', (t ?? d).col, (t ?? d).end,
-            'For example `.include "sprites.asm"`.');
+          throw new SourceError(
+            'syntax',
+            '`.include` needs a file name in quotes.',
+            (t ?? d).col,
+            (t ?? d).end,
+            'For example `.include "sprites.asm"`.',
+          );
         }
         this.expectEnd(ts);
         line.stmt = { k: 'include', target: null };
         const target = normalizePath(dirname(line.file) + t.text);
         if (!Object.prototype.hasOwnProperty.call(this.files, target)) {
           const guess = nearest(target, Object.keys(this.files));
-          throw new SourceError('file-not-found', `There is no file called "${target}".`, t.col, t.end,
-            guess ? `Did you mean "${guess}"?` : `Files you can include: ${Object.keys(this.files).map((f) => `"${f}"`).join(', ')}.`);
+          throw new SourceError(
+            'file-not-found',
+            `There is no file called "${target}".`,
+            t.col,
+            t.end,
+            guess
+              ? `Did you mean "${guess}"?`
+              : `Files you can include: ${Object.keys(this.files)
+                  .map((f) => `"${f}"`)
+                  .join(', ')}.`,
+          );
         }
         if (this.includeStack.includes(target)) {
-          throw new SourceError('include-cycle', `"${target}" is already being included, so including it here would never end.`, t.col, t.end,
-            'Remove this `.include`.');
+          throw new SourceError(
+            'include-cycle',
+            `"${target}" is already being included, so including it here would never end.`,
+            t.col,
+            t.end,
+            'Remove this `.include`.',
+          );
         }
         if (this.included.has(target)) {
-          throw new SourceError('include-repeated', `"${target}" is included twice.`, t.col, t.end,
-            'Include each file only once; its labels would otherwise be defined twice.');
+          throw new SourceError(
+            'include-repeated',
+            `"${target}" is included twice.`,
+            t.col,
+            t.end,
+            'Include each file only once; its labels would otherwise be defined twice.',
+          );
         }
         line.stmt = { k: 'include', target };
         return;
@@ -536,28 +878,54 @@ class Parser {
         break;
     }
     if (UNSUPPORTED_DIRECTIVES[name] !== undefined || OTHER_64TASS_DIRECTIVES.includes(name)) {
-      throw new SourceError('unsupported-directive', `\`${d.text}\` is a 64tass directive that this assembler does not support.`, d.col, d.end,
-        UNSUPPORTED_DIRECTIVES[name] ?? `Supported directives: ${SUPPORTED_DIRECTIVES.map((s) => `\`${s}\``).join(', ')}.`);
+      throw new SourceError(
+        'unsupported-directive',
+        `\`${d.text}\` is a 64tass directive that this assembler does not support.`,
+        d.col,
+        d.end,
+        UNSUPPORTED_DIRECTIVES[name] ??
+          `Supported directives: ${SUPPORTED_DIRECTIVES.map((s) => `\`${s}\``).join(', ')}.`,
+      );
     }
     const guess = nearest(name, SUPPORTED_DIRECTIVES);
-    throw new SourceError('unknown-directive', `\`${d.text}\` is not a directive.`, d.col, d.end,
-      guess ? `Did you mean \`${guess}\`?` : `Supported directives: ${SUPPORTED_DIRECTIVES.map((s) => `\`${s}\``).join(', ')}.`);
+    throw new SourceError(
+      'unknown-directive',
+      `\`${d.text}\` is not a directive.`,
+      d.col,
+      d.end,
+      guess
+        ? `Did you mean \`${guess}\`?`
+        : `Supported directives: ${SUPPORTED_DIRECTIVES.map((s) => `\`${s}\``).join(', ')}.`,
+    );
   }
 
   private list(ts: TokenStream, d: Token): Expr[] {
     const items: Expr[] = [];
     if (ts.atEnd()) {
-      throw new SourceError('syntax', `\`${d.text}\` needs at least one value.`, d.col, d.end,
-        d.text.toLowerCase() === '.fill' ? 'For example `.fill 40, $20`.' : `For example \`${d.text} 1, 2, 3\`.`);
+      throw new SourceError(
+        'syntax',
+        `\`${d.text}\` needs at least one value.`,
+        d.col,
+        d.end,
+        d.text.toLowerCase() === '.fill'
+          ? 'For example `.fill 40, $20`.'
+          : `For example \`${d.text} 1, 2, 3\`.`,
+      );
     }
     for (;;) {
       items.push(parseExpr(ts));
       if (ts.atEnd()) return items;
       const c = ts.next() as Token;
       if (c.kind !== 'op' || c.text !== ',') {
-        throw new SourceError('syntax', `Unexpected \`${c.text}\`; separate values with commas.`, c.col, c.end);
+        throw new SourceError(
+          'syntax',
+          `Unexpected \`${c.text}\`; separate values with commas.`,
+          c.col,
+          c.end,
+        );
       }
-      if (ts.atEnd()) throw new SourceError('syntax', 'A value is missing after the last comma.', c.col, c.end);
+      if (ts.atEnd())
+        throw new SourceError('syntax', 'A value is missing after the last comma.', c.col, c.end);
     }
   }
 }
@@ -616,17 +984,25 @@ class Assembler {
       const existingKey = this.lowerKeys.get(lower);
       if (existingKey !== undefined) {
         const prev = this.defs.get(existingKey) as SymbolDef;
-        const where = prev.line.file === line.file ? `line ${prev.line.line}` : `line ${prev.line.line} of "${prev.line.file}"`;
+        const where =
+          prev.line.file === line.file
+            ? `line ${prev.line.line}`
+            : `line ${prev.line.line} of "${prev.line.file}"`;
         const sameCase = existingKey === key;
         this.diags.push({
-          severity: 'error', code: 'duplicate-symbol',
+          severity: 'error',
+          code: 'duplicate-symbol',
           message: sameCase
             ? `\`${name}\` is already defined on ${where}.`
             : `\`${name}\` differs from \`${prev.name}\` (${where}) only in upper/lower case.`,
           hint: sameCase
             ? 'Each name can only be defined once. Rename one of them.'
             : '64tass treats these as the same name by default. Rename one of them.',
-          line, file: line.file, lineNo: line.line, col, end,
+          line,
+          file: line.file,
+          lineNo: line.line,
+          col,
+          end,
         });
         continue;
       }
@@ -651,13 +1027,22 @@ class Assembler {
     // Report at the definition of the first symbol that still moved in the last pass.
     let at: SymbolDef | undefined;
     for (const [key, v] of r.values) {
-      if (before.get(key) !== v) { at = this.defs.get(key); break; }
+      if (before.get(key) !== v) {
+        at = this.defs.get(key);
+        break;
+      }
     }
     const line = at?.line ?? this.lines[0];
     r.diags.push({
-      severity: 'error', code: 'unstable', line: line ?? null, file: line?.file ?? '', lineNo: line?.line ?? 1,
-      col: at?.col ?? 1, end: at?.end ?? 2,
-      message: 'The addresses of the labels keep changing between passes, so the program could not be laid out.',
+      severity: 'error',
+      code: 'unstable',
+      line: line ?? null,
+      file: line?.file ?? '',
+      lineNo: line?.line ?? 1,
+      col: at?.col ?? 1,
+      end: at?.end ?? 2,
+      message:
+        'The addresses of the labels keep changing between passes, so the program could not be laid out.',
       hint: 'Some value depends on itself through the label addresses, for example a `.fill` whose size depends on a label after it.',
     });
     return r;
@@ -669,35 +1054,73 @@ class Assembler {
     const diags: RawDiagnostic[] = [];
     let pc: number | null = null;
     let reportedNoOrigin = false;
-    const self = this;
 
     for (const line of this.lines) {
       const startPc: number | null = pc;
       const res: LineResult = { address: null, bytes: new Uint8Array(0) };
       results.push(res);
 
-      const report = (severity: Severity, code: DiagnosticCode, message: string, col: number, end: number, hint?: string): void => {
-        diags.push({ severity, code, message, hint, line, file: line.file, lineNo: line.line, col, end });
+      const report = (
+        severity: Severity,
+        code: DiagnosticCode,
+        message: string,
+        col: number,
+        end: number,
+        hint?: string,
+      ): void => {
+        diags.push({
+          severity,
+          code,
+          message,
+          hint,
+          line,
+          file: line.file,
+          lineNo: line.line,
+          col,
+          end,
+        });
       };
       const ctx: EvalContext = {
         pc: startPc,
-        lookup: (name, node) => self.lookup(name, line, node, values, report),
+        lookup: (name, node) => this.lookup(name, line, node, values, report),
         encode: (ch, node) => {
           const v = encodeChar(ch, line.encoding);
           if (v === null) {
-            report('error', 'unencodable-character', unencodableMessage(ch, line.encoding), node.col, node.end, unencodableHint(ch));
+            report(
+              'error',
+              'unencodable-character',
+              unencodableMessage(ch, line.encoding),
+              node.col,
+              node.end,
+              unencodableHint(ch),
+            );
             return null;
           }
-          if (hasUppercase(ch)) report('warning', 'uppercase-text', uppercaseMessage(line.encoding), node.col, node.end, uppercaseHint(ch));
+          if (hasUppercase(ch))
+            report(
+              'warning',
+              'uppercase-text',
+              uppercaseMessage(line.encoding),
+              node.col,
+              node.end,
+              uppercaseHint(ch),
+            );
           return v;
         },
-        error: (code, message, node, hint) => report('error', code, message, node.col, node.end, hint),
+        error: (code, message, node, hint) =>
+          report('error', code, message, node.col, node.end, hint),
       };
       const needPc = (col: number, end: number): number => {
         if (pc === null) {
           if (!reportedNoOrigin) {
-            report('error', 'no-origin', 'The start address has not been set.', col, end,
-              'Add a line like `* = $0810` before the first instruction, label or data.');
+            report(
+              'error',
+              'no-origin',
+              'The start address has not been set.',
+              col,
+              end,
+              'Add a line like `* = $0810` before the first instruction, label or data.',
+            );
             reportedNoOrigin = true;
           }
           pc = 0;
@@ -722,7 +1145,13 @@ class Assembler {
           const v = evaluate(s.e, ctx);
           if (v !== null) {
             if (v < 0 || v > 0xffff) {
-              report('error', 'value-out-of-range', `The start address ${v < 0 ? v : hex4(v)} is outside memory ($0000-$ffff).`, s.e.col, s.e.end);
+              report(
+                'error',
+                'value-out-of-range',
+                `The start address ${v < 0 ? v : hex4(v)} is outside memory ($0000-$ffff).`,
+                s.e.col,
+                s.e.end,
+              );
             } else {
               pc = v;
             }
@@ -774,7 +1203,14 @@ class Assembler {
             for (const ch of item.text) {
               const v = encodeChar(ch, line.encoding);
               if (v === null) {
-                report('error', 'unencodable-character', unencodableMessage(ch, line.encoding), col, col + ch.length, unencodableHint(ch));
+                report(
+                  'error',
+                  'unencodable-character',
+                  unencodableMessage(ch, line.encoding),
+                  col,
+                  col + ch.length,
+                  unencodableHint(ch),
+                );
                 out.push(0);
               } else {
                 out.push(v);
@@ -782,7 +1218,14 @@ class Assembler {
               col += ch.length;
             }
             if (!warned && hasUppercase(item.text)) {
-              report('warning', 'uppercase-text', uppercaseMessage(line.encoding), item.col, item.end, uppercaseHint(item.text));
+              report(
+                'warning',
+                'uppercase-text',
+                uppercaseMessage(line.encoding),
+                item.col,
+                item.end,
+                uppercaseHint(item.text),
+              );
               warned = true;
             }
           }
@@ -796,13 +1239,20 @@ class Assembler {
           const fillValue = s.value ? evaluate(s.value, ctx) : null;
           if (n === null) break;
           if (n < 0 || n > 0x10000) {
-            report('error', 'value-out-of-range', `\`.fill\` can't reserve ${n} bytes.`, s.count.col, s.count.end,
-              'The count must be between 0 and 65536.');
+            report(
+              'error',
+              'value-out-of-range',
+              `\`.fill\` can't reserve ${n} bytes.`,
+              s.count.col,
+              s.count.end,
+              'The count must be between 0 and 65536.',
+            );
             break;
           }
           if (s.value) {
             const bytes = new Uint8Array(n);
-            if (fillValue !== null && checkRange(fillValue, 0xff, s.value, report, '`.fill`')) bytes.fill(fillValue);
+            if (fillValue !== null && checkRange(fillValue, 0xff, s.value, report, '`.fill`'))
+              bytes.fill(fillValue);
             res.bytes = bytes;
           } else {
             res.reserved = n;
@@ -817,8 +1267,14 @@ class Assembler {
         const next = res.address + size;
         if (next > 0x10000) {
           const col = s.k === 'ins' ? s.col : 1;
-          report('error', 'address-overflow', `This goes past the end of memory ($ffff).`, col, line.text.length + 1,
-            'Move the code to a lower address with `* =`.');
+          report(
+            'error',
+            'address-overflow',
+            `This goes past the end of memory ($ffff).`,
+            col,
+            line.text.length + 1,
+            'Move the code to a lower address with `* =`.',
+          );
           pc = 0x10000;
         } else {
           pc = next;
@@ -829,8 +1285,18 @@ class Assembler {
   }
 
   private lookup(
-    name: string, line: Line, node: Expr, values: Map<string, number | null>,
-    report: (severity: Severity, code: DiagnosticCode, message: string, col: number, end: number, hint?: string) => void,
+    name: string,
+    line: Line,
+    node: Expr,
+    values: Map<string, number | null>,
+    report: (
+      severity: Severity,
+      code: DiagnosticCode,
+      message: string,
+      col: number,
+      end: number,
+      hint?: string,
+    ) => void,
   ): number | null {
     const key = Assembler.keyOf(name, line.scope);
     const def = this.defs.get(key);
@@ -841,8 +1307,14 @@ class Assembler {
     const caseKey = this.lowerKeys.get(key.toLowerCase());
     if (caseKey !== undefined) {
       const other = this.defs.get(caseKey) as SymbolDef;
-      report('error', 'symbol-case', `\`${name}\` is written differently from its definition \`${other.name}\`.`, node.col, node.end,
-        `Write \`${other.name}\` with exactly the same upper and lower case letters everywhere.`);
+      report(
+        'error',
+        'symbol-case',
+        `\`${name}\` is written differently from its definition \`${other.name}\`.`,
+        node.col,
+        node.end,
+        `Write \`${other.name}\` with exactly the same upper and lower case letters everywhere.`,
+      );
       return null;
     }
     {
@@ -853,7 +1325,9 @@ class Assembler {
         } else if (!d.name.startsWith('_')) candidates.push(d.name);
       }
       const guess = nearest(name, candidates);
-      let hint = guess ? `Did you mean \`${guess}\`?` : 'Define it as a label (`name:` at the start of a line) or a constant (`name = value`).';
+      let hint = guess
+        ? `Did you mean \`${guess}\`?`
+        : 'Define it as a label (`name:` at the start of a line) or a constant (`name = value`).';
       if (name.startsWith('_') && !guess) {
         const elsewhere = [...this.defs.values()].find((d) => d.name === name);
         if (elsewhere) {
@@ -866,8 +1340,18 @@ class Assembler {
   }
 
   private encodeInstruction(
-    s: Extract<Stmt, { k: 'ins' }>, line: Line, pc: number, ctx: EvalContext,
-    report: (severity: Severity, code: DiagnosticCode, message: string, col: number, end: number, hint?: string) => void,
+    s: Extract<Stmt, { k: 'ins' }>,
+    line: Line,
+    pc: number,
+    ctx: EvalContext,
+    report: (
+      severity: Severity,
+      code: DiagnosticCode,
+      message: string,
+      col: number,
+      end: number,
+      hint?: string,
+    ) => void,
   ): { bytes: Uint8Array; mode?: Mode } {
     const mn = s.mn;
     const op = s.op;
@@ -883,14 +1367,24 @@ class Assembler {
     };
     const opEnd = op.k === 'none' ? s.end : op.end;
     const badMode = (message: string, hint?: string): { bytes: Uint8Array } => {
-      report('error', 'bad-addressing-mode', message, s.col, opEnd, hint ?? `\`${mn}\` can be written as: ${formsOf(mn)}.`);
+      report(
+        'error',
+        'bad-addressing-mode',
+        message,
+        s.col,
+        opEnd,
+        hint ?? `\`${mn}\` can be written as: ${formsOf(mn)}.`,
+      );
       return { bytes: new Uint8Array(0) };
     };
     const written = line.text.slice(s.col - 1, opEnd - 1);
 
     if (BRANCHES.has(mn)) {
       if (op.k !== 'dir') {
-        return badMode(`\`${written}\`: a branch takes a label to jump to.`, `For example \`${mn} loop\`.`);
+        return badMode(
+          `\`${written}\`: a branch takes a label to jump to.`,
+          `For example \`${mn} loop\`.`,
+        );
       }
       const target = evaluate(op.e, ctx);
       if (target === null) return emit('rel', 0);
@@ -899,10 +1393,14 @@ class Assembler {
         const dist = offset < 0 ? `${-offset} bytes back` : `${offset} bytes forward`;
         const inv = INVERSE_BRANCH[mn] as string;
         const targetText = line.text.slice(op.e.col - 1, op.e.end - 1);
-        report('error', 'branch-out-of-range',
+        report(
+          'error',
+          'branch-out-of-range',
           `\`${mn}\` can't reach ${targetText}: it is ${dist}, but a branch reaches at most 128 bytes back or 127 forward (counted from the next instruction).`,
-          s.col, opEnd,
-          `Branch over a jump instead, which can reach anywhere: \`${inv} skip\`, then \`jmp ${targetText}\`, then \`skip:\` on the next line. Or move the code closer.`);
+          s.col,
+          opEnd,
+          `Branch over a jump instead, which can reach anywhere: \`${inv} skip\`, then \`jmp ${targetText}\`, then \`skip:\` on the next line. Or move the code closer.`,
+        );
         return emit('rel', 0);
       }
       return emit('rel', offset & 0xff);
@@ -916,13 +1414,17 @@ class Assembler {
       case 'acc':
         if (has('acc')) return emit('acc');
         if (has('imp')) return badMode(`\`${mn}\` takes no operand.`, `Write just \`${mn}\`.`);
-        return badMode(`\`${mn} a\` does not exist: \`a\` as an operand only works with \`asl\`, \`lsr\`, \`rol\` and \`ror\`.`);
+        return badMode(
+          `\`${mn} a\` does not exist: \`a\` as an operand only works with \`asl\`, \`lsr\`, \`rol\` and \`ror\`.`,
+        );
       case 'imm': {
         if (!has('imm')) {
           if (mn === 'sta' || mn === 'stx' || mn === 'sty') {
-            const reg = mn === 'sta' ? 'a' : mn[2] as string;
-            return badMode(`\`${written}\`: a store needs an address to write to, not a # value.`,
-              `To put a number into memory, load it first: \`ld${reg} ${line.text.slice(op.col - 1, op.end - 1)}\`, then \`${mn} address\`.`);
+            const reg = mn === 'sta' ? 'a' : (mn[2] as string);
+            return badMode(
+              `\`${written}\`: a store needs an address to write to, not a # value.`,
+              `To put a number into memory, load it first: \`ld${reg} ${line.text.slice(op.col - 1, op.end - 1)}\`, then \`${mn} address\`.`,
+            );
           }
           if (has('imp')) return badMode(`\`${mn}\` takes no operand.`, `Write just \`${mn}\`.`);
           return badMode(`\`${mn}\` has no immediate (#) mode.`);
@@ -930,13 +1432,29 @@ class Assembler {
         const v = evaluate(op.e, ctx);
         if (v === null) return emit('imm', 0);
         if (v < 0) {
-          report('error', 'negative-value', `The value ${v} is negative.`, op.e.col, op.e.end,
-            v >= -128 ? `A byte holds 0-255. Write the two's-complement byte instead: \`#${hex2(v & 0xff)}\`.` : 'A byte holds 0-255.');
+          report(
+            'error',
+            'negative-value',
+            `The value ${v} is negative.`,
+            op.e.col,
+            op.e.end,
+            v >= -128
+              ? `A byte holds 0-255. Write the two's-complement byte instead: \`#${hex2(v & 0xff)}\`.`
+              : 'A byte holds 0-255.',
+          );
           return emit('imm', 0);
         }
         if (v > 0xff) {
-          report('error', 'value-out-of-range', `The value ${v} (${'$' + v.toString(16)}) does not fit in a byte (0-255).`, op.e.col, op.e.end,
-            v <= 0xffff ? `For the low or high byte of a 16-bit value use \`#<${line.text.slice(op.e.col - 1, op.e.end - 1)}\` or \`#>${line.text.slice(op.e.col - 1, op.e.end - 1)}\`.` : undefined);
+          report(
+            'error',
+            'value-out-of-range',
+            `The value ${v} (${'$' + v.toString(16)}) does not fit in a byte (0-255).`,
+            op.e.col,
+            op.e.end,
+            v <= 0xffff
+              ? `For the low or high byte of a 16-bit value use \`#<${line.text.slice(op.e.col - 1, op.e.end - 1)}\` or \`#>${line.text.slice(op.e.col - 1, op.e.end - 1)}\`.`
+              : undefined,
+          );
           return emit('imm', 0);
         }
         return emit('imm', v);
@@ -947,12 +1465,14 @@ class Assembler {
         const zpMode: Mode = op.k === 'dir' ? 'zp' : op.k === 'x' ? 'zpx' : 'zpy';
         const absMode: Mode = op.k === 'dir' ? 'abs' : op.k === 'x' ? 'absx' : 'absy';
         if (!has(zpMode) && !has(absMode)) {
-          if (op.k === 'dir' && has('imp')) return badMode(`\`${mn}\` takes no operand.`, `Write just \`${mn}\`.`);
+          if (op.k === 'dir' && has('imp'))
+            return badMode(`\`${mn}\` takes no operand.`, `Write just \`${mn}\`.`);
           if (op.k === 'dir' && mn === 'jmp') return emit('abs', 0); // unreachable: jmp has abs
           return badMode(`\`${mn}\` has no ${op.k === 'dir' ? 'address' : `,${op.k}`} mode.`);
         }
         const v = evaluate(op.e, ctx);
-        if (v !== null && !checkAddress(v, op.e, report)) return emit(has(absMode) ? absMode : zpMode, 0);
+        if (v !== null && !checkAddress(v, op.e, report))
+          return emit(has(absMode) ? absMode : zpMode, 0);
         const sticky = this.passNo > STICKY_AFTER && this.prevModes[line.index] === absMode;
         let mode: Mode;
         if (has(zpMode) && v !== null && v <= 0xff && !sticky) mode = zpMode;
@@ -960,23 +1480,40 @@ class Assembler {
         else {
           mode = zpMode;
           if (v !== null && v > 0xff) {
-            report('error', 'needs-zero-page', `\`${mn} address,${op.k}\` only works with a zero-page address ($00-$ff), but this is ${hex4(v)}.`,
-              op.e.col, op.e.end, `\`${mn}\` can be written as: ${formsOf(mn)}.`);
+            report(
+              'error',
+              'needs-zero-page',
+              `\`${mn} address,${op.k}\` only works with a zero-page address ($00-$ff), but this is ${hex4(v)}.`,
+              op.e.col,
+              op.e.end,
+              `\`${mn}\` can be written as: ${formsOf(mn)}.`,
+            );
           }
         }
-        if (op.k === 'dir' && has('imm') && isValueLike(op.e, (name) => this.valueLike(name, line, 0))) {
+        if (
+          op.k === 'dir' &&
+          has('imm') &&
+          isValueLike(op.e, (name) => this.valueLike(name, line, 0))
+        ) {
           const text = line.text.slice(op.e.col - 1, op.e.end - 1);
-          report('warning', 'missing-hash',
+          report(
+            'warning',
+            'missing-hash',
             `\`${mn} ${text}\` uses the byte stored at address ${v ?? text}${v !== null ? ` (${hex2(v)})` : ''}, not the number ${text}.`,
-            op.e.col, op.e.end,
-            `If you meant the number, write \`${mn} #${text}\`. If you meant the address, write it in hex (\`${mn} ${v !== null ? hex2(v) : '$..'}\`) to silence this warning.`);
+            op.e.col,
+            op.e.end,
+            `If you meant the number, write \`${mn} #${text}\`. If you meant the address, write it in hex (\`${mn} ${v !== null ? hex2(v) : '$..'}\`) to silence this warning.`,
+          );
         }
         return emit(mode, v ?? 0);
       }
       case 'ind': {
         if (!has('ind')) {
           if (has('indy')) {
-            return badMode(`\`${mn} (address)\` does not exist on the 6502.`, `Did you mean \`${mn} ${line.text.slice(op.col - 1, op.end - 1)},y\`? (Set Y to 0 first.)`);
+            return badMode(
+              `\`${mn} (address)\` does not exist on the 6502.`,
+              `Did you mean \`${mn} ${line.text.slice(op.col - 1, op.end - 1)},y\`? (Set Y to 0 first.)`,
+            );
           }
           return badMode(`\`${mn}\` has no indirect mode.`);
         }
@@ -987,20 +1524,35 @@ class Assembler {
         // same page, e.g. "JMP ($11FF)" reads $11FF and $1100. Source: footnote *** in
         // https://www.masswerk.at/6502/6502_instruction_set.html. 64tass has the same warning.
         if ((v & 0xff) === 0xff) {
-          report('warning', 'jmp-indirect-bug', `\`jmp (${hex4(v)})\` hits a 6502 bug: the high byte of the target is read from ${hex4(v & 0xff00)}, not ${hex4(v + 1)}.`,
-            op.col, op.end, 'Move the pointer so that it does not start at the last byte of a page ($xxff).');
+          report(
+            'warning',
+            'jmp-indirect-bug',
+            `\`jmp (${hex4(v)})\` hits a 6502 bug: the high byte of the target is read from ${hex4(v & 0xff00)}, not ${hex4(v + 1)}.`,
+            op.col,
+            op.end,
+            'Move the pointer so that it does not start at the last byte of a page ($xxff).',
+          );
         }
         return emit('ind', v);
       }
       case 'indx':
       case 'indy': {
-        if (!has(op.k)) return badMode(`\`${mn}\` has no ${op.k === 'indx' ? '(address,x)' : '(address),y'} mode.`);
+        if (!has(op.k))
+          return badMode(
+            `\`${mn}\` has no ${op.k === 'indx' ? '(address,x)' : '(address),y'} mode.`,
+          );
         const v = evaluate(op.e, ctx);
         if (v === null) return emit(op.k, 0);
         if (!checkAddress(v, op.e, report)) return emit(op.k, 0);
         if (v > 0xff) {
-          report('error', 'needs-zero-page', `The pointer for \`${op.k === 'indx' ? '(address,x)' : '(address),y'}\` must be in zero page ($00-$ff), but ${hex4(v)} is not.`,
-            op.e.col, op.e.end, 'Keep pointers in zero page, e.g. at $fb/$fc.');
+          report(
+            'error',
+            'needs-zero-page',
+            `The pointer for \`${op.k === 'indx' ? '(address,x)' : '(address),y'}\` must be in zero page ($00-$ff), but ${hex4(v)} is not.`,
+            op.e.col,
+            op.e.end,
+            'Keep pointers in zero page, e.g. at $fb/$fc.',
+          );
           return emit(op.k, 0);
         }
         return emit(op.k, v);
@@ -1025,17 +1577,40 @@ function sameValues(a: Map<string, number | null>, b: Map<string, number | null>
   return true;
 }
 
-type Reporter = (severity: Severity, code: DiagnosticCode, message: string, col: number, end: number, hint?: string) => void;
+type Reporter = (
+  severity: Severity,
+  code: DiagnosticCode,
+  message: string,
+  col: number,
+  end: number,
+  hint?: string,
+) => void;
 
 function checkRange(v: number, max: number, e: Expr, report: Reporter, what: string): boolean {
   if (v < 0) {
-    report('error', 'negative-value', `The value ${v} is negative; ${what} stores values from 0 to ${max}.`, e.col, e.end,
-      max === 0xff && v >= -128 ? `Write the two's-complement byte instead: \`${hex2(v & 0xff)}\`.` : undefined);
+    report(
+      'error',
+      'negative-value',
+      `The value ${v} is negative; ${what} stores values from 0 to ${max}.`,
+      e.col,
+      e.end,
+      max === 0xff && v >= -128
+        ? `Write the two's-complement byte instead: \`${hex2(v & 0xff)}\`.`
+        : undefined,
+    );
     return false;
   }
   if (v > max) {
-    report('error', 'value-out-of-range', `The value ${v} (${'$' + v.toString(16)}) is too large; ${what} stores values from 0 to ${max} (${max === 0xff ? '$ff' : '$ffff'}).`,
-      e.col, e.end, max === 0xff && v <= 0xffff ? 'Use `.word` for 16-bit values, or `<value` / `>value` for its low / high byte.' : undefined);
+    report(
+      'error',
+      'value-out-of-range',
+      `The value ${v} (${'$' + v.toString(16)}) is too large; ${what} stores values from 0 to ${max} (${max === 0xff ? '$ff' : '$ffff'}).`,
+      e.col,
+      e.end,
+      max === 0xff && v <= 0xffff
+        ? 'Use `.word` for 16-bit values, or `<value` / `>value` for its low / high byte.'
+        : undefined,
+    );
     return false;
   }
   return true;
@@ -1043,11 +1618,24 @@ function checkRange(v: number, max: number, e: Expr, report: Reporter, what: str
 
 function checkAddress(v: number, e: Expr, report: Reporter): boolean {
   if (v < 0) {
-    report('error', 'negative-value', `The address ${v} is negative.`, e.col, e.end, 'Addresses go from $0000 to $ffff.');
+    report(
+      'error',
+      'negative-value',
+      `The address ${v} is negative.`,
+      e.col,
+      e.end,
+      'Addresses go from $0000 to $ffff.',
+    );
     return false;
   }
   if (v > 0xffff) {
-    report('error', 'value-out-of-range', `The address ${'$' + v.toString(16)} is outside memory ($0000-$ffff).`, e.col, e.end);
+    report(
+      'error',
+      'value-out-of-range',
+      `The address ${'$' + v.toString(16)} is outside memory ($0000-$ffff).`,
+      e.col,
+      e.end,
+    );
     return false;
   }
   return true;
@@ -1057,7 +1645,8 @@ function unencodableMessage(ch: string, enc: Encoding): string {
   return `The character \`${ch}\` can't be stored in the "${enc}" encoding.`;
 }
 function unencodableHint(ch: string): string {
-  if (ch === '{' || ch === '}') return 'Escape sequences such as `{clr}` are not supported. Store control codes with `.byte`, e.g. `.byte 147`.';
+  if (ch === '{' || ch === '}')
+    return 'Escape sequences such as `{clr}` are not supported. Store control codes with `.byte`, e.g. `.byte 147`.';
   return 'Letters, digits, space and most punctuation work. For other characters use `.byte` with the code.';
 }
 function uppercaseMessage(enc: Encoding): string {
@@ -1081,8 +1670,14 @@ export function assemble(files: Record<string, string>, entry: string): Assemble
   const raw: RawDiagnostic[] = [];
   if (!Object.prototype.hasOwnProperty.call(files, entry)) {
     raw.push({
-      severity: 'error', code: 'file-not-found', message: `There is no file called "${entry}".`, line: null,
-      file: entry, lineNo: 1, col: 1, end: 1,
+      severity: 'error',
+      code: 'file-not-found',
+      message: `There is no file called "${entry}".`,
+      line: null,
+      file: entry,
+      lineNo: 1,
+      col: 1,
+      end: 1,
     });
     return finish(raw, [], null, new Map());
   }
@@ -1096,17 +1691,31 @@ export function assemble(files: Record<string, string>, entry: string): Assemble
   raw.push(...pass.diags);
 
   const labels = new Map<string, number>();
-  for (const [key, v] of pass.values) if (v !== null) labels.set(key.startsWith('.') ? key.slice(1) : key, v);
+  for (const [key, v] of pass.values)
+    if (v !== null) labels.set(key.startsWith('.') ? key.slice(1) : key, v);
   return finish(raw, parser.lines, pass, labels);
 }
 
-function finish(raw: RawDiagnostic[], lines: Line[], pass: PassResult | null, labels: Map<string, number>): AssembleResult {
+function finish(
+  raw: RawDiagnostic[],
+  lines: Line[],
+  pass: PassResult | null,
+  labels: Map<string, number>,
+): AssembleResult {
   const diagnostics: Diagnostic[] = raw
     .map((d, i) => ({ d, i }))
-    .sort((a, b) => (a.d.line?.index ?? -1) - (b.d.line?.index ?? -1) || a.d.col - b.d.col || a.i - b.i)
+    .sort(
+      (a, b) => (a.d.line?.index ?? -1) - (b.d.line?.index ?? -1) || a.d.col - b.d.col || a.i - b.i,
+    )
     .map(({ d }) => {
       const out: Diagnostic = {
-        severity: d.severity, code: d.code, message: d.message, file: d.file, line: d.lineNo, column: d.col, endColumn: Math.max(d.end, d.col + 1),
+        severity: d.severity,
+        code: d.code,
+        message: d.message,
+        file: d.file,
+        line: d.lineNo,
+        column: d.col,
+        endColumn: Math.max(d.end, d.col + 1),
       };
       if (d.hint !== undefined) out.hint = d.hint;
       return out;
@@ -1128,7 +1737,12 @@ function finish(raw: RawDiagnostic[], lines: Line[], pass: PassResult | null, la
   if (pass) {
     lines.forEach((line, i) => {
       const r = pass.results[i] as LineResult;
-      const entry: ListingLine = { file: line.file, line: line.line, address: r.address, bytes: r.bytes };
+      const entry: ListingLine = {
+        file: line.file,
+        line: line.line,
+        address: r.address,
+        bytes: r.bytes,
+      };
       if (r.value !== undefined) entry.value = r.value;
       if (line.stmt?.k === 'ins') entry.mnemonic = line.stmt.mn;
       listing.push(entry);
@@ -1140,7 +1754,12 @@ function finish(raw: RawDiagnostic[], lines: Line[], pass: PassResult | null, la
         if (prev && !reported) {
           reported = true;
           overlapDiags.push({
-            severity: 'error', code: 'overlap', file: line.file, line: line.line, column: 1, endColumn: line.text.length + 1,
+            severity: 'error',
+            code: 'overlap',
+            file: line.file,
+            line: line.line,
+            column: 1,
+            endColumn: line.text.length + 1,
             message: `This writes to ${hex4(a)}, which ${prev.file === line.file ? `line ${prev.line}` : `line ${prev.line} of "${prev.file}"`} already filled.`,
             hint: 'Two parts of the program overlap in memory. Check the `* =` addresses.',
           });

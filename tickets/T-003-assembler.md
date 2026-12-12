@@ -1,7 +1,7 @@
 ---
 id: T-003
 title: Write the 6502 assembler
-status: review
+status: done
 depends: []
 decisions: [ADR-0006]
 ---
@@ -58,3 +58,6 @@ Open:
 - The BASIC stub and the screen-code claims are cited (C64-Wiki, sta.c64.org) but not yet run in
   the emulator; do that once T-002 lands.
 - `npm test` / `npm run build` of the real scaffold not run: T-001 is not merged into this branch.
+
+### 2026-12-12 orchestrator
+Merged to main; fixed one lint error (`this` alias) and ran Prettier. On main: `npm test` passes (1 skipped: 64tass cross-check), typecheck, lint, build pass. Added `src/integration.test.ts`: the lesson 2.3 program with `basicStub` is assembled, loaded into the real emulator and started with RUN, which verifies the BASIC stub on the machine. Open: nothing has been compared with real 64tass yet, see T-013. Done.

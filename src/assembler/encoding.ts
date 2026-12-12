@@ -18,8 +18,8 @@ export type Encoding = 'none' | 'screen';
 export const ENCODINGS: readonly Encoding[] = ['none', 'screen'];
 
 const EXTRA: Record<Encoding, Record<string, number>> = {
-  none: { '[': 0x5b, ']': 0x5d, '£': 0x5c, 'π': 0xff, '←': 0x5f, '↑': 0x5e },
-  screen: { '@': 0x00, '[': 0x1b, ']': 0x1d, '£': 0x1c, 'π': 0x5e, '←': 0x1f, '↑': 0x1e },
+  none: { '[': 0x5b, ']': 0x5d, '£': 0x5c, π: 0xff, '←': 0x5f, '↑': 0x5e },
+  screen: { '@': 0x00, '[': 0x1b, ']': 0x1d, '£': 0x1c, π: 0x5e, '←': 0x1f, '↑': 0x1e },
 };
 
 /** The byte for one character, or null when the encoding has no mapping for it. */
