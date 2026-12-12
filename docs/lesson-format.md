@@ -441,6 +441,11 @@ Memory map, What each milestone's tests look at).
   **previous milestone's** reference solution (for the first milestone, the starter files)
   **fails** at least one of its tests. So every milestone asks for something new and none undoes
   an earlier one.
+- **The lesson walk** (`node scripts/walk-lessons.mjs`, after `npm run build`) completes a project
+  like a learner who knows the answers (T-114): for each milestone in order it puts the files of
+  `<id>/` into the editor (adding the ones it lacks), presses Assemble & run, and expects that
+  milestone and every earlier one passed and the next one current; at the end "✓ Project
+  complete". `--fixtures` walks the fixture projects instead of `content/`.
 
 **In the app** the course pane shows a Brief tab (the brief, then the milestones with their tests),
 Hints (the current milestone's hints, its reference solution and "Copy for AI chat") and Notes.

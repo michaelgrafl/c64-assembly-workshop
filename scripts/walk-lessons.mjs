@@ -5,8 +5,11 @@
 // reports rendering problems in the course pane: content wider than the pane, and Markdown that
 // was left unrendered.
 //
-// Usage: npm run build && node scripts/walk-lessons.mjs [<out-dir>]
+// Usage: npm run build && node scripts/walk-lessons.mjs [--fixtures] [<out-dir>]
 //   Screenshots go to <out-dir>, by default walk/ in the repo root (gitignored).
+//   Project lessons (T-073) are walked milestone by milestone (walk-project.mjs, T-114).
+//   --fixtures walks the fixture projects in src/course/fixtures/ (app opened with ?fixtures)
+//   instead of content/.
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -15,7 +18,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
 const { chromium } = await import('playwright');
 const { preview } = await import('vite');
-const out = process.argv[2] ?? `${root}walk`;
+const { walkProject } = await import('./walk-project.mjs');
+const fixtures = process.argv.includes('--fixtures'); // T-114
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `${root}walk`;
 // Tall enough that the course pane shows a whole step without scrolling; screenshots are of the
 // course pane only.
 const height = Number(process.env.WALK_HEIGHT ?? 900);
@@ -23,15 +28,17 @@ mkdirSync(out, { recursive: true });
 console.log(`screenshots go to ${out}`);
 
 const lessons = [];
-for (const m of readdirSync(`${root}content`)
+const base = fixtures ? `${root}src/course/fixtures` : `${root}content`;
+for (const m of readdirSync(base)
   .filter((d) => d.startsWith('module-'))
   .sort()) {
-  for (const d of readdirSync(`${root}content/${m}`).sort()) {
-    const text = readFileSync(`${root}content/${m}/${d}/lesson.md`, 'utf8');
+  for (const d of readdirSync(`${base}/${m}`).sort()) {
+    const text = readFileSync(`${base}/${m}/${d}/lesson.md`, 'utf8');
     const front = parseYaml(/^---\n([\s\S]*?)\n---/.exec(text)[1]);
+    if (fixtures && !front.project) continue; // the other fixtures are not lessons to complete
     const id = d.split('-')[0];
     const steps = [...text.matchAll(/^## (\w+)$/gm)].map((x) => x[1]);
-    lessons.push({ id, dir: `${root}content/${m}/${d}`, front, steps });
+    lessons.push({ id, dir: `${base}/${m}/${d}`, front, steps });
   }
 }
 lessons.sort((a, b) => {
@@ -58,6 +65,11 @@ try {
 
   for (const l of lessons) {
     console.log(`lesson ${l.id} ${l.front.title}`);
+    if (l.front.project) {
+      const open = `${url}${fixtures ? '?fixtures' : ''}#/lesson/${l.id}`;
+      await walkProject({ page, l, open, out, note }); // T-114
+      continue;
+    }
     await page.goto(`${url}#/lesson/${l.id}`);
     await page.getByRole('heading', { name: l.front.title }).waitFor();
     await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
