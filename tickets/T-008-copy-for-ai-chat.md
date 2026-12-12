@@ -1,7 +1,7 @@
 ---
 id: T-008
 title: Add "Copy for AI chat"
-status: review
+status: done
 depends: [T-007]
 decisions: [ADR-0001]
 ---
@@ -69,3 +69,6 @@ Open:
   handles it (`lesson: null`, `startedWith`), but no UI uses that path.
 - Code blocks carry no line numbers. Assembler messages quote the line instead, so the code can be
   copied back.
+
+### 2026-12-12 orchestrator
+Merged to main (two export-list conflicts, kept both sides). Core tests, lint, typecheck, format check and build pass; the only failures are the two known `App.test.tsx` ones waiting for T-021. Read the example export for lesson 2.4: complete and self-contained. Browser test not re-run on main. Done.
