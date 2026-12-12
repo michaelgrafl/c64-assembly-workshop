@@ -13,6 +13,7 @@ export {
   type Measured,
 } from './exercise';
 export * from './files';
+export * from './keys';
 export * from './progress';
 export {
   ProgressStore,

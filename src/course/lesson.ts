@@ -1,6 +1,7 @@
 // The lesson model. The file format is documented in docs/lesson-format.md.
 import type { DiagnosticCode, Mnemonic } from '../assembler';
 import type { CheckSpec, Flag, Register, RunOptions, ScriptedRun } from '../checks';
+import type { KeyMode } from './keys';
 import type { Question } from './questions';
 
 /** The lesson loop, in order (docs/design.md, "Teaching method"). */
@@ -57,6 +58,8 @@ export interface Exercise {
    * exercise has none.
    */
   runs?: ScriptedRun[];
+  /** T-066: what the C64 pane's keys do when the exercise opens. Absent: the C64 keyboard. */
+  keys?: KeyMode;
 }
 
 /** A machine value a prediction is compared with, measured by running the Run exercise's starter. */

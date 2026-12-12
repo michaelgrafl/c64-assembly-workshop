@@ -3,6 +3,7 @@ title: A ball moved with the joystick (test fixture)
 exercises:
   run:
     starter: mover.asm
+    keys: joystick
     stop: frames
     frames: 40
     checks:
@@ -69,6 +70,7 @@ exercises:
             every: 2-40
   make:
     starter: mover-start.asm
+    keys: joystick
     solution: mover.asm
     stop: frames
     frames: 30

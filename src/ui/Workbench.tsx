@@ -6,9 +6,11 @@ import {
   assembleExercise,
   assembleScratch,
   exerciseFiles,
+  exerciseKeys,
   exerciseStepFor,
   filesFor,
   lessonProgress,
+  readsSpaceKey,
   recordCheckRun,
   scratchCode,
   setFiles,
@@ -349,6 +351,16 @@ function LessonPanes({
     [editFiles, setFileBreakpoints, allBreakpoints],
   );
 
+  // T-066: the exercise may switch the C64 pane's keys to the joystick.
+  const machineKeys = useMemo(
+    () => ({
+      scope: `${lesson.id}/${exStep ?? 'scratch'}`,
+      mode: exerciseKeys(exercise),
+      spaceIsKey: readsSpaceKey(exercise),
+    }),
+    [lesson.id, exStep, exercise],
+  );
+
   const active = project.active;
   const { editorView, setBreakpoints, breakpoints, codeLines, act } = debug;
   const view = useMemo(() => editorView(active), [editorView, active]);
@@ -397,7 +409,12 @@ function LessonPanes({
         onDrag={(dx) => update((w) => ({ ...w, machine: w.machine - dx }))}
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
-      <MachinePane machine={machine} labels={assembly.result.labels} debug={debug} />
+      <MachinePane
+        machine={machine}
+        labels={assembly.result.labels}
+        debug={debug}
+        keys={machineKeys}
+      />
       <ExportPrg result={assembly.result} name={prgFileName(lesson)} />
     </>
   );

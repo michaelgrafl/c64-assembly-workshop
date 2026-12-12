@@ -372,6 +372,12 @@ sprites, character set, SID). Tabs wrap to a second row when the pane is narrow;
 The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
 pane cannot show falls back to the first tab.
 
+The Keys menu (T-066, `src/ui/machine/keyMode.ts`) is set by the open exercise's `keys`
+(docs/lesson-format.md, "What the keys do"); the learner's change is remembered per exercise in
+localStorage (`machine.keys`). In a joystick mode the menu is highlighted and a line under the
+screen says which keys move which joystick and how to get the keyboard back. `Screen` turns key
+events into `setJoystick(port, mask)` only while the canvas has focus and lets go on blur.
+
 Room for the tool (T-095): the screen is 392 x 272 CSS px by default, one CSS pixel per C64 pixel,
 so at 1440 x 900 and 1280 x 900 with the default pane widths the open tool is at least 280 px high
 while paused (330 px with one row of tabs, 291 px with eight tabs in two rows). The splitter above

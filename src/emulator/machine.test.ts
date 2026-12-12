@@ -9,6 +9,7 @@ import {
   FIRST_VISIBLE_LINE,
   JOY_FIRE,
   JOY_LEFT,
+  JOY_RIGHT,
   JOY_UP,
   palette,
   type Machine,
@@ -379,6 +380,42 @@ describe('input', () => {
     m.runFrames(1);
     expect(sample()).toEqual([0x1f, 0x1f & ~JOY_LEFT]);
   });
+
+  // T-066: port 1 shares CIA 1 port B ($DC01) with the keyboard matrix's columns, so a program
+  // cannot tell joystick 1 from keys in the rows it selects, and the KERNAL reads it as keys.
+  it('joystick 1 looks like keys in $DC01 and the KERNAL types with it', async () => {
+    const m = await bootedMachine();
+    m.setJoystick(1, JOY_RIGHT); // column 1: the KERNAL's scan sees a key of every row
+    m.runFrames(3);
+    m.setJoystick(1, 0);
+    m.runFrames(5);
+    const ready = screenText(m).indexOf('READY.');
+    expect(screenText(m)[ready + 1]).toBe('2');
+
+    // loop: LDA #$FF; STA $DC00; LDA $DC01; STA $C101 (no row selected)
+    //       LDA #$7F; STA $DC00; LDA $DC01; STA $C102 (row 7: 1, <-, CTRL, 2, SPACE, C=, Q, STOP)
+    m.loadPrg(
+      prg(
+        0xc000,
+        [
+          0x78, 0xa9, 0xff, 0x8d, 0x00, 0xdc, 0xad, 0x01, 0xdc, 0x8d, 0x01, 0xc1, 0xa9, 0x7f, 0x8d,
+          0x00, 0xdc, 0xad, 0x01, 0xdc, 0x8d, 0x02, 0xc1, 0x4c, 0x01, 0xc0,
+        ],
+      ),
+    );
+    // (RETURN first ends the line holding the 2: as a BASIC line 2 with nothing in it.)
+    typeAndRun(m, '\rSYS 49152\r', 3);
+    const sample = () => Array.from(m.read(0xc101, 2));
+    expect(sample()).toEqual([0xff, 0xff]);
+    m.keyDown('1');
+    m.runFrames(3);
+    expect(sample()).toEqual([0xff, 0xfe]); // the key 1 shows only while its row is selected
+    m.keyUp('1');
+    m.runFrames(5);
+    m.setJoystick(1, JOY_UP);
+    m.runFrames(2);
+    expect(sample()).toEqual([0xfe, 0xfe]); // joystick 1 up: in every row, the same bit as 1
+  }, 60_000);
 });
 
 describe('audio', () => {

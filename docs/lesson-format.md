@@ -312,6 +312,41 @@ machine state it shows is from the first failing run when the exercise has no ru
 under Node, see "How a program is run") plus about 1 ms per frame sampled for timed checks. Keep
 runs short: three runs of 40 frames cost about as much as a 120-frame run.
 
+## What the keys do
+
+For joystick lessons (module 5 on). Ticket: T-066. Optional exercise key:
+
+```yaml
+exercises:
+  run:
+    starter: paddle.asm
+    keys: joystick          # keyboard (the default), joystick or two-joysticks
+```
+
+`keys` sets the C64 pane's **Keys** menu when the exercise opens, so the learner's arrow keys move
+joystick 2 at once. It is set per exercise (a Modify that takes Run's starter does not take its
+`keys`). The learner can still change the menu; that choice is remembered for that exercise
+(localStorage `machine.keys`) and wins over `keys` when the exercise opens again. Keys reach the C64
+only while its screen has focus, never while the learner types in the editor.
+
+| Value | Joystick 2 (port 2, `$DC00`) | Joystick 1 (port 1, `$DC01`) | Other keys |
+|---|---|---|---|
+| `keyboard` | none | none | type on the C64 |
+| `joystick` | arrows; SPACE or Ctrl for fire | none | type on the C64 |
+| `two-joysticks` | arrows; right Shift for fire | W A S D (by position); left Shift for fire | type on the C64 (SPACE too) |
+
+- When one of the exercise's scripted runs holds the SPACE key (`keys: space` in a hold), its
+  program reads SPACE: in `joystick` mode SPACE then stays a key and only Ctrl is fire. The menu
+  says so ("Joystick 2 (arrows, Ctrl)").
+- `two-joysticks` is for two players (Pong). Port 1 shares `$DC01` with the keyboard matrix's
+  columns, as on a real C64: joystick 1 reads exactly like the keys of every row the program
+  selects in `$DC00` (up like `1` in row 7), and the KERNAL's keyboard scan reads it as keys (at
+  the BASIC prompt, right types `2`). With `$DC00` set to `$FF` (no row selected) keys do not show
+  in `$DC01` and the joystick does. Checked in `src/emulator/machine.test.ts` ("joystick 1 looks
+  like keys"). A lesson that uses port 1 should say this.
+- The lesson text should still say which keys move the joystick; the line under the C64 screen
+  says it too, and how to get the keyboard back.
+
 ## Hints
 
 ```yaml
