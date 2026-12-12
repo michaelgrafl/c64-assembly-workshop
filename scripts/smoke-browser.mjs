@@ -3,17 +3,21 @@
 // headless Chromium. Assembles and runs the lesson 2.3 starter, pauses, and checks that the
 // registers and memory on screen agree with the machine in the worker. Then plays both sample
 // lessons through the course pane (T-007): predictions, checks on the check machine, a failing
-// attempt with its hint, a reload that keeps progress, and every exercise passed. Finally the
-// course map and a review session (T-009) on seeded progress.
+// attempt with its hint, a reload that keeps progress, and every exercise passed. Quiz questions
+// (T-021): lesson 0.1, quiz only, is completed (a wrong try, an answer in the wrong notation, an
+// answer shown, a reload), its scratchpad runs, and the Recall questions of 0.2 are judged.
+// "Copy for AI chat" (T-008) on a failing attempt. Finally the course map and a review session
+// (T-009) on seeded progress.
 //
 // Usage: npm run test:browser            (builds first)
 //        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev] [--map-only] [--map-screenshots]
-//   --map-only         only the course map and review part (needs no lesson to open)
+//   --map-only         only the course map and review part, on seeded progress (a quick run)
 //   --map-screenshots  save docs/progress/T-009-map.png and T-009-review.png
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
@@ -24,7 +28,7 @@ const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
 const screenshot = shotIndex >= 0 ? args[shotIndex + 1] : null;
 const dev = args.includes('--dev');
-const lessonShot = args.includes('--course-screenshots'); // docs/progress/T-007-*.png
+const lessonShot = args.includes('--course-screenshots'); // docs/progress/T-007-*.png, T-021-*.png
 const exportIndex = args.indexOf('--ai-export'); // write the copied 2.4 Make export to this file
 const exportFile = exportIndex >= 0 ? args[exportIndex + 1] : null;
 const mapOnly = args.includes('--map-only');
@@ -79,10 +83,24 @@ console.log('browser smoke test passed');
 
 /** The workbench and machine, then the course pane, then the map. */
 async function workbench(page, url) {
+  // A fresh profile starts with the first lesson, 0.1, which has nothing to run: the editor is a
+  // scratchpad.
+  await page.getByRole('heading', { name: 'Counting in hex and binary' }).waitFor();
+  check(
+    (await page.getByRole('region', { name: 'Editor' }).textContent()).includes('scratch.asm'),
+    'a fresh profile opens lesson 0.1 with the scratchpad in the editor',
+  );
+
   // The worker boots the C64 to READY. and starts running.
   await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
   await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
   check(true, 'the C64 boots in a web worker and runs');
+
+  // The workbench checks below use the lesson 2.3 program.
+  await page.goto(url + '#/lesson/2.3');
+  await page.getByRole('heading', { name: 'Indexing with X' }).waitFor();
+  await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
+  await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
 
   await page.getByRole('button', { name: /Assemble & run/ }).click();
   await page.getByText('✓ assembled').waitFor();
@@ -321,6 +339,34 @@ async function course(page, url) {
     );
   };
   const allPass = (s) => Object.values(s).every((v) => v === 'pass');
+
+  /** The quiz questions of a lesson step, from its lesson.md front matter. */
+  const questions = (id, step) => {
+    const mod = `${root}content/module-${id.split('.')[0]}`;
+    const dir = readdirSync(mod).find((d) => d.startsWith(id + '-'));
+    const text = readFileSync(`${mod}/${dir}/lesson.md`, 'utf8');
+    return parseYaml(/^---\n([\s\S]*?)\n---/.exec(text)[1]).quiz?.[step] ?? [];
+  };
+  const verdict = (id) => page.locator(`[data-question="${id}"]`).getAttribute('data-verdict');
+  /** Answer one question the way the learner would: type and press Enter, or click a choice. */
+  const answer = async (q, text) => {
+    const item = page.locator(`[data-question="${q.id}"]`);
+    if (q.choices) await item.getByRole('button', { name: String(text), exact: true }).click();
+    else {
+      await item.locator('input').fill(String(text));
+      await item.locator('input').press('Enter');
+    }
+  };
+  /** Answer every question of a step right; each must be judged right. */
+  const answerAll = async (id, step) => {
+    const qs = questions(id, step);
+    for (const q of qs) {
+      if ((await verdict(q.id)) === 'ok' || (await verdict(q.id)) === 'shown') continue;
+      await answer(q, Array.isArray(q.answer) ? q.answer[0] : q.answer);
+      await page.locator(`[data-question="${q.id}"][data-verdict="ok"]`).waitFor();
+    }
+    check(qs.length > 0, `${id} ${step}: ${qs.length} questions answered and judged right`);
+  };
   const setCode = async (text) => {
     await page.locator('.cm-content').click();
     await page.keyboard.press('Control+A');
@@ -349,10 +395,89 @@ async function course(page, url) {
       ),
     );
 
+  // ---- 0.1: quiz only ------------------------------------------------------------------------
+  await page.goto(url + '#/lesson/0.1');
+  await page.getByRole('heading', { name: 'Counting in hex and binary' }).waitFor();
+  const q01 = questions('0.1', 'learn');
+  check(
+    (await page.locator('[data-question]').count()) === 1 &&
+      (await page.getByText('Answer the questions to go on.').count()) === 1,
+    '0.1 shows its first question only, and holds the lesson until they are answered',
+  );
+  await answer(q01[0], '7');
+  check((await verdict(q01[0].id)) === 'bad', `0.1 "${q01[0].question}" 7 is judged wrong`);
+  await answer(q01[0], q01[0].answer);
+  check((await verdict(q01[0].id)) === 'ok', `0.1 retried: ${q01[0].answer} is judged right`);
+  await answer(q01[1], '$05');
+  check(
+    (await page.getByText(/Answer in decimal/).count()) === 1 &&
+      (await verdict(q01[1].id)) === 'open',
+    '0.1 an answer in hex to a question asking for decimal is not judged',
+  );
+  await answer(q01[1], q01[1].answer);
+  await answer(q01[2], '256');
+  await page.getByRole('button', { name: 'or show the answer' }).click();
+  check((await verdict(q01[2].id)) === 'shown', '0.1 the answer can be shown after a wrong try');
+  const explained = await page.locator(`[data-question="${q01[2].id}"] .explain`).textContent();
+  check(/128/.test(explained), `0.1 the explanation is shown: ${explained}`);
+  await page.locator(`[data-question="${q01[3].id}"] input`).fill('25');
+  if (lessonShot) {
+    await page.locator(`[data-question="${q01[3].id}"]`).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${root}docs/progress/T-021-quiz.png` });
+  }
+  await page.reload();
+  await page.getByRole('heading', { name: 'Counting in hex and binary' }).waitFor();
+  const kept = await page.$$eval('[data-question]', (els) => els.map((e) => e.dataset.verdict));
+  const typed = await page.locator(`[data-question="${q01[3].id}"] input`).inputValue();
+  check(
+    kept.join() === 'ok,ok,shown,open' && typed === '25',
+    `0.1 after a reload: answers kept (${kept.join()}), the unchecked answer too ("${typed}")`,
+  );
+  await answerAll('0.1', 'learn');
+  await page.getByText('✓ Lesson complete').waitFor();
+  check(true, 'lesson 0.1 is complete');
+  // The scratchpad assembles and runs; its gutter shows the three ways to write $28.
+  await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
+  await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
+  await page.getByRole('button', { name: /Assemble & run/ }).click();
+  await page.getByText('✓ assembled').waitFor();
+  const scratchOut = await page.getByRole('status', { name: 'Assembler output' }).textContent();
+  const scratchGutter = await page.locator('.cm-listing-gutter').textContent();
+  check(
+    /running with RUN/.test(scratchOut) && scratchGutter.split('A9 28').length - 1 === 3,
+    `0.1 scratchpad runs (${scratchOut.trim()}), lda #40 / #$28 / #%00101000 are all A9 28`,
+  );
+  // Nothing to run means no hints and no "Copy for AI chat" (T-008): the Hints tab says why.
+  await page.getByRole('tab', { name: 'Hints' }).click();
+  await page.getByText(/This lesson has nothing to run/).waitFor();
+  check(
+    (await page.getByRole('button', { name: 'Copy for AI chat' }).count()) === 0,
+    '0.1 Hints: no "Copy for AI chat" in a lesson with nothing to run',
+  );
+  await page.getByRole('tab', { name: 'Lesson' }).click();
+
+  // ---- 0.2: Recall questions --------------------------------------------------------------------
+  await page.getByRole('link', { name: /Next lesson: 0.2/ }).click();
+  await page.getByRole('heading', { name: 'Memory and registers' }).waitFor();
+  const q02 = questions('0.2', 'recall');
+  check(
+    (await page.getByRole('button', { name: /^Continue → Learn/ }).isDisabled()) === true,
+    '0.2 Recall: Continue waits for the questions',
+  );
+  await answer(q02[0], '201');
+  check((await verdict(q02[0].id)) === 'bad', '0.2 Recall: a wrong answer is judged wrong');
+  await answerAll('0.2', 'recall');
+  check(
+    (await page.getByRole('button', { name: /^Continue → Learn/ }).isDisabled()) === false,
+    '0.2 Recall: answered, Continue is enabled',
+  );
+
   // ---- 2.3: Recall → Learn → Predict → Run --------------------------------------------------
   await page.goto(url + '#/lesson/2.3');
   await page.getByRole('heading', { name: 'Indexing with X' }).waitFor();
   check((await currentStep()) === 'Recall', 'lesson 2.3 opens at Recall');
+  await answerAll('2.3', 'recall');
   await go('Learn');
   await go('Predict');
   await predict({ 'loop-count': '40', 'x-at-end': '$27' });
@@ -475,6 +600,7 @@ async function course(page, url) {
 
   // ---- 2.4 from the start --------------------------------------------------------------------
   await page.getByRole('button', { name: 'Recall', exact: true }).click();
+  await answerAll('2.4', 'recall');
   await go('Learn');
   await go('Predict');
   await predict({ 'dex-count': '40', 'x-at-end': '$00', 'z-at-end': '1' });
@@ -500,6 +626,11 @@ async function course(page, url) {
 
   // ---- the course map and the top bar agree -----------------------------------------------------
   await page.goto(url + '#/map');
+  const m0done = await page.locator('[data-module="0"] .mod-lessons li.ok').allTextContents();
+  check(
+    m0done.length === 1 && m0done[0].includes('0.1'),
+    `map: module 0 shows 0.1 complete (${m0done.join(' | ')})`,
+  );
   const m2 = page.locator('[data-module="2"]');
   const done = await m2.locator('.mod-lessons li.ok').allTextContents();
   check(
@@ -508,24 +639,42 @@ async function course(page, url) {
   );
   const m2badge = await m2.locator('.st').textContent();
   check(/● 2 \/ \d+/.test(m2badge), `map: module 2 badge "${m2badge}"`);
+  const total = await page.locator('[data-module] .mod-lessons li').count();
   const count = await page.locator('header .crumb').last().textContent();
   check(count === 'Back to lesson', 'map shows the way back');
   await page.goto(url + '#/');
   await page.getByRole('heading', { name: 'Counting down' }).waitFor();
   check(true, '#/ continues with the lesson opened last (2.4)');
   const top = await page.locator('header a.crumb').last().textContent();
-  check(top === '2 / 2 lessons', `top bar: ${top}`);
+  check(top === `3 / ${total} lessons`, `top bar: ${top}`);
   checkTimes.sort((a, b) => a - b);
   console.log(
     `check runs in the browser: ${checkTimes.length} runs, median ${checkTimes[checkTimes.length >> 1]} ms, max ${checkTimes.at(-1)} ms`,
   );
 }
 
-/** Front matter `review:` of a lesson, parsed with the app's YAML library. */
-async function reviewBank(dir) {
-  const { parse } = await import('yaml');
+/** A lesson's front matter, parsed with the app's YAML library. */
+function frontMatter(dir) {
   const text = readFileSync(`${root}content/${dir}/lesson.md`, 'utf8');
-  return parse(text.split(/^---$/m)[1]).review;
+  return parseYaml(text.split(/^---$/m)[1]);
+}
+/** Front matter `review:` of a lesson. */
+function reviewBank(dir) {
+  return frontMatter(dir).review;
+}
+/**
+ * Progress entries for every quiz question of a lesson, answered right on the first try: since
+ * T-021 a lesson is complete only once its quiz is settled, so a seeded complete lesson needs them.
+ */
+function quizAnsweredRight(dir) {
+  return Object.fromEntries(
+    Object.values(frontMatter(dir).quiz ?? {})
+      .flat()
+      .map((q) => {
+        const answer = String(Array.isArray(q.answer) ? q.answer[0] : q.answer);
+        return [q.id, { answer, tries: 1, right: true, revealed: false }];
+      }),
+  );
 }
 
 /** The course map and a review session (T-009), on progress seeded into localStorage. */
@@ -534,12 +683,15 @@ async function mapAndReview(page, url) {
     const m = `module-${id.split('.')[0]}`;
     return `${m}/${readdirSync(`${root}content/${m}`).find((d) => d.startsWith(id + '-'))}`;
   };
-  const bank11 = await reviewBank(dirOf('1.1'));
-  const bank03 = await reviewBank(dirOf('0.3'));
+  const bank11 = reviewBank(dirOf('1.1'));
+  const bank03 = reviewBank(dirOf('0.3'));
+  const quiz03 = quizAnsweredRight(dirOf('0.3'));
+  const quiz11 = quizAnsweredRight(dirOf('1.1'));
   // 0.3 complete with every review question in box 3 (fluent); 1.1 complete, never reviewed, with
-  // a Make exercise that took 4 check runs; 1.2 opened.
+  // a Make exercise that took 4 check runs; 1.2 opened. "Complete" means every exercise passed and
+  // every quiz question answered (T-021).
   await page.evaluate(
-    ([bank03]) => {
+    ([bank03, quiz03, quiz11]) => {
       const d = new Date();
       const p2 = (n) => String(n).padStart(2, '0');
       const day = (n) => {
@@ -547,12 +699,13 @@ async function mapAndReview(page, url) {
         return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
       };
       const passed = (attempts = 1) => ({ attempts, passed: true, hints: [], solutionSeen: false });
-      const lesson = (exercises) => ({
+      const lesson = (exercises, quiz = {}) => ({
         step: 'make',
         done: [],
         code: {},
         predictions: {},
         exercises,
+        quiz,
         notes: '',
         updated: 1,
       });
@@ -566,15 +719,15 @@ async function mapAndReview(page, url) {
         version: 1,
         current: '1.2',
         lessons: {
-          0.3: lesson({ run: passed(), modify: passed(), make: passed() }),
-          1.1: lesson({ run: passed(), modify: passed(), make: passed(4) }),
+          0.3: lesson({ run: passed(), modify: passed(), make: passed() }, quiz03),
+          1.1: lesson({ run: passed(), modify: passed(), make: passed(4) }, quiz11),
           1.2: { ...lesson({}), step: 'recall' },
         },
         review: { cards },
       };
       globalThis.localStorage.setItem('c64-workshop.progress', JSON.stringify(progress));
     },
-    [bank03],
+    [bank03, quiz03, quiz11],
   );
   await page.goto(url + '#/map');
   await page.reload();

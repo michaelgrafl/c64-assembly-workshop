@@ -110,11 +110,18 @@ Binary shows every bit but is long to write. Decimal is short but hides the bits
 
 One hex digit stands for exactly four bits, so a byte is always two hex digits:
 
-| Bits | 0000 | 0001 | 0010 | …   | 1001 | 1010 | 1011 | 1100 | 1101 | 1110 | 1111 |
-| ---- | ---- | ---- | ---- | --- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
-| Hex  | 0    | 1    | 2    | …   | 9    | A    | B    | C    | D    | E    | F    |
+| Bits | Hex | Bits | Hex |
+| ---- | --- | ---- | --- |
+| 0000 | 0   | 1000 | 8   |
+| 0001 | 1   | 1001 | 9   |
+| 0010 | 2   | 1010 | A   |
+| 0011 | 3   | 1011 | B   |
+| 0100 | 4   | 1100 | C   |
+| 0101 | 5   | 1101 | D   |
+| 0110 | 6   | 1110 | E   |
+| 0111 | 7   | 1111 | F   |
 
-`%1010 0101` splits into `1010` (A) and `0101` (5), so it is `$A5`. To get decimal, multiply the
+`%10100101` splits into `1010` (A) and `0101` (5), so it is `$A5`. To get decimal, multiply the
 left digit by 16 and add the right one: `$A5` = 10 × 16 + 5 = 165.
 
 ### Addresses are two bytes

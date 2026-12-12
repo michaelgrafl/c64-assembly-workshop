@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadCourse } from './content';
+import { answerText } from './questions';
 import { EXERCISE_STEPS, type Lesson } from './lesson';
 import {
   emptyExerciseProgress,
@@ -38,7 +39,7 @@ const at = (day: string, hour = 12) => {
   return new Date(y, m - 1, d, hour).getTime();
 };
 
-/** Progress with every exercise of these lessons passed. */
+/** Progress with these lessons complete: every exercise passed, every quiz question answered. */
 function completed(...ls: Lesson[]): Progress {
   const p = emptyProgress();
   for (const l of ls) {
@@ -47,6 +48,12 @@ function completed(...ls: Lesson[]): Progress {
       if (l.exercises[s])
         lp.exercises[s] = { ...emptyExerciseProgress(), attempts: 1, passed: true };
     }
+    // Complete also means every quiz question settled (T-021): answered right the first time.
+    lp.quiz = Object.fromEntries(
+      Object.values(l.quiz)
+        .flatMap((qs) => qs ?? [])
+        .map((q) => [q.id, { answer: answerText(q), tries: 1, right: true, revealed: false }]),
+    );
     p.lessons[l.id] = lp;
   }
   return p;
@@ -120,6 +127,17 @@ describe('the queue', () => {
         SESSION_SIZE,
       ),
     );
+  });
+
+  it('waits for the quiz too: passed exercises with an unanswered quiz are not complete', () => {
+    const p = completed(l23);
+    const quizless = {
+      ...p,
+      lessons: { ...p.lessons, [l23.id]: { ...p.lessons[l23.id]!, quiz: {} } },
+    };
+    expect(Object.values(l23.quiz).flat().length).toBeGreaterThan(0);
+    expect(dueItems(lessons, quizless, at('2026-12-12'))).toEqual([]);
+    expect(dueItems(lessons, p, at('2026-12-12')).length).toBe(l23.review.length);
   });
 
   it('an answered question is not due again until its box interval has passed', () => {

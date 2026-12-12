@@ -1076,3 +1076,94 @@ textarea.copy-text {
   min-height: 200px;
   font: 12px/1.45 var(--mono);
 }
+
+/* Markdown tables in lesson text: compact, and scrolled sideways rather than squeezed when wider
+   than the course pane (T-021). */
+.md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 9px;
+  font-size: 12.5px;
+}
+.md th,
+.md td {
+  border: 1px solid var(--line);
+  padding: 3px 6px;
+  text-align: left;
+  vertical-align: top;
+  color: var(--text-soft);
+}
+.md td code,
+.md th code {
+  white-space: nowrap;
+}
+.md th {
+  background: var(--panel2);
+  color: var(--text);
+  font-weight: 600;
+}
+.md h3,
+.md h4 {
+  font-size: 14px;
+  margin: 14px 0 6px;
+}
+.md blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+  margin: 0 0 9px;
+}
+.md img {
+  max-width: 100%;
+}
+
+/* quiz questions (T-021) */
+.quizq {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.quizq:first-of-type {
+  border-top: 0;
+  padding-top: 2px;
+}
+.quizask {
+  color: var(--text);
+}
+.quizq .ladder {
+  margin-top: 6px;
+}
+.inp.quizinp {
+  width: 110px;
+}
+.btn.choice.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+  opacity: 1;
+}
+.btn.choice.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.quizwrong {
+  gap: 0;
+}
+.quizwrong .linkbtn {
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+/* a part of a lesson the app could not display (LessonBoundary) */
+.call.broken {
+  border-left-color: var(--bad);
+}
+.main > .call.broken {
+  margin: 16px;
+  align-self: start;
+}
+.call.broken pre {
+  white-space: pre-wrap;
+  font-family: var(--mono);
+  color: var(--bad);
+}

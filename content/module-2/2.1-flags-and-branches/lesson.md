@@ -104,7 +104,7 @@ exercises:
           the flags set by the instruction just before it, so put `dey` right before `bne`.
       - diagnostic: undefined-symbol
         text: >-
-          The label after `bne` must be spelt exactly as where it is defined, without the colon:
+          The label after `bne` must be spelt exactly as in its definition, without the colon:
           `loop:` is used as `bne loop`.
 
 quiz:
@@ -160,7 +160,7 @@ Two matter now:
 - **Z** (zero) is set when the result was 0, and cleared otherwise.
 - **N** (negative) is a copy of bit 7 of the result, so it is set for `$80`–`$FF`.
 
-Loads (`lda`, `ldx`, `ldy`), transfers and the increments below set N and Z from the value they
+Loads (`lda`, `ldx`, `ldy`), transfers and the increments and decrements below set N and Z from the value they
 produce. Stores do not change any flag
 ([masswerk, 6502 instruction set](https://www.masswerk.at/6502/6502_instruction_set.html)). The
 flags stay as they are until an instruction that changes them runs.
@@ -187,9 +187,9 @@ address; the assembler works it out.
 
 ### A loop
 
-Put a counter in X, do the work, `dex`, and `bne` back while X is not yet 0. Each pass through
-the loop body is one **pass**; X counts how many are left. `dex` comes right before `bne` because
-`bne` looks at the flags of the instruction just before it.
+Put a counter in X, do the work, `dex`, and `bne` back while X is not yet 0. Each time through
+the loop body is called a **pass**; X counts how many are left. `dex` comes right before `bne` because
+nothing in between may change Z: `bne` sees Z as the last instruction that changes it left it.
 
 ## Predict
 
