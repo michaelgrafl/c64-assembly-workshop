@@ -1,7 +1,7 @@
 ---
 id: T-010
 title: Write modules 0 to 2
-status: review
+status: done
 depends: [T-004, T-007]
 decisions: [ADR-0003]
 ---
@@ -47,3 +47,6 @@ Open:
 - T-021: the UI must show quiz questions and allow a lesson without exercises (T-007 predates the
   keys). T-020: colour names in existing memory/unchanged messages.
 - Quiz and review answers are not machine-measured; they restate facts cited or tested above.
+
+### 2026-12-12 orchestrator
+Merged to main (one conflict in `src/course/index.ts`, kept both export sets). With the local 64tass: the content harness and all core tests pass; lint, typecheck, format check and build pass. Read lesson 0.3 in full: sound. **Main is red until T-021 lands:** `src/ui/App.test.tsx` fails (2 tests) and the app throws "lesson 0.1 has no exercise" on start, because the course pane (T-007) predates quiz-only lessons. Done as content.
