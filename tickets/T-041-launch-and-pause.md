@@ -1,7 +1,7 @@
 ---
 id: T-041
 title: Assemble and stop at the program's first instruction (or at its return)
-status: review
+status: done
 depends: [T-006]
 decisions: [ADR-0016]
 ---
@@ -86,3 +86,9 @@ Open:
 - "Run to my code" is hidden after the return even when the program's own interrupt handler could
   reach it: T-060.
 - No ADR: the protocol additions are documented in `docs/runtime.md` like other commands.
+
+### 2026-12-12 orchestrator
+Reviewed the worker-side diff (`host.ts`, `debug.ts`, `protocol.ts`) and merged to main without
+conflicts. On main: 1002 tests pass with none skipped, lint, typecheck, format check and build
+pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes.
+Done. Follow-up: T-060.
