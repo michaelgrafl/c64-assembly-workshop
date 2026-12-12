@@ -1,6 +1,6 @@
 // The lesson model. The file format is documented in docs/lesson-format.md.
 import type { DiagnosticCode, Mnemonic } from '../assembler';
-import type { CheckSpec, Flag, Register, RunOptions } from '../checks';
+import type { CheckSpec, Flag, Register, RunOptions, ScriptedRun } from '../checks';
 import type { Question } from './questions';
 
 /** The lesson loop, in order (docs/design.md, "Teaching method"). */
@@ -39,6 +39,11 @@ export interface Exercise {
   /** In the order they are revealed. */
   hints: Hint[];
   run: RunOptions;
+  /**
+   * T-070: runs with scripted input (joystick, keys), each with its own checks. Absent when the
+   * exercise has none.
+   */
+  runs?: ScriptedRun[];
 }
 
 /** A machine value a prediction is compared with, measured by running the Run exercise's starter. */

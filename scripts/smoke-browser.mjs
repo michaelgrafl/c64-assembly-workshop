@@ -31,6 +31,7 @@ const { chromium } = await import('playwright');
 const { preview, createServer } = await import('vite');
 const { debuggerSmoke, lastPassSmoke } = await import('./smoke-debugger.mjs');
 const { headerSmoke } = await import('./smoke-header.mjs');
+const { scriptedSmoke } = await import('./smoke-scripted.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -99,6 +100,8 @@ try {
       check,
       screenshotDir: headerShots ? `${root}docs/progress` : null,
     });
+    // T-070: scripted runs with joystick input, on the fixture lesson (?fixtures).
+    await scriptedSmoke({ browser, url, check });
   }
 } finally {
   await browser.close();

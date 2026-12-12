@@ -1,6 +1,7 @@
 // Check specifications: the types, and parsing them from lesson data (YAML) with strict validation.
 // The meaning of each kind is documented in docs/lesson-format.md.
 import { MNEMONICS, type Mnemonic } from '../assembler';
+import { C64_KEYS, isC64Key, type C64Key } from '../emulator/keyboard';
 import { encodeChar } from '../assembler/encoding';
 import { SCREEN_END, SCREEN_START, parseNumber } from './format';
 import {
@@ -49,7 +50,9 @@ export type Condition =
   /** Between `min` and `max` bytes in `range` hold a value in `values` (after `mask`). */
   | { kind: 'count'; range: Range; values: Range; min?: number; max?: number; mask?: number }
   /** Every cell of screen memory in `range` that does not hold `blank` has colour `colour`. */
-  | { kind: 'ink'; range: Range; colour: number; blank: number };
+  | { kind: 'ink'; range: Range; colour: number; blank: number }
+  /** T-070: the byte at `address` changed by `amount` since the end of the previous frame. */
+  | ChangeCondition;
 
 export type CheckBody =
   | Condition
@@ -65,6 +68,8 @@ export type CheckSpec = CheckBody & {
   id: string;
   /** What the learner sees in the check list, e.g. "Top row is filled with ●". */
   title: string;
+  /** T-070: when a state check is judged (`after`, `every`, `by`); absent: when the run ends. */
+  when?: Timing;
 };
 
 export type CheckKind = CheckBody['kind'];
@@ -82,6 +87,7 @@ export const CHECK_KINDS: readonly CheckKind[] = [
   'text',
   'count',
   'ink',
+  'change',
 ];
 const CONDITION_KINDS = [
   'memory',
@@ -173,6 +179,7 @@ function parseCondition(
     text: { required: ['at', 'equals'] },
     count: { required: ['range', 'values'], optional: ['min', 'max', 'mask'] },
     ink: { required: ['range', 'equals'], optional: ['blank'] },
+    change: { required: ['address', 'amount'], optional: ['mask'] },
   };
   const keys = keysFor[kind];
   record(v, path, issues, {
@@ -270,6 +277,8 @@ function parseCondition(
       if (issues.list.length > before || !range || colour === null || blank === null) return null;
       return { kind, range, colour, blank };
     }
+    case 'change':
+      return parseChange(v, mask, path, issues);
   }
 }
 
@@ -322,7 +331,8 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
     case 'text':
     case 'count':
     case 'ink':
-      body = parseCondition(v, kind, path, issues, base);
+    case 'change':
+      body = parseCondition(v, kind, path, issues, [...base, ...TIMING_KEYS]);
       break;
     case 'assembles':
       record(v, path, issues, { required: ['kind', ...base] });
@@ -367,8 +377,10 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
       break;
     }
   }
+  const timed = (CONDITION_KINDS as readonly string[]).includes(kind) || kind === 'change';
+  const when = timed ? parseTiming(v, kind, path, issues) : undefined;
   if (issues.list.length > before || body === null || id === null || title === null) return null;
-  return { ...body, id, title };
+  return when ? { ...body, id, title, when } : { ...body, id, title };
 }
 
 /** Added in front of every exercise's checks unless the lesson lists its own `assembles` check. */
@@ -384,6 +396,8 @@ export function parseChecks(
   run: RunOptions,
   path: string,
   issues: Issues,
+  /** T-070: false for a scripted run's checks, which share the exercise's assembles check. */
+  addAssembles = true,
 ): CheckSpec[] {
   const raw = list(v, path, issues) ?? [];
   const checks: CheckSpec[] = [];
@@ -394,6 +408,7 @@ export function parseChecks(
     if (!check) return;
     if (ids.has(check.id)) issues.add(join(p, 'id'), `"${check.id}" is used by another check`);
     ids.add(check.id);
+    if (check.when) checkTiming(check.when, run, join(p, timingKey(check.when)), issues);
     if ((check.kind === 'returns' || check.kind === 'within') && check.frames > run.frames) {
       issues.add(
         join(p, 'frames'),
@@ -403,13 +418,18 @@ export function parseChecks(
     if ((check.kind === 'returns' || check.kind === 'cycles') && run.stop !== 'return') {
       issues.add(join(p, 'kind'), `"${check.kind}" needs the exercise's stop: return`);
     }
-    if (check.kind === 'assembles' && i !== 0) {
-      issues.add(join(p, 'kind'), 'an assembles check must come first');
+    if (check.kind === 'assembles' && (i !== 0 || !addAssembles)) {
+      issues.add(
+        join(p, 'kind'),
+        addAssembles
+          ? 'an assembles check must come first'
+          : "a scripted run has no assembles check (the exercise's checks have one)",
+      );
     }
     checks.push(check);
   });
   if (Array.isArray(v) && raw.length === 0) issues.add(path, 'needs at least one check');
-  if (checks[0]?.kind !== 'assembles') {
+  if (addAssembles && checks[0]?.kind !== 'assembles') {
     if (ids.has(ASSEMBLES_CHECK.id)) issues.add(path, `the id "${ASSEMBLES_CHECK.id}" is reserved`);
     checks.unshift({ ...ASSEMBLES_CHECK });
   }
@@ -430,4 +450,257 @@ export function parseRunOptions(
   if (v.stop !== undefined)
     out.stop = oneOf(v.stop, join(path, 'stop'), issues, ['return', 'frames'] as const) ?? out.stop;
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-070 (ADR-0018): checks at a frame, the `change` condition, and scripted runs with input.
+// Frame F is the F-th stretch of 19 656 cycles after the program's first instruction; "at the end
+// of frame F" is F × 19 656 cycles after it. See docs/lesson-format.md, "Scripted runs".
+
+/** When a state check is judged. Frames count from 1 at the program's first instruction. */
+export type Timing =
+  /** At the end of frame `frame`. */
+  | { at: 'after'; frame: number }
+  /** At the end of every frame from `from` to `to`. */
+  | { at: 'every'; from: number; to: number }
+  /** At the end of at least one frame from `from` to `to`. */
+  | { at: 'by'; from: number; to: number };
+
+export const TIMING_KEYS = ['after', 'every', 'by'] as const;
+
+/** The byte at `address` (after `mask`) is its value at the end of the previous frame plus `amount`. */
+export interface ChangeCondition {
+  kind: 'change';
+  address: number;
+  /** Signed: -2 means it went down by 2 (modulo 256). 0: it did not change. */
+  amount: number;
+  mask?: number;
+}
+
+function parseChange(
+  v: Record<string, unknown>,
+  mask: number | null | undefined,
+  path: string,
+  issues: Issues,
+): ChangeCondition | null {
+  const address = int(v.address, join(path, 'address'), issues, 0, 0xffff);
+  const amount = int(v.amount, join(path, 'amount'), issues, -255, 255);
+  if (address === null || amount === null || mask === null) return null;
+  return { kind: 'change', address, amount, ...(mask !== undefined ? { mask } : {}) };
+}
+
+/** Frame numbers as lessons write them: `15`, `5-15`, or `5-` (to the last frame of the run). */
+export interface FrameSpan {
+  from: number;
+  /** Null: the last frame of the run. */
+  to: number | null;
+}
+
+export function parseFrameSpan(
+  v: unknown,
+  path: string,
+  issues: Issues,
+  open: boolean,
+): FrameSpan | null {
+  const text = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : null;
+  const m = text === null ? null : /^(\d+)\s*(?:[-–]\s*(\d*))?$/.exec(text);
+  const example = open ? '15, "5-15" or "5-"' : '15 or "5-15"';
+  if (!m || (!open && m[2] === '')) {
+    issues.add(path, `expected frames such as ${example}, got ${describe(v)}`);
+    return null;
+  }
+  const from = Number(m[1]);
+  const to = m[2] === undefined ? from : m[2] === '' ? null : Number(m[2]);
+  if (from < 1 || from > MAX_FRAMES || (to !== null && (to < from || to > MAX_FRAMES))) {
+    issues.add(path, `frames ${text} must go upwards from 1 and stay within ${MAX_FRAMES}`);
+    return null;
+  }
+  return { from, to };
+}
+
+function parseTiming(
+  v: Record<string, unknown>,
+  kind: CheckKind,
+  path: string,
+  issues: Issues,
+): Timing | undefined {
+  const given = TIMING_KEYS.filter((k) => v[k] !== undefined);
+  if (given.length > 1) {
+    issues.add(path, `use one of after, every and by, not ${given.join(' and ')}`);
+    return undefined;
+  }
+  const key = given[0];
+  if (key === undefined) {
+    if (kind === 'change') {
+      issues.add(
+        path,
+        'a change check compares two frames, so it needs after, every or by (e.g. every: 5-15)',
+      );
+    }
+    return undefined;
+  }
+  const span = parseFrameSpan(v[key], join(path, key), issues, false);
+  if (!span) return undefined;
+  if (key === 'after') {
+    if (span.to !== span.from) {
+      issues.add(join(path, key), 'after takes one frame; use every or by for a range');
+      return undefined;
+    }
+    return { at: 'after', frame: span.from };
+  }
+  // `by: 15` means frames 1 to 15; `every: 15` means frame 15 only.
+  const from = key === 'by' && span.to === span.from ? 1 : span.from;
+  return { at: key, from, to: span.to! };
+}
+
+function timingKey(t: Timing): string {
+  return t.at;
+}
+
+function lastFrame(t: Timing): number {
+  return t.at === 'after' ? t.frame : t.to;
+}
+
+function checkTiming(t: Timing, run: RunOptions, path: string, issues: Issues): void {
+  if (lastFrame(t) > run.frames) {
+    issues.add(path, `frame ${lastFrame(t)} is later than the run lasts (frames: ${run.frames})`);
+  }
+}
+
+/** Joystick bits as `Machine.setJoystick` takes them (bit 0 up … bit 4 fire). */
+export const JOYSTICK_BITS = { up: 1, down: 2, left: 4, right: 8, fire: 16 } as const;
+export type JoystickDirection = keyof typeof JOYSTICK_BITS;
+
+/** Input held during frames `from` to `to`: joystick states and C64 keys. */
+export interface InputHold {
+  from: number;
+  to: number;
+  /** Mask of JOYSTICK_BITS for port 1 and port 2; 0 for none. */
+  joy1: number;
+  joy2: number;
+  keys: C64Key[];
+}
+
+/** One run of an exercise's program with scripted input, and the checks judged on it. */
+export interface ScriptedRun {
+  id: string;
+  /** Plain words shown with its results, e.g. "With the joystick held left". */
+  title: string;
+  /** How long this run lasts; the exercise's other run options apply. */
+  options: RunOptions;
+  input: InputHold[];
+  checks: CheckSpec[];
+}
+
+function parseJoystick(v: unknown, path: string, issues: Issues): number | null {
+  const words =
+    typeof v === 'string' ? v.split(/[\s,+]+/).filter(Boolean) : Array.isArray(v) ? v : null;
+  const names = Object.keys(JOYSTICK_BITS) as JoystickDirection[];
+  if (!words || words.length === 0) {
+    issues.add(path, `expected directions such as left, [up, fire] or none, got ${describe(v)}`);
+    return null;
+  }
+  let mask = 0;
+  for (const w of words) {
+    if (w === 'none' && words.length === 1) return 0;
+    const d = oneOf(w, path, issues, [...names, 'none'] as const);
+    if (d === null) return null;
+    if (d === 'none') {
+      issues.add(path, 'none cannot be combined with directions');
+      return null;
+    }
+    mask |= JOYSTICK_BITS[d];
+  }
+  return mask;
+}
+
+function parseKeys(v: unknown, path: string, issues: Issues): C64Key[] | null {
+  const raw = Array.isArray(v) ? v : [v];
+  const keys: C64Key[] = [];
+  raw.forEach((k, i) => {
+    const p = Array.isArray(v) ? join(path, i) : path;
+    const name = typeof k === 'string' || typeof k === 'number' ? String(k).toUpperCase() : '';
+    if (isC64Key(name)) keys.push(name);
+    else {
+      const lower = C64_KEYS.map((c) => c.toLowerCase());
+      issues.add(
+        p,
+        `expected a C64 key such as space, a, return or f1, got ${describe(k)}${suggest(name.toLowerCase(), lower)}`,
+      );
+    }
+  });
+  return keys.length === raw.length ? keys : null;
+}
+
+function parseInput(v: unknown, frames: number, path: string, issues: Issues): InputHold[] {
+  const holds: InputHold[] = [];
+  (list(v, path, issues) ?? []).forEach((h, i) => {
+    const p = join(path, i);
+    const r = record(h, p, issues, { required: ['frames'], optional: ['joy1', 'joy2', 'keys'] });
+    if (!r) return;
+    const before = issues.list.length;
+    const span = parseFrameSpan(r.frames, join(p, 'frames'), issues, true);
+    if (span && span.from > frames) {
+      issues.add(join(p, 'frames'), `frame ${span.from} is later than the run lasts (${frames})`);
+    }
+    const joy1 = r.joy1 === undefined ? 0 : parseJoystick(r.joy1, join(p, 'joy1'), issues);
+    const joy2 = r.joy2 === undefined ? 0 : parseJoystick(r.joy2, join(p, 'joy2'), issues);
+    const keys = r.keys === undefined ? [] : parseKeys(r.keys, join(p, 'keys'), issues);
+    if (r.joy1 === undefined && r.joy2 === undefined && r.keys === undefined) {
+      issues.add(p, 'says what is held: joy1, joy2 or keys');
+    }
+    if (issues.list.length > before || !span || joy1 === null || joy2 === null || !keys) return;
+    holds.push({ from: span.from, to: Math.min(span.to ?? frames, frames), joy1, joy2, keys });
+  });
+  return holds;
+}
+
+/**
+ * Parse an exercise's `runs`. `ids` holds the ids of the exercise's own checks; a run's check ids
+ * must be unique across the whole exercise (hints and progress refer to them) and are added.
+ */
+export function parseRuns(
+  v: unknown,
+  exercise: RunOptions,
+  path: string,
+  issues: Issues,
+  ids: Set<string>,
+): ScriptedRun[] {
+  const runs: ScriptedRun[] = [];
+  const runIds = new Set<string>();
+  const raw = list(v, path, issues) ?? [];
+  if (Array.isArray(v) && raw.length === 0) issues.add(path, 'needs at least one run');
+  raw.forEach((x, i) => {
+    const p = join(path, i);
+    const r = record(x, p, issues, {
+      required: ['id', 'title', 'checks'],
+      optional: ['frames', 'input'],
+    });
+    if (!r) return;
+    const before = issues.list.length;
+    const id = str(r.id, join(p, 'id'), issues);
+    if (id !== null && !/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+      issues.add(join(p, 'id'), `"${id}" should be lower case letters, digits and dashes`);
+    }
+    if (id !== null && runIds.has(id)) issues.add(join(p, 'id'), `"${id}" is used by another run`);
+    if (id !== null) runIds.add(id);
+    const title = str(r.title, join(p, 'title'), issues);
+    const frames =
+      r.frames === undefined
+        ? exercise.frames
+        : (int(r.frames, join(p, 'frames'), issues, 1, MAX_FRAMES) ?? exercise.frames);
+    const options: RunOptions = { ...exercise, frames };
+    const input =
+      r.input === undefined ? [] : parseInput(r.input, frames, join(p, 'input'), issues);
+    const checks = parseChecks(r.checks, options, join(p, 'checks'), issues, false);
+    checks.forEach((c, j) => {
+      if (ids.has(c.id)) {
+        issues.add(join(join(join(p, 'checks'), j), 'id'), `"${c.id}" is used by another check`);
+      }
+      ids.add(c.id);
+    });
+    if (issues.list.length > before || id === null || title === null) return;
+    runs.push({ id, title, options, input, checks });
+  });
+  return runs;
 }

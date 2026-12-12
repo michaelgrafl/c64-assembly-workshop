@@ -20,7 +20,10 @@ import {
   defaultMask,
   type CheckSpec,
   type Condition,
+  type InputHold,
   type RunOptions,
+  type ScriptedRun,
+  type Timing,
 } from './spec';
 
 export type CheckStatus = 'pass' | 'fail' | 'skipped';
@@ -34,6 +37,8 @@ export interface CheckResult {
   expected: string;
   /** What happened, e.g. "39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)". */
   detail: string;
+  /** T-070: the title of the scripted run the check belongs to; absent for the exercise's own. */
+  run?: string;
 }
 
 export interface CheckReport {
@@ -43,6 +48,8 @@ export interface CheckReport {
   results: CheckResult[];
   /** Every check passed. */
   passed: boolean;
+  /** T-070: each scripted run and its record (null when the program did not assemble). */
+  runs?: { id: string; title: string; record: RunRecord | null }[];
 }
 
 const MAX_LISTED = 3;
@@ -63,7 +70,9 @@ export function describeCheck(check: CheckSpec): string {
     case 'within':
       return `${describeCondition(check.condition)} within ${plural(check.frames, 'frame')}`;
     default:
-      return describeCondition(check);
+      return check.when
+        ? `${describeCondition(check)}, ${timingText(check.when)}`
+        : describeCondition(check);
   }
 }
 
@@ -106,6 +115,10 @@ function describeCondition(c: Condition): string {
     }
     case 'ink':
       return `characters in ${rangeText(c.range.start, c.range.end)} are ${colourText(c.colour)}`;
+    case 'change':
+      return c.amount === 0
+        ? `${hex4(c.address)} stays the same from the frame before`
+        : `${hex4(c.address)} changes by ${c.amount > 0 ? '+' : ''}${c.amount} from the frame before`;
   }
 }
 
@@ -173,8 +186,16 @@ function describeDiffs(
   return rest > 0 ? `${text}; and ${rest} more ${rest === 1 ? 'cell' : 'cells'}` : text;
 }
 
-/** Evaluate a condition against a state. Returns null if it holds, else what is wrong. */
-export function evaluateCondition(c: Condition, state: State, start: Uint8Array): string | null {
+/**
+ * Evaluate a condition against a state. Returns null if it holds, else what is wrong. `previous` is
+ * memory at the end of the frame before (for `change`; default: memory at the start).
+ */
+export function evaluateCondition(
+  c: Condition,
+  state: State,
+  start: Uint8Array,
+  previous: Uint8Array = start,
+): string | null {
   switch (c.kind) {
     case 'memory': {
       const total = c.range.end - c.range.start + 1;
@@ -267,6 +288,15 @@ export function evaluateCondition(c: Condition, state: State, start: Uint8Array)
       );
       return `${wrong.length} of ${plural(characters, 'character')} ${wrong.length === 1 ? 'has' : 'have'} the wrong colour; ${listed}`;
     }
+    case 'change': {
+      const mask = c.mask ?? defaultMask(c.address);
+      const was = previous[c.address]!;
+      const now = state.memory[c.address]!;
+      const want = (was + c.amount) & 0xff;
+      if ((now & mask) === (want & mask)) return null;
+      const v = (x: number) => valueText(c.address, x & mask, c.mask);
+      return `${hex4(c.address)} went from ${v(was)} to ${v(now)}, expected ${v(want)}`;
+    }
   }
 }
 
@@ -333,8 +363,10 @@ function assemblesDetail(program: AssembleResult, entry: number): string | null 
 }
 
 /**
- * Assemble `main` from `files`, run it on `runner` as `options` say, and evaluate `checks`.
- * Deterministic: the same files always give the same report.
+ * Assemble `main` from `files`, run it on `runner` as `options` say, and evaluate `checks`. Then
+ * run it once more for each scripted run (T-070) and evaluate that run's checks; their results
+ * follow the exercise's own, each with the run's title. Deterministic: the same files always give
+ * the same report.
  */
 export function runChecks(
   runner: ProgramRunner,
@@ -342,19 +374,127 @@ export function runChecks(
   main: string,
   checks: readonly CheckSpec[],
   options: RunOptions,
+  runs: readonly ScriptedRun[] = [],
 ): CheckReport {
   const program = assembleProgram(files, main, options.entry);
   const assembleProblem = assemblesDetail(program, options.entry);
+  const ctx = { runner, program, main, assembleProblem };
+  // With scripted runs, the plain run only happens if one of the exercise's own checks needs it.
+  const plainRun = runs.length === 0 || checks.some((c) => !STATIC_KINDS.has(c.kind));
+  const own = judgeRun(ctx, checks, options, [], plainRun);
+  const scripted = runs.map((r) => ({ r, out: judgeRun(ctx, r.checks, r.options, r.input, true) }));
+  const results = [
+    ...own.results,
+    ...scripted.flatMap(({ r, out }) => out.results.map((x) => ({ ...x, run: r.title }))),
+  ];
+  // The run whose end state the report shows: the plain run, else the first failing scripted run.
+  const shown =
+    own.run ??
+    scripted.find(({ out }) => out.results.some((x) => x.status !== 'pass'))?.out.run ??
+    scripted[0]?.out.run ??
+    null;
+  return {
+    program,
+    run: shown,
+    results,
+    passed: results.every((x) => x.status === 'pass'),
+    ...(runs.length
+      ? { runs: scripted.map(({ r, out }) => ({ id: r.id, title: r.title, record: out.run })) }
+      : {}),
+  };
+}
 
+/** Check kinds judged without running the program. */
+const STATIC_KINDS = new Set<CheckSpec['kind']>(['assembles', 'uses', 'avoids']);
+
+interface JudgeContext {
+  runner: ProgramRunner;
+  program: AssembleResult;
+  main: string;
+  assembleProblem: string | null;
+}
+
+/** T-070: how far a check with `when` got while the run was sampled frame by frame. */
+interface TimedProgress {
+  /** No more frames are needed. */
+  done: boolean;
+  /** Passed, at the end of this frame (`every`: the last frame of the range). */
+  pass?: number;
+  /** Failed at the end of this frame (`after`, `every`). */
+  fail?: { frame: number; problem: string };
+  /** `by`: what was wrong at the last frame looked at. */
+  last?: { frame: number; problem: string };
+  /** `every`: frames looked at so far. */
+  seen: number;
+}
+
+function timingText(t: Timing): string {
+  if (t.at === 'after') return `at the end of frame ${t.frame}`;
+  const span = t.from === t.to ? `frame ${t.from}` : `frame ${t.from}–${t.to}`;
+  return t.at === 'every' ? `at the end of every ${span}` : `at the end of some ${span}`;
+}
+
+function sampleTimed(
+  c: CheckSpec & { when: Timing },
+  p: TimedProgress,
+  frame: number,
+  problem: () => string | null,
+): void {
+  const t = c.when;
+  if (p.done) return;
+  if (t.at === 'after') {
+    if (frame !== t.frame) return;
+    const bad = problem();
+    p.done = true;
+    if (bad === null) p.pass = frame;
+    else p.fail = { frame, problem: bad };
+    return;
+  }
+  if (frame < t.from || frame > t.to) return;
+  const bad = problem();
+  if (t.at === 'every') {
+    if (bad !== null) {
+      p.fail = { frame, problem: bad };
+      p.done = true;
+      return;
+    }
+    p.seen++;
+  } else if (bad === null) {
+    p.pass = frame;
+    p.done = true;
+    return;
+  } else p.last = { frame, problem: bad };
+  if (frame === t.to) {
+    p.done = true;
+    if (t.at === 'every') p.pass = frame;
+  }
+}
+
+/** Run the program once (unless `doRun` is false) with `input`, and judge `checks` on that run. */
+function judgeRun(
+  { runner, program, main, assembleProblem }: JudgeContext,
+  checks: readonly CheckSpec[],
+  options: RunOptions,
+  input: readonly InputHold[],
+  doRun: boolean,
+): { run: RunRecord | null; results: CheckResult[] } {
   // within: sample per frame until the condition holds.
   const withinFirst = new Map<string, number>();
   const withinLast = new Map<string, string>();
   const withins = checks.filter((c) => c.kind === 'within');
+  // checks at a frame (T-070): sample every frame until each is decided.
+  const timed = checks.filter((c): c is CheckSpec & { when: Timing } => c.when !== undefined);
+  const progress = new Map<string, TimedProgress>(
+    timed.map((c) => [c.id, { done: false, seen: 0 }]),
+  );
+  let previous: Uint8Array | null = null;
+  let lastSampled = 0;
   let run: RunRecord | null = null;
-  if (!assembleProblem && program.prg) {
+  if (doRun && !assembleProblem && program.prg) {
     run = runner.run(program.prg, options, {
+      ...(input.length ? { input } : {}),
       sample:
-        withins.length === 0
+        withins.length === 0 && timed.length === 0
           ? undefined
           : (frame, getState, start) => {
               const state = getState();
@@ -368,6 +508,17 @@ export function runChecks(
                   open++;
                 }
               }
+              if (Number.isInteger(frame) && frame > lastSampled) {
+                lastSampled = frame;
+                const before = previous ?? start;
+                for (const c of timed) {
+                  sampleTimed(c, progress.get(c.id)!, frame, () =>
+                    evaluateCondition(c as Condition, state, start, before),
+                  );
+                }
+                previous = state.memory;
+              }
+              for (const p of progress.values()) if (!p.done) open++;
               return open === 0;
             },
     });
@@ -444,12 +595,45 @@ export function runChecks(
         );
       }
       default: {
+        if (check.when) return timedResult(check.when, progress.get(check.id)!, run, problem, r);
         const bad = evaluateCondition(check, run.end, start);
         if (bad === null) return r('pass', describeCondition(check));
         return r('fail', problem ? `${bad} (${problem})` : bad);
       }
     }
   });
+  return { run, results };
+}
 
-  return { program, run, results, passed: results.every((x) => x.status === 'pass') };
+/** The result of a check with `when`, from what sampling found. */
+function timedResult(
+  t: Timing,
+  p: TimedProgress,
+  run: RunRecord,
+  problem: string | null,
+  r: (status: CheckStatus, detail: string) => CheckResult,
+): CheckResult {
+  if (p.pass !== undefined) {
+    if (t.at === 'every' && t.from !== t.to) {
+      return r('pass', `true at the end of every frame from ${t.from} to ${t.to}`);
+    }
+    return r('pass', `true at the end of frame ${p.pass}`);
+  }
+  const context = problem ? ` (${problem})` : '';
+  if (p.fail) return r('fail', `at the end of frame ${p.fail.frame}: ${p.fail.problem}${context}`);
+  if (t.at === 'by' && p.done && p.last) {
+    const span = t.from === 1 ? `up to frame ${t.to}` : `from ${t.from} to ${t.to}`;
+    return r(
+      'fail',
+      `not true at the end of any frame ${span}; at the end of frame ${p.last.frame}: ${p.last.problem}${context}`,
+    );
+  }
+  // The run ended before the frames the check needs.
+  const need = t.at === 'after' ? t.frame : t.at === 'every' ? t.from + p.seen : t.to;
+  const why =
+    problem ??
+    (run.outcome === 'returned'
+      ? `the program returned to BASIC after ${frames(run.cycles)}`
+      : `the run ended after ${frames(run.cycles)}`);
+  return r('fail', `the run ended before frame ${need}: ${why}`);
 }

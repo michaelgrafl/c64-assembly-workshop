@@ -106,18 +106,18 @@ describe('parseLesson', () => {
     expect(
       problems(FRONT.replace('    checks:\n      - { id: back', '    chekcs:\n      - { id: back')),
     ).toEqual([
-      'exercises.run.chekcs: unknown key (did you mean "checks"?); allowed: starter, checks, hints, entry, frames, stop',
+      'exercises.run.chekcs: unknown key (did you mean "checks"?); allowed: starter, checks, hints, entry, frames, stop, runs',
       'exercises.run.checks: missing',
     ]);
   });
 
   it('rejects unknown check kinds and keys with a path', () => {
     expect(problems(FRONT.replace('kind: memory, range', 'kind: memroy, range'))).toEqual([
-      'exercises.make.checks[0].kind: expected one of assembles, memory, unchanged, register, flag, returns, cycles, uses, avoids, within, text, count, ink, got string "memroy" (did you mean "memory"?)',
+      'exercises.make.checks[0].kind: expected one of assembles, memory, unchanged, register, flag, returns, cycles, uses, avoids, within, text, count, ink, change, got string "memroy" (did you mean "memory"?)',
       'exercises.make.hints[1].check: expected one of assembles, got string "border"',
     ]);
     expect(problems(FRONT.replace('range: $d020', 'rnage: $d020'))).toContain(
-      'exercises.make.checks[0].rnage: unknown key (did you mean "range"?); allowed: kind, range, equals, mask, id, title',
+      'exercises.make.checks[0].rnage: unknown key (did you mean "range"?); allowed: kind, range, equals, mask, id, title, after, every, by',
     );
   });
 
