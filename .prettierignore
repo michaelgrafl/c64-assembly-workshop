@@ -1,0 +1,10 @@
+dist
+coverage
+node_modules
+package-lock.json
+roms
+design
+docs
+tickets
+# predates the scaffold; reformat it in its own change if wanted
+scripts/board.mjs

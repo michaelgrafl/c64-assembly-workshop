@@ -1,0 +1,53 @@
+# C64 Assembly Workshop
+
+A browser app that teaches C64 6502 assembly: a course pane, a code editor and a real C64 emulator,
+side by side. It is a static single-page app with no backend. See `docs/design.md` for the idea,
+`docs/architecture.md` for the module layout and `docs/decisions/` for the decision records.
+
+## Setup
+
+Needs Node 24 and npm 11.
+
+```sh
+npm install
+```
+
+C64 ROM images are not in the repo (ADR-0007). Put them in `roms/`; see `roms/README.md`.
+
+## Commands
+
+| Command              | What it does                                       |
+| -------------------- | -------------------------------------------------- |
+| `npm run dev`        | Dev server with hot reload (Vite)                  |
+| `npm run build`      | Typecheck, then build the static site into `dist/` |
+| `npm run preview`    | Serve the built `dist/` locally                    |
+| `npm test`           | Run all tests once (Vitest)                        |
+| `npm run test:watch` | Run tests in watch mode                            |
+| `npm run lint`       | ESLint                                             |
+| `npm run typecheck`  | TypeScript, no output                              |
+| `npm run format`     | Format with Prettier (`format:check` only checks)  |
+| `npm run board`      | Print the ticket board from `tickets/`             |
+
+## Layout
+
+```
+src/
+  assembler/   6502 assembler (pure TS, no DOM)
+  emulator/    C64 core behind the Machine interface (runs under Node and in a worker)
+  checks/      check engine (pure TS)
+  course/      lesson format, loader, progress, review queue (pure TS)
+  ui/          React: top bar, the three panes, course map
+  main.tsx     browser entry point
+content/       lessons and reference solutions
+```
+
+## Tests
+
+Tests live next to the code as `*.test.ts(x)`. The default Vitest environment is `node`, so core
+modules are tested without a DOM. A UI test opts in to jsdom with this comment on its first line:
+
+```ts
+// @vitest-environment jsdom
+```
+
+ESLint stops the core modules from importing React or the UI.

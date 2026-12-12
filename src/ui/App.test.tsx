@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { App } from './App';
+import { parseRoute } from './useHashRoute';
+import { clampWidths, MIN_PANE_WIDTH } from './Workbench';
+
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
+
+describe('App shell', () => {
+  it('renders the top bar and the three panes', () => {
+    render(<App />);
+    expect(screen.getByText('C64 ASSEMBLY WORKSHOP')).toBeTruthy();
+    for (const name of ['Course', 'Editor', 'C64']) {
+      expect(screen.getByRole('region', { name })).toBeTruthy();
+    }
+    expect(screen.getAllByRole('separator')).toHaveLength(2);
+  });
+
+  it('shows the course map on #/map', async () => {
+    render(<App />);
+    await act(async () => {
+      window.location.hash = '#/map';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(screen.getByRole('heading', { name: 'Course map' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Editor' })).toBeNull();
+  });
+});
+
+describe('parseRoute', () => {
+  it.each([
+    ['', 'workbench'],
+    ['#/', 'workbench'],
+    ['#/map', 'map'],
+    ['#map', 'map'],
+    ['#/nope', 'workbench'],
+  ])('%j → %s', (hash, route) => expect(parseRoute(hash)).toBe(route));
+});
+
+describe('clampWidths', () => {
+  it('keeps panes above the minimum', () => {
+    expect(clampWidths({ course: 10, machine: 10 }, 1440)).toEqual({
+      course: MIN_PANE_WIDTH,
+      machine: MIN_PANE_WIDTH,
+    });
+  });
+
+  it('leaves room for the editor', () => {
+    const w = clampWidths({ course: 2000, machine: 496 }, 1440);
+    expect(w.course).toBe(1440 - 496 - 320);
+  });
+});

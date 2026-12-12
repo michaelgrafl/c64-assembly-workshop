@@ -1,0 +1,85 @@
+/* Design tokens, ported from design/mockups/shared.css. Change them there and here together. */
+:root {
+  --bg: #13141a;
+  --panel: #1b1d26;
+  --panel2: #222531;
+  --line: #2e3242;
+  --text: #dfe2ee;
+  --dim: #8d93a8;
+  --accent: #9d92f5;
+  --accent-bg: #2b2850;
+  --ok: #9ad284;
+  --ok-bg: #1f3324;
+  --bad: #e58a7a;
+  --bad-bg: #3a2220;
+  --warn: #d9c96f;
+  --warn-bg: #39351c;
+  --c64-blue: #352879;
+  --c64-lblue: #6c5eb5;
+  --mono: 'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', monospace;
+  --sans: Inter, 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
+
+  /* Editor and syntax colours (inline values in the mockups). */
+  --ed-bg: #171921;
+  --ed-gutter: #565c72;
+  --ed-addr: #5f6680;
+  --ed-cur: #3a3620;
+  --syn-keyword: #b7a9ff;
+  --syn-number: #e9b872;
+  --syn-comment: #667089;
+  --syn-label: #8fd0c4;
+  --syn-directive: #d98fb8;
+  --text-soft: #c9cddc;
+  --code-text: #cfc9ff;
+  --hex-text: #aab0c6;
+  --on-accent: #14122b;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--sans);
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+}
+
+code {
+  background: var(--panel2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--code-text);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
