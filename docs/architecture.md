@@ -124,6 +124,13 @@ Notes:
   emits it as an asset). Pass `options.wasm` to share one compiled `WebAssembly.Module`.
 - A breakpoint or `step()` that lands where an IRQ is taken stops at the interrupted address; the
   next `step()` runs the 7-cycle interrupt entry and stops at the handler.
+- When the VIC-II stalls the CPU (bad lines, sprite DMA), a breakpoint still stops once per
+  execution and `step()` still runs exactly one instruction (T-016): the core stops at the first
+  cycle of the opcode fetch, and the cycles stolen there are counted in the next `step()`, so a
+  step's `cycles` difference is the true elapsed time (at least the instruction's own cycles). If
+  `runCycles()` runs out during a stalled fetch, `cpu()` reports `atBoundary` at that instruction,
+  and resuming does not stop at its breakpoint again. This needs no extra state: the stall is read
+  from the CPU pins, which are part of the snapshot (`stall.test.ts`).
 - `jam` means the CPU hit a JAM/KIL opcode. Only `reset()` or `restore()` gets it going again.
 - Breakpoints are debugger state and are not part of snapshots; the keyboard queue is.
 - Write tracking (`written`/`clearWritten`) is a 64 KB map in the core, set on every CPU write

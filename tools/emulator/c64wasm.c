@@ -33,6 +33,9 @@
 #define STOP_BREAKPOINT (1)   // an instruction at a breakpoint address is about to execute
 #define STOP_JAM        (2)   // the CPU executed a JAM (KIL) opcode and is halted
 #define STOP_STEP       (3)   // step() completed one instruction
+// tick() results that are not stops (negative: run loops continue)
+#define TICK_FETCH      (-2)  // the first cycle of an opcode fetch: an instruction boundary
+#define TICK_STALLED    (-3)  // an opcode fetch repeated while RDY holds the CPU: not a new boundary
 
 // keyboard queue timing, in PAL frames
 #define KEY_DOWN_FRAMES (2)
@@ -242,9 +245,18 @@ static void key_frame_tick(void) {
     apply_held();
 }
 
-// one clock tick; returns a STOP_* reason or -1 to continue
+/* One clock tick; returns a STOP_* reason or -1 to continue.
+
+   Instruction boundaries: chips' m6502 sets SYNC on the pins it returns for an opcode fetch.
+   When the VIC-II holds RDY low (bad lines, sprite DMA) and the CPU's next cycle is a read,
+   m6502_tick() returns the same pins again without doing anything, so a stalled opcode fetch
+   shows SYNC with the same address on every stolen cycle. Only the first of these is a new
+   instruction boundary: a breakpoint fires and a step ends there, and the stolen cycles count
+   towards the instruction that follows. Whether a tick was such a repeat is decided from the
+   pins going in (RW and RDY both set), which are part of c64_t and so of every snapshot. */
 static inline int tick(void) {
     const uint16_t prev_v = sys.vic.rs.v_count;
+    const bool stalled = (sys.pins & (M6502_RW|M6502_RDY)) == (M6502_RW|M6502_RDY);
     uint64_t pins = _c64_tick(&sys, sys.pins);
     sys.pins = pins;
     ws.cycles += 1.0;
@@ -257,9 +269,13 @@ static inline int tick(void) {
     }
     ws.last_sync = (pins & M6502_SYNC) ? 1 : 0;
     if (ws.last_sync) {
+        if (stalled) {
+            return TICK_STALLED;
+        }
         if (num_breakpoints && breakpoints[M6502_GET_ADDR(pins)]) {
             return STOP_BREAKPOINT;
         }
+        return TICK_FETCH;
     } else if (is_jam[sys.cpu.IR >> 3]) {
         return STOP_JAM;
     }
@@ -290,7 +306,7 @@ EXPORT(c64w_step) int c64w_step(void) {
     for (int i = 0; i < 1000; i++) {
         int r = tick();
         if (r == STOP_JAM) { return r; }
-        if (ws.last_sync) { return STOP_STEP; }
+        if ((r == TICK_FETCH) || (r == STOP_BREAKPOINT)) { return STOP_STEP; }
     }
     return STOP_JAM;
 }

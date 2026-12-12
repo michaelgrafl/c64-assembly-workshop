@@ -121,11 +121,8 @@ export class ProgramRunner {
       options.stop === 'return' && cpu.pc === returnAddr && cpu.sp === returnSp;
 
     // The CPU is at the opcode fetch of counted instruction `at` (a breakpoint, or a step landed
-    // there): execute it with step() and count it. Three subtleties, all verified in
+    // there): execute it with step() and count it. Two subtleties, both verified in
     // checks.test.ts ("counts executions"):
-    // - When the VIC-II halts the CPU during an opcode fetch (bad lines), the emulator repeats
-    //   the fetch cycle and reports it again as a fetch of the same address (see T-016). A step
-    //   that advanced one cycle and is still at `at` has not executed anything yet.
     // - If an interrupt is taken instead, the step runs the interrupt entry and pushes `at` as the
     //   return address; the instruction runs (and is caught again) after RTI.
     // - A step ends on the next opcode fetch, where no breakpoint fires: if that instruction is
@@ -136,7 +133,6 @@ export class ProgramRunner {
         const before = m.cpu();
         if (m.step() === 'jam') return 'jam';
         const after = m.cpu();
-        if (after.cycles - before.cycles <= 1 && after.pc === at) continue;
         const pushed = m.read(0x0100 + ((after.sp + 2) & 0xff), 2);
         const interrupted =
           ((before.sp - after.sp) & 0xff) === 3 && (pushed[0]! | (pushed[1]! << 8)) === at;
