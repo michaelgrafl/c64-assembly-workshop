@@ -16,6 +16,7 @@
 //   --map-screenshots  save docs/progress/T-009-map.png and T-009-review.png
 //   --debugger-only    only the debugger part (opens lesson 2.4 directly, on seeded progress)
 //   --debug-screenshot <png>  save a screenshot of lesson 2.4 paused in the debugger
+//   --picture-screenshot <png>  save lesson 2.4 at its first breakpoint stop (the paused picture, T-022)
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -40,6 +41,8 @@ const mapShot = args.includes('--map-screenshots'); // docs/progress/T-009-*.png
 const debuggerOnly = args.includes('--debugger-only');
 const debugShotIndex = args.indexOf('--debug-screenshot');
 const debugScreenshot = debugShotIndex >= 0 ? args[debugShotIndex + 1] : null;
+const pictureShotIndex = args.indexOf('--picture-screenshot');
+const pictureScreenshot = pictureShotIndex >= 0 ? args[pictureShotIndex + 1] : null;
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -81,7 +84,9 @@ try {
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   }
   // The debugger (T-006), on a fresh page with lesson 2.4.
-  if (!mapOnly) await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot });
+  if (!mapOnly) {
+    await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot, pictureScreenshot });
+  }
 } finally {
   await browser.close();
   await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));

@@ -46,6 +46,8 @@ export interface MachineStatus {
   memory: WatchedBytes[];
   /** Debugger state (debug.ts), read in the same instant as `cpu`. */
   debug: DebugStatus;
+  /** Where the VIC-II's raster beam is (line 0-311, cycle 0-62), read in the same instant as `cpu`. */
+  raster: { line: number; cycle: number };
 }
 
 export interface InitOptions {
@@ -129,8 +131,23 @@ export type HostMessage =
   | { type: 'result'; id: number; ok: true; value: unknown }
   | { type: 'result'; id: number; ok: false; error: string }
   | { type: 'status'; status: MachineStatus }
-  | { type: 'frame'; width: number; height: number; rgba: Uint8ClampedArray }
+  | FrameMessage
   | { type: 'audio'; samples: Float32Array };
+
+/**
+ * The C64 picture, sent with every status. While running, `rgba` is the VIC-II's picture at the
+ * start of a frame. While paused, `rgba` is the picture drawn from memory and registers as they
+ * are now (Machine.framebufferNow: the CPU held for one frame, the machine then put back) and
+ * `beam` the picture as the VIC-II has really drawn it so far: this frame above the raster
+ * line, the previous frame below it (T-022).
+ */
+export interface FrameMessage {
+  type: 'frame';
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+  beam?: Uint8ClampedArray;
+}
 
 /** postMessage on both sides: a Worker, the worker's global scope, or a MessagePort. */
 export interface Port {

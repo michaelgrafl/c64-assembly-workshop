@@ -102,7 +102,8 @@ export interface Machine {
   heldKeys(): C64Key[];
   setJoystick(port: 1 | 2, mask: number): void;    // JOY_UP 1, DOWN 2, LEFT 4, RIGHT 8, FIRE 16
   raster(): { line: number; cycle: number };
-  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272
+  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272, as drawn so far
+  framebufferNow(): { width: number; height: number; rgba: Uint8ClampedArray }; // drawn from memory now (T-022)
   framebufferIndexed(): Uint8Array;                // colour indices 0-15, same area
   audio(): Float32Array;                           // mono samples since the last call
   snapshot(): Uint8Array;                          // ~256 KB, full machine state incl. key queue and held keys

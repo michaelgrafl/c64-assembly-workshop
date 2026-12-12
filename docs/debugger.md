@@ -43,6 +43,10 @@ code, an execution trace and cycle counts per line.
   machine state in the export is the visible C64's when it is paused inside the learner's program.
 - **One machine**: the debugger only ever acts on the visible C64 (`useMachine`). The check machine
   (ADR-0012) runs the same program for the checks in its own worker and is never paused or stepped.
+- **The picture while paused** (T-022): the C64 screen shows memory as it is now, so a store the
+  learner just stepped over appears at once, although the real C64's beam may not have drawn that
+  line yet. A line under the screen says where the beam is; "Show the beam" shows what the VIC-II
+  has really drawn so far, with a marker at the beam (docs/runtime.md, "The paused picture").
 - **Status line**: "last step: 2 cycles" (measured), and for Over and Run to my code how many
   instructions and interrupts ran.
 

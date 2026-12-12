@@ -77,13 +77,41 @@ Messages from the worker besides results:
   `$D012` or the CIA timers, or a `write` command), else 0. The memory view shows stored-to bytes
   highlighted and changed-without-a-store bytes in the same colour with a dotted underline; the
   tooltip says which.
-  `debug` is the debugger's state (docs/debugger.md).
-- `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status.
+  `debug` is the debugger's state (docs/debugger.md). `raster` is the VIC-II's beam position
+  (line 0-311, cycle 0-62), read in the same instant as `cpu`.
+- `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status. While paused it
+  carries two pictures (T-022): `rgba`, drawn from memory and chip registers as they are now, and
+  `beam`, what the VIC-II has really drawn so far (see "The paused picture" below).
 - `audio`: mono float samples at the init sample rate, only at speed 1 while running.
 
 While running, the host runs the frames that are due every 4 ms (at most 8 per tick, so a slow
 device drops time rather than spiralling) and sends one frame and one status per tick that ran
 frames, about 50 per second.
+
+## The paused picture (T-022)
+
+The VIC-II draws the picture line by line as its beam moves down the screen (C. Bauer, "The MOS
+6567/6569 video controller (VIC-II) and its application in the Commodore 64" (1996); in the
+emulator: `picture.test.ts`). Paused mid-frame, the emulator's picture holds this frame's lines above the beam and the previous
+frame's below it, so a store into screen memory that the beam has not reached yet does not show
+(measured in lesson 2.4: paused at the first stop on `bne colour`, beam at line 248, the 40 balls
+are in `$0400-$0427` but not in the picture, because the loop stored them after the beam had drawn
+row 0).
+
+So while paused the host sends, as `rgba`, the picture the VIC-II would draw from the machine's
+state now: `Machine.framebufferNow()` runs the whole machine for one frame (19656 cycles) with
+the CPU held off the bus (RDY low: the 6510 stops at its next read cycle, at an instruction
+boundary the opcode fetch, so it executes nothing) and then puts every byte back
+(`c64w_held_framebuffer` in `tools/emulator/c64wasm.c`). Registers, memory, cycle and frame
+counts, write tracking, audio and the step-back history are untouched (`picture.test.ts`,
+`host.test.ts`). It costs about 4.3 ms per paused status on the development machine (Node; a
+plain `framebuffer()` is 0.3 ms), so stepping stays instant; nothing changes while running.
+
+The picture differs from what a real C64 shows at that moment in two ways, both said in the UI:
+lines the beam has not reached yet already show new values, and a program that changes VIC-II
+registers mid-frame (a raster split) shows the current values on the whole screen. The C64 pane
+says where the beam is, and "Show the beam" switches to `beam`, the picture as really drawn so
+far, with a marker at the beam's line.
 
 ## ROMs in the browser (ADR-0007)
 

@@ -16,6 +16,8 @@ export interface FrameImage {
   width: number;
   height: number;
   rgba: Uint8ClampedArray;
+  /** Paused only: the picture as the VIC-II has drawn it so far (FrameMessage in protocol.ts). */
+  beam?: Uint8ClampedArray;
 }
 
 type Listener<T> = (value: T) => void;
@@ -111,7 +113,8 @@ export class MachineClient {
         for (const l of this.statusListeners) l(msg.status);
         return;
       case 'frame': {
-        const frame = { width: msg.width, height: msg.height, rgba: msg.rgba };
+        const frame: FrameImage = { width: msg.width, height: msg.height, rgba: msg.rgba };
+        if (msg.beam) frame.beam = msg.beam;
         this.lastFrame = frame;
         for (const l of this.frameListeners) l(frame);
         return;

@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CpuState } from '../../emulator';
 import { MEM_CHANGED, MEM_WRITTEN, type MachineStatus } from '../../runtime/protocol';
-import { machineSummary } from '../panes/MachinePane';
+import { machineSummary, pausedPictureText } from '../panes/MachinePane';
 import { bytesAt, parseAddress } from './format';
 import { MemoryView } from './MemoryView';
 import { Registers } from './Registers';
@@ -123,5 +123,27 @@ describe('helpers', () => {
     expect(machineSummary(s)).toBe('paused at $081C');
     expect(machineSummary({ ...s, stop: 'breakpoint' })).toBe('breakpoint at $081C');
     expect(machineSummary({ ...s, running: true, fps: 50.1 })).toBe('running · 50.1 fps');
+  });
+
+  it('says where the beam is while paused (T-022)', () => {
+    const s = { running: false, raster: { line: 100, cycle: 3 } } as unknown as MachineStatus;
+    expect(pausedPictureText(s, 'now')).toBe(
+      'Paused with the beam at line 100 of 312. The picture shows memory as it is now; ' +
+        'the C64 draws what changed when its beam gets there.',
+    );
+    expect(pausedPictureText(s, 'beam')).toBe(
+      'Paused with the beam at line 100 of 312. What the C64 has drawn so far: ' +
+        'above the line this frame, below it still the last one.',
+    );
+    // Row 0 of the picture is raster line 15; the picture has 272 rows.
+    const below = { ...s, raster: { line: 287, cycle: 0 } };
+    expect(pausedPictureText(below, 'beam')).toBe(
+      'Paused with the beam at line 287, below the visible picture. ' +
+        'What you see is the last picture the C64 drew.',
+    );
+    expect(pausedPictureText({ ...s, raster: { line: 14, cycle: 0 } }, 'now')).toMatch(
+      /^Paused with the beam at line 14, above the visible picture\./,
+    );
+    expect(pausedPictureText({ ...s, running: true }, 'now')).toBe('');
   });
 });
