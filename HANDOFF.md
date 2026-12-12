@@ -11,9 +11,13 @@ owner (Michael, the only user) ends up writing Breakout. Read `AGENTS.md` first,
 
 ## Where things stand
 
-**The first slice is complete, `main` is green, and nothing is in flight.** The owner tried the app
-("it looks good") and asked for two tickets: T-041 and T-040 were done and merged on 2026-12-12.
-They asked for exactly those two, so **ask before starting more work (modules 3 to 10 included).**
+**The owner said on 2026-12-12: keep going until the application is finished, no further
+questions, the orchestrator makes all decisions.** So: pick tickets, accept ADRs, merge, continue.
+This does not cover destructive or outward-facing actions (deleting the old worktrees, pushing,
+publishing a build): leave those alone.
+
+The first slice (modules 0 to 2) is complete and the owner tried it ("it looks good"). The rest is
+split into tickets T-070 to T-089 (T-011). See "The plan" below for the order and what is running.
 
 On `main` (the merge of T-040 and this file's commit), all run by the orchestrator:
 
@@ -42,26 +46,25 @@ What exists:
 - **Content:** 13 lessons, modules 0 to 2 (T-010), with every debugger instruction tried against the
   real app and rewritten (T-030 to T-032).
 
-26 tickets done, 16 decision records accepted, one proposed (ADR-0017).
+27 tickets done, 17 decision records accepted.
 
-## Open tickets
+## The plan
 
-| Ticket | What                                                                                              | Note                                                                                                                                              |
-| ------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T-024  | Editor header overflows when the debugger is paused                                               | Visible at default width. Since T-041 the new `❚▶ Step` button is the part cut off; include it. Small.                                            |
-| T-061  | Over on an instruction that is not a `jsr` runs on instead of stopping after it                   | A bug: `docs/debugger.md` says Over behaves like Step there. Found in T-040. Small.                                                               |
-| T-060  | "Run to my code" is hidden after the program returned, even if its interrupt handler can reach it | Matters from module 7 (raster interrupts).                                                                                                        |
-| T-011  | Split the rest into tickets                                                                       | Modules 3 to 10 with the Pong milestone, sprite editor, character-set editor, raster / frame-budget view, SID view, `.prg` export, capstone spec. |
-| T-012  | Emulator accuracy gaps                                                                            | None is in the planned curriculum. Low priority.                                                                                                  |
+`node scripts/board.mjs` is the truth for status. Content modules run one after the other (each
+builds on the last and they share `content/README.md`, `src/course/modules.ts`, `src/checks/`);
+platform tickets run beside them when their files are disjoint.
 
-## Next steps, once the owner says go
+| Wave | Tickets                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------ |
+| 1    | T-061 (Over bug), T-024 (header overflow), T-080 (module 3), T-070 (scripted input, checks at a frame) |
+| 2    | T-081 (module 4), T-079 (tabs in the C64 pane), T-071 (multi-file), T-060 (Run to my code and IRQs)    |
+| 3    | T-082 (module 5), T-074 (sprite editor), T-076 (raster view), T-073 (project lessons)                  |
+| 4    | T-083 (module 6), T-075 (character-set editor), T-077 (sound, SID view), T-072 (`.prg` export)         |
+| 5    | T-084 (Pong), T-078 (Reference tab), T-012 (accuracy gaps)                                             |
+| 6    | T-085, T-086, T-087 (modules 7 to 9), one after the other                                              |
+| 7    | T-088 (Breakout), then T-089 (final pass)                                                              |
 
-1. Ask the owner to confirm ADR-0017 (see the open questions).
-2. T-061 and T-024: small, and they affect every lesson that uses the debugger.
-3. T-011, then modules 3 to 10. Before content from module 5 on: the lesson format has no keyboard
-   or joystick input during check runs. Land that format change, and its support in the course pane,
-   before the lessons that use it.
-4. The game tools (sprite editor and so on) before the modules that need them (module 6 on).
+**In flight:** wave 1, started 2026-12-12.
 
 ## How the work is run
 
@@ -79,7 +82,7 @@ What exists:
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-062, ADR-0018.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-090 (T-062 to T-069 are free too), ADR-0018 (reserved for T-070), then ADR-0019.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run
@@ -112,12 +115,9 @@ Checks: `npm test`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm r
 
 ## Open questions for the owner
 
-- **ADR-0017 (one register condition for all breakpoints) is `proposed`.** It is implemented and
-  merged (T-040); the owner was told they can have a say before it is accepted. Asked on 2026-12-12.
 - **Three decisions were made by the orchestrator as defaults and never confirmed:** the stack
   (ADR-0005), our own assembler with 64tass syntax (ADR-0006), and original ROMs fetched locally
   (ADR-0007). ADR-0008 to 0016 were accepted by the orchestrator on subagent proposals.
-- **The mockups' "Reference" tab** (an instruction reference in the course pane) is in no ticket.
 - **Old worktrees:** 19 worktrees and their merged `t3/*` branches under
   `~/.t3/worktrees/c64programming-course/` have not been cleaned up. Every branch is merged into
   `main`. Ask the owner before deleting them.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0017
 title: A late pass of a loop is reached with one register condition for all breakpoints
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-040 (proposal)
 ---

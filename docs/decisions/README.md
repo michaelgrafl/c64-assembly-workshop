@@ -43,4 +43,4 @@ Rules:
 | 0014 | Lesson Markdown is rendered with the marked library | accepted |
 | 0015 | The review queue schedules with five Leitner boxes on calendar days, six questions a session | accepted |
 | 0016 | Debugger moves, step back and trace live in the worker; history is reverse snapshot diffs | accepted |
-| 0017 | A late pass of a loop is reached with one register condition for all breakpoints | proposed |
+| 0017 | A late pass of a loop is reached with one register condition for all breakpoints | accepted |
