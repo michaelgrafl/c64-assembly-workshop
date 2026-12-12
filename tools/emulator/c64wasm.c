@@ -1,0 +1,371 @@
+/*
+    c64wasm.c: the WebAssembly face of the floooh/chips C64 emulator.
+
+    One wasm instance holds one C64. The TypeScript side (src/emulator/machine.ts)
+    calls the exported c64w_* functions and reads wasm memory directly.
+
+    Everything here is deterministic: no clock, no randomness, no host calls.
+    The same .wasm therefore produces the same machine state under Node and in
+    a browser worker.
+
+    See docs/decisions/0008-emulator-core-floooh-chips.md.
+*/
+#define CHIPS_IMPL
+#define CHIPS_ASSERT(c) ((void)0)
+#include <assert.h>   // m6502.h uses assert() directly
+#include "chips/chips_common.h"
+#include "chips/m6502.h"
+#include "chips/m6526.h"
+#include "chips/m6569.h"
+#include "chips/m6581.h"
+#include "chips/kbd.h"
+#include "chips/mem.h"
+#include "chips/clk.h"
+#include "systems/c1530.h"
+#include "chips/m6522.h"
+#include "systems/c1541.h"
+#include "systems/c64.h"
+
+#define EXPORT(name) __attribute__((export_name(#name)))
+
+// stop reasons, mirrored in machine.ts
+#define STOP_LIMIT      (0)   // cycle or frame budget used up
+#define STOP_BREAKPOINT (1)   // an instruction at a breakpoint address is about to execute
+#define STOP_JAM        (2)   // the CPU executed a JAM (KIL) opcode and is halted
+#define STOP_STEP       (3)   // step() completed one instruction
+
+// keyboard queue timing, in PAL frames
+#define KEY_DOWN_FRAMES (2)
+#define KEY_UP_FRAMES   (2)
+#define KEY_QUEUE_SIZE  (256)
+// one PAL frame (312 lines x 63 cycles) in microseconds, for kbd_update()
+#define FRAME_US        (19950)
+
+#define AUDIO_RING_SIZE (16384)
+
+// wrapper state that belongs to the machine and is part of a snapshot
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    double cycles;              // CPU clock ticks since cold start
+    double frames;              // frames started since cold start (raster line 0 reached)
+    uint32_t last_sync;         // 1: the last tick was an opcode fetch (instruction boundary)
+    uint32_t key_head, key_tail;
+    uint32_t key_phase;         // 0: idle, 1: key held down, 2: gap after release
+    uint32_t key_frames;        // frames left in the current phase
+    int32_t key_current;
+    uint8_t key_queue[KEY_QUEUE_SIZE];
+} wrapper_state_t;
+
+#define SNAPSHOT_MAGIC   (0x34364343)  // "CC64"
+#define SNAPSHOT_VERSION (1)
+
+static c64_t sys;
+static c64_t snap;          // scratch for c64_save_snapshot / c64_load_snapshot
+static wrapper_state_t ws;
+static uint8_t breakpoints[1<<16];
+static uint32_t num_breakpoints;
+
+static uint8_t rom_staging[0x1000 + 0x2000 + 0x2000];   // chargen, basic, kernal
+static uint32_t rgba[392 * 272];
+static uint8_t io_buf[1<<16];
+
+static float audio_ring[AUDIO_RING_SIZE];
+static uint32_t audio_write;    // total samples written (wraps)
+static uint32_t audio_read;     // total samples read (wraps)
+static int audio_sample_rate = 44100;
+
+// opcodes that halt the 6510 (JAM / KIL)
+static const uint8_t jam_opcodes[12] = {
+    0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2
+};
+static uint8_t is_jam[256];
+
+static void audio_cb(const float* samples, int num_samples, void* user_data) {
+    (void)user_data;
+    for (int i = 0; i < num_samples; i++) {
+        audio_ring[audio_write % AUDIO_RING_SIZE] = samples[i];
+        audio_write++;
+    }
+    // drop the oldest samples if the reader fell behind
+    if ((uint32_t)(audio_write - audio_read) > AUDIO_RING_SIZE) {
+        audio_read = audio_write - AUDIO_RING_SIZE;
+    }
+}
+
+EXPORT(c64w_rom_buffer) uint8_t* c64w_rom_buffer(void) { return rom_staging; }
+EXPORT(c64w_io_buffer) uint8_t* c64w_io_buffer(void) { return io_buf; }
+EXPORT(c64w_ram) uint8_t* c64w_ram(void) { return sys.ram; }
+EXPORT(c64w_color_ram) uint8_t* c64w_color_ram(void) { return sys.color_ram; }
+EXPORT(c64w_breakpoints) uint8_t* c64w_breakpoints(void) { return breakpoints; }
+EXPORT(c64w_palette) const uint32_t* c64w_palette(void) { return (const uint32_t*)m6569_palette().ptr; }
+
+EXPORT(c64w_set_sample_rate) void c64w_set_sample_rate(int hz) { audio_sample_rate = hz; }
+
+// cold start: power-on state, RAM pattern, ROMs from the staging buffer
+EXPORT(c64w_cold_start) void c64w_cold_start(void) {
+    for (int i = 0; i < 12; i++) { is_jam[jam_opcodes[i]] = 1; }
+    c64_init(&sys, &(c64_desc_t){
+        .joystick_type = C64_JOYSTICKTYPE_NONE,
+        .audio = {
+            .callback = { .func = audio_cb },
+            .sample_rate = audio_sample_rate,
+        },
+        .roms = {
+            .chars  = { .ptr = rom_staging,          .size = 0x1000 },
+            .basic  = { .ptr = rom_staging + 0x1000, .size = 0x2000 },
+            .kernal = { .ptr = rom_staging + 0x3000, .size = 0x2000 },
+        },
+    });
+    memset(&ws, 0, sizeof(ws));
+    ws.magic = SNAPSHOT_MAGIC;
+    ws.version = SNAPSHOT_VERSION;
+    ws.key_current = -1;
+    audio_read = audio_write = 0;
+}
+
+static void key_frame_tick(void) {
+    // advance the typing state machine by one frame
+    if (ws.key_phase == 1) {
+        if (--ws.key_frames == 0) {
+            kbd_key_up(&sys.kbd, ws.key_current);
+            ws.key_phase = 2;
+            ws.key_frames = KEY_UP_FRAMES;
+        }
+    } else if (ws.key_phase == 2) {
+        if (--ws.key_frames == 0) {
+            ws.key_phase = 0;
+            ws.key_current = -1;
+        }
+    }
+    if ((ws.key_phase == 0) && (ws.key_head != ws.key_tail)) {
+        ws.key_current = ws.key_queue[ws.key_tail % KEY_QUEUE_SIZE];
+        ws.key_tail++;
+        kbd_key_down(&sys.kbd, ws.key_current);
+        ws.key_phase = 1;
+        ws.key_frames = KEY_DOWN_FRAMES;
+    }
+    kbd_update(&sys.kbd, FRAME_US);
+}
+
+// one clock tick; returns a STOP_* reason or -1 to continue
+static inline int tick(void) {
+    const uint16_t prev_v = sys.vic.rs.v_count;
+    uint64_t pins = _c64_tick(&sys, sys.pins);
+    sys.pins = pins;
+    ws.cycles += 1.0;
+    if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
+        ws.frames += 1.0;
+        key_frame_tick();
+    }
+    ws.last_sync = (pins & M6502_SYNC) ? 1 : 0;
+    if (ws.last_sync) {
+        if (num_breakpoints && breakpoints[M6502_GET_ADDR(pins)]) {
+            return STOP_BREAKPOINT;
+        }
+    } else if (is_jam[sys.cpu.IR >> 3]) {
+        return STOP_JAM;
+    }
+    return -1;
+}
+
+EXPORT(c64w_run_cycles) int c64w_run_cycles(double max_cycles) {
+    for (double i = 0; i < max_cycles; i += 1.0) {
+        int r = tick();
+        if (r >= 0) { return r; }
+    }
+    return STOP_LIMIT;
+}
+
+// run until n more frames have started (raster line 0), or a stop
+EXPORT(c64w_run_frames) int c64w_run_frames(int n) {
+    const double target = ws.frames + n;
+    while (ws.frames < target) {
+        int r = tick();
+        if (r >= 0) { return r; }
+    }
+    return STOP_LIMIT;
+}
+
+// run until the next instruction boundary
+EXPORT(c64w_step) int c64w_step(void) {
+    // an instruction takes at most 8 cycles plus up to ~43 stolen by the VIC-II
+    for (int i = 0; i < 1000; i++) {
+        int r = tick();
+        if (r == STOP_JAM) { return r; }
+        if (ws.last_sync) { return STOP_STEP; }
+    }
+    return STOP_JAM;
+}
+
+EXPORT(c64w_set_breakpoint_count) void c64w_set_breakpoint_count(uint32_t n) { num_breakpoints = n; }
+
+EXPORT(c64w_a) int c64w_a(void) { return sys.cpu.A; }
+EXPORT(c64w_x) int c64w_x(void) { return sys.cpu.X; }
+EXPORT(c64w_y) int c64w_y(void) { return sys.cpu.Y; }
+EXPORT(c64w_s) int c64w_s(void) { return sys.cpu.S; }
+EXPORT(c64w_p) int c64w_p(void) { return sys.cpu.P; }
+EXPORT(c64w_pc) int c64w_pc(void) {
+    // at an instruction boundary the address bus holds the opcode address
+    return ws.last_sync ? M6502_GET_ADDR(sys.pins) : sys.cpu.PC;
+}
+EXPORT(c64w_at_boundary) int c64w_at_boundary(void) { return (int)ws.last_sync; }
+EXPORT(c64w_cycles) double c64w_cycles(void) { return ws.cycles; }
+EXPORT(c64w_frames) double c64w_frames(void) { return ws.frames; }
+EXPORT(c64w_raster_line) int c64w_raster_line(void) { return _m6569_rs_raster(&sys.vic.rs); }
+EXPORT(c64w_raster_cycle) int c64w_raster_cycle(void) { return sys.vic.rs.h_count; }
+
+/* Read one byte as the CPU would see it now, without side effects.
+   I/O chip reads run on a copy of the chip, so read-to-clear registers
+   ($D01E, $D01F, $DC0D, $DD0D) are not cleared. */
+static uint8_t peek(uint16_t addr) {
+    if (addr < 2) {
+        if (addr == 0) { return sys.cpu.io_ddr; }
+        m6502_t c = sys.cpu;
+        uint8_t inp = c.in_cb ? c.in_cb(c.user_data) : 0;
+        return ((inp | (c.io_floating & c.io_drive)) & ~c.io_ddr) | (c.io_out & c.io_ddr);
+    }
+    if (sys.io_mapped && ((addr & 0xF000) == 0xD000)) {
+        if (addr < 0xD400) {
+            static m6569_t v;
+            v = sys.vic;
+            uint64_t p = _m6569_read(&v, M6569_CS | M6569_RW | (addr & M6569_REG_MASK));
+            return M6569_GET_DATA(p);
+        } else if (addr < 0xD800) {
+            static m6581_t s;
+            s = sys.sid;
+            uint64_t p = _m6581_read(&s, M6581_CS | M6581_RW | (addr & M6581_ADDR_MASK));
+            return M6581_GET_DATA(p);
+        } else if (addr < 0xDC00) {
+            // colour RAM is 4 bits wide; chips returns the stored byte on CPU reads
+            return sys.color_ram[addr & 0x3FF];
+        } else if (addr < 0xDD00) {
+            static m6526_t c;
+            c = sys.cia_1;
+            return _m6526_read(&c, addr & M6526_RS);
+        } else if (addr < 0xDE00) {
+            static m6526_t c;
+            c = sys.cia_2;
+            return _m6526_read(&c, addr & M6526_RS);
+        }
+        return 0xFF;   // I/O 1 / I/O 2 are open: no cartridge
+    }
+    return mem_rd(&sys.mem_cpu, addr);
+}
+
+// fill io_buf[0..len) with CPU-view bytes starting at addr (wraps at $FFFF)
+EXPORT(c64w_peek_range) void c64w_peek_range(int addr, int len) {
+    for (int i = 0; i < len; i++) {
+        io_buf[i] = peek((uint16_t)(addr + i));
+    }
+}
+
+/* Write one byte as a CPU store would, including I/O side effects
+   (writing $D020 changes the border, writing $DC0D changes the CIA mask). */
+static void poke(uint16_t addr, uint8_t data) {
+    if (addr < 2) {
+        uint64_t p = M6502_MAKE_PINS(0, addr, data);
+        m6510_iorq(&sys.cpu, p);
+        return;
+    }
+    if (sys.io_mapped && ((addr & 0xF000) == 0xD000)) {
+        if (addr < 0xD400) {
+            uint64_t p = M6569_CS | (addr & M6569_REG_MASK);
+            M6569_SET_DATA(p, data);
+            _m6569_write(&sys.vic, p);
+        } else if (addr < 0xD800) {
+            uint64_t p = M6581_CS | (addr & M6581_ADDR_MASK);
+            M6581_SET_DATA(p, data);
+            _m6581_write(&sys.sid, p);
+        } else if (addr < 0xDC00) {
+            sys.color_ram[addr & 0x3FF] = data;
+        } else if (addr < 0xDD00) {
+            _m6526_write(&sys.cia_1, addr & M6526_RS, data);
+        } else if (addr < 0xDE00) {
+            _m6526_write(&sys.cia_2, addr & M6526_RS, data);
+        }
+        return;
+    }
+    mem_wr(&sys.mem_cpu, addr, data);
+}
+
+// write io_buf[0..len) to addr.. as CPU stores
+EXPORT(c64w_poke_range) void c64w_poke_range(int addr, int len) {
+    for (int i = 0; i < len; i++) {
+        poke((uint16_t)(addr + i), io_buf[i]);
+    }
+}
+
+// queue a key (chips key code); returns 0 if the key code is not on the C64 keyboard
+EXPORT(c64w_queue_key) int c64w_queue_key(int code) {
+    if ((code < 0) || (code >= KBD_MAX_KEYS) || (sys.kbd.key_masks[code] == 0)) { return 0; }
+    if ((uint32_t)(ws.key_head - ws.key_tail) >= KEY_QUEUE_SIZE) { return 0; }
+    ws.key_queue[ws.key_head % KEY_QUEUE_SIZE] = (uint8_t)code;
+    ws.key_head++;
+    return 1;
+}
+EXPORT(c64w_key_queue_length) int c64w_key_queue_length(void) {
+    return (int)(ws.key_head - ws.key_tail) + (ws.key_phase != 0 ? 1 : 0);
+}
+
+EXPORT(c64w_joystick) void c64w_joystick(int port, int mask) {
+    if (port == 1) { c64_joystick(&sys, (uint8_t)mask, sys.joy_joy2_mask); }
+    else           { c64_joystick(&sys, sys.joy_joy1_mask, (uint8_t)mask); }
+}
+
+// convert the visible area of the indexed framebuffer to RGBA8
+EXPORT(c64w_framebuffer) uint32_t* c64w_framebuffer(void) {
+    const uint32_t* pal = (const uint32_t*)m6569_palette().ptr;
+    for (int y = 0; y < 272; y++) {
+        const uint8_t* src = sys.fb + y * M6569_FRAMEBUFFER_WIDTH;
+        uint32_t* dst = rgba + y * 392;
+        for (int x = 0; x < 392; x++) {
+            dst[x] = pal[src[x] & 0x0F];
+        }
+    }
+    return rgba;
+}
+EXPORT(c64w_fb_width) int c64w_fb_width(void) { return 392; }
+EXPORT(c64w_fb_height) int c64w_fb_height(void) { return 272; }
+EXPORT(c64w_fb_indexed) uint8_t* c64w_fb_indexed(void) { return sys.fb; }
+EXPORT(c64w_fb_stride) int c64w_fb_stride(void) { return M6569_FRAMEBUFFER_WIDTH; }
+
+// copy pending audio samples into the ring's linear view; returns the count
+EXPORT(c64w_audio_available) int c64w_audio_available(void) { return (int)(audio_write - audio_read); }
+EXPORT(c64w_audio_ring) float* c64w_audio_ring(void) { return audio_ring; }
+EXPORT(c64w_audio_read_pos) int c64w_audio_read_pos(void) { return (int)(audio_read % AUDIO_RING_SIZE); }
+EXPORT(c64w_audio_consume) void c64w_audio_consume(int n) { audio_read += (uint32_t)n; }
+EXPORT(c64w_audio_ring_size) int c64w_audio_ring_size(void) { return AUDIO_RING_SIZE; }
+EXPORT(c64w_sample_rate) int c64w_sample_rate(void) { return audio_sample_rate; }
+
+/* Snapshots: wrapper_state_t followed by the c64_t up to (not including)
+   the unused datasette and floppy, which are large and always disabled. */
+#define SNAP_C64_BYTES (offsetof(c64_t, c1530))
+
+EXPORT(c64w_snapshot_size) int c64w_snapshot_size(void) {
+    return (int)(sizeof(wrapper_state_t) + SNAP_C64_BYTES);
+}
+
+static uint8_t snapshot_out[sizeof(wrapper_state_t) + offsetof(c64_t, c1530)];
+EXPORT(c64w_snapshot_out) uint8_t* c64w_snapshot_out(void) { return snapshot_out; }
+
+// write a snapshot to snapshot_out
+EXPORT(c64w_save) void c64w_save(void) {
+    c64_save_snapshot(&sys, &snap);
+    memcpy(snapshot_out, &ws, sizeof(ws));
+    memcpy(snapshot_out + sizeof(ws), &snap, SNAP_C64_BYTES);
+}
+
+// load a snapshot from snapshot_out; returns 0 if it is not a valid snapshot
+EXPORT(c64w_load) int c64w_load(void) {
+    wrapper_state_t w;
+    memcpy(&w, snapshot_out, sizeof(w));
+    if ((w.magic != SNAPSHOT_MAGIC) || (w.version != SNAPSHOT_VERSION)) { return 0; }
+    // fill the tail (datasette, floppy) in snapshot form from the current machine
+    c64_save_snapshot(&sys, &snap);
+    memcpy(&snap, snapshot_out + sizeof(ws), SNAP_C64_BYTES);
+    if (!c64_load_snapshot(&sys, C64_SNAPSHOT_VERSION, &snap)) { return 0; }
+    ws = w;
+    audio_read = audio_write;
+    return 1;
+}

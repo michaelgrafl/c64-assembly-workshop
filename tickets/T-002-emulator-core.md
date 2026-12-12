@@ -1,7 +1,7 @@
 ---
 id: T-002
 title: Choose the C64 emulator core and wrap it behind Machine
-status: todo
+status: review
 depends: []
 decisions: [ADR-0004, ADR-0007]
 ---
@@ -33,3 +33,38 @@ Vitest tests, running under Node against the real core, prove:
 - Typing through `typeText` and joystick input reach the machine.
 
 ## Log
+
+### 2026-12-12 (implementation agent)
+Done:
+- Compared floooh/chips (zlib), VirtualC64 (MPL-2.0 core but GPL reSID, C++20, Emscripten) and
+  VICE (GPL); proposed chips in ADR-0008 with the comparison.
+- Vendored chips at 7ef8776 unmodified in `tools/emulator/vendor/chips/`; wrote
+  `tools/emulator/c64wasm.c` (tick loop, breakpoints on SYNC, JAM detection, side-effect-free peek,
+  CPU-style poke, keyboard queue, joystick, RGBA framebuffer, audio ring, snapshots) and
+  `tools/emulator/build.sh` (clang + wasm-ld only, freestanding libc shim). Built
+  `src/emulator/c64.wasm`: 92,391 bytes (22 KB gzipped), no imports, reproducible build.
+- `src/emulator/machine.ts` (`createMachine`, `Machine`), `keyboard.ts`, `roms-node.ts`; final
+  interface in `docs/architecture.md`.
+- `scripts/fetch-roms.mjs` fetches the ROMs from VICE's GitHub mirror and checks SHA-1;
+  `roms/README.md` lists files and checksums (cross-checked against MAME's c64 driver).
+
+Verified (`npx vitest run src/emulator`, 15 tests, all pass under Node 24 with the real core and ROMs):
+cold start shows the boot message, `38911 BASIC BYTES FREE` and `READY.`; a PRG
+`lda #$00 / sta $d020 / rts` started with typed `SYS 2064` sets $D020 to 0 and returns to READY.;
+`step()` advances exactly one instruction with registers, flags and cycle counts per the MCS6500
+timing table (screen off, so no stolen cycles); breakpoints stop before the instruction, also
+within a cycle budget; JAM is reported; snapshot/restore gives identical CPU, RAM, I/O,
+framebuffer and raster after 2M cycles, also in a second machine; a raster IRQ program splits the
+border at lines 100 and 200 (handler runs on the requested line, mid-line change, 100 red rows);
+step into an IRQ takes 7 cycles and stacks the right return address; overlapping sprites set
+$D01E and separate ones don't; `typeText` drives BASIC (`PRINT 2+3*10` → ` 32`); joystick bits
+reach $DC00/$DC01 active low; audio sample rate is right. `tsc --noEmit` (strict) passes; a Vite
+build of a page importing `machine.ts` emits the wasm as an asset.
+
+Open:
+- Not run in a real browser or web worker yet (T-005). The module has no host imports and no
+  clock, so behaviour should be identical, but that is not tested.
+- Known accuracy gaps (colour RAM upper nibble, CIA TOD/serial, VIC-II edge cases): new ticket T-012.
+- `package.json`/`tsconfig.json`/Vitest setup are local only and not committed (scaffold is T-001).
+- `src/emulator/index.ts` deliberately not created (T-001 adds it); it should re-export `./machine`
+  and `./keyboard`, not `./roms-node` (Node-only).
