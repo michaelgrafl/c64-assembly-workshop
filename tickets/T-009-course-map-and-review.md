@@ -1,7 +1,7 @@
 ---
 id: T-009
 title: Build the course map and the review queue
-status: review
+status: done
 depends: [T-007]
 decisions: [ADR-0001]
 ---
@@ -54,3 +54,6 @@ Open:
 - Until T-021 lands, a quiz-only lesson (0.1) counts as complete once opened, so its review
   questions join the queue then.
 - The mockup's "Time on task" pill was not built (no stored time data).
+
+### 2026-12-12 orchestrator
+Merged to main (three conflicts, kept both sides). Core tests, lint, typecheck, format check and build pass; only the two known `App.test.tsx` failures (T-021) remain. ADR-0015 accepted. Browser test not re-run on main. Done.

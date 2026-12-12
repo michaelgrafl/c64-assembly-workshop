@@ -1,7 +1,7 @@
 ---
 id: ADR-0015
 title: The review queue schedules with five Leitner boxes on calendar days, six questions a session
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-009 (proposal)
 ---
