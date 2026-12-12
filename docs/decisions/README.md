@@ -37,3 +37,4 @@ Rules:
 | 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | accepted |
 | 0009 | One C64 in a web worker behind a message protocol; launch via boot snapshot and keyboard buffer | accepted |
 | 0010 | Browser smoke tests with Playwright and a project-local headless Chromium | accepted |
+| 0011 | Lessons are directories of Markdown with YAML front matter plus .asm files; checks run from a boot snapshot | accepted |

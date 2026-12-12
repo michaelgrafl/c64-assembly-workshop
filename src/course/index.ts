@@ -1,2 +1,14 @@
 // Lesson format, loader, progress and review queue (T-004, T-007, T-009). Pure TS, no DOM.
-export {};
+// The lesson file format is documented in docs/lesson-format.md.
+export * from './lesson';
+export { LESSON_FILE, LessonError, parseLesson } from './parse';
+export { loadCourse, parseCourse, lessonDirectories } from './content';
+export {
+  checkExercise,
+  checkSolution,
+  formatAnswer,
+  hintsFor,
+  measurePredictions,
+  type Measured,
+} from './exercise';
+export { DIAGNOSTIC_CODES } from './diagnostic-codes';

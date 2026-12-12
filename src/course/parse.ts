@@ -1,0 +1,410 @@
+// Parsing and validating a lesson directory. Strict on purpose: lessons are hand-written, and a typo
+// must fail the content tests with a message saying where it is, never be silently ignored.
+import { parseDocument } from 'yaml';
+import {
+  Issues,
+  describe,
+  int,
+  isRecord,
+  join,
+  list,
+  oneOf,
+  parseChecks,
+  parseRunOptions,
+  record,
+  str,
+  suggest,
+  FLAG_BITS,
+  REGISTERS,
+  type Flag,
+} from '../checks';
+import { DIAGNOSTIC_CODES } from './diagnostic-codes';
+import {
+  EXERCISE_STEPS,
+  STEPS,
+  STEP_TITLES,
+  type Exercise,
+  type ExerciseStep,
+  type Hint,
+  type Lesson,
+  type Measure,
+  type Prediction,
+} from './lesson';
+
+export const LESSON_FILE = 'lesson.md';
+
+export class LessonError extends Error {
+  readonly issues: string[];
+  constructor(file: string, issues: string[]) {
+    super(
+      `${file} has ${issues.length} problem${issues.length === 1 ? '' : 's'}:\n  ${issues.join('\n  ')}`,
+    );
+    this.name = 'LessonError';
+    this.issues = issues;
+  }
+}
+
+/** Split `---\nYAML\n---\nMarkdown`. Returns the YAML, the body and the body's first line number. */
+function splitFrontMatter(
+  text: string,
+  issues: Issues,
+): { yaml: string; body: string; bodyLine: number } | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  if (lines[0] !== '---') {
+    issues.add('', 'must start with a line "---" that opens the front matter');
+    return null;
+  }
+  const close = lines.indexOf('---', 1);
+  if (close < 0) {
+    issues.add('', 'the front matter is never closed with a line "---"');
+    return null;
+  }
+  return {
+    yaml: lines.slice(1, close).join('\n'),
+    body: lines.slice(close + 1).join('\n'),
+    bodyLine: close + 2,
+  };
+}
+
+/** Split the body into `## Step` sections, in lesson-loop order. */
+function parseSections(body: string, firstLine: number, issues: Issues): Lesson['sections'] {
+  const sections: Lesson['sections'] = [];
+  const titles = STEPS.map((s) => STEP_TITLES[s]);
+  let lines: string[] | null = null;
+  let inFence = false;
+  body.split('\n').forEach((line, i) => {
+    const where = `line ${firstLine + i}`;
+    if (/^(```|~~~)/.test(line)) inFence = !inFence;
+    const heading = inFence ? null : /^(#{1,2})\s+(.*?)\s*$/.exec(line);
+    if (heading) {
+      const name = heading[2]!;
+      const index = titles.indexOf(name);
+      if (heading[1] === '#' || index < 0) {
+        issues.add(
+          where,
+          `"${line}" is not a step heading; use one of ${titles.map((t) => `"## ${t}"`).join(', ')}${suggest(name, titles)}` +
+            ' (use ### or deeper for headings inside a step)',
+        );
+        return;
+      }
+      const step = STEPS[index]!;
+      const previous = sections[sections.length - 1]?.step;
+      if (previous !== undefined && STEPS.indexOf(previous) >= index) {
+        issues.add(
+          where,
+          `"## ${name}" is out of order or repeated; steps go ${titles.join(', ')}`,
+        );
+      }
+      lines = [];
+      sections.push({ step, markdown: '' });
+      return;
+    }
+    if (lines === null) {
+      if (line.trim() !== '')
+        issues.add(where, 'text before the first step heading (e.g. "## Learn")');
+      return;
+    }
+    lines.push(line);
+    sections[sections.length - 1]!.markdown = lines.join('\n').trim();
+  });
+  for (const s of sections) {
+    if (s.markdown === '') issues.add(`## ${STEP_TITLES[s.step]}`, 'section is empty');
+  }
+  if (sections.length === 0) issues.add('', 'has no step sections ("## Learn", "## Run", ...)');
+  return sections;
+}
+
+function file(
+  v: unknown,
+  path: string,
+  issues: Issues,
+  files: Record<string, string>,
+): string | null {
+  const name = str(v, path, issues);
+  if (name === null) return null;
+  if (files[name] === undefined) {
+    const names = Object.keys(files);
+    issues.add(
+      path,
+      `no file "${name}" in the lesson directory${suggest(name, names)}; .asm files there: ${names.join(', ') || 'none'}`,
+    );
+    return null;
+  }
+  return name;
+}
+
+function parseHints(v: unknown, path: string, issues: Issues, checkIds: string[]): Hint[] {
+  const hints: Hint[] = [];
+  (list(v, path, issues) ?? []).forEach((h, i) => {
+    const p = join(path, i);
+    if (typeof h === 'string') {
+      hints.push({ text: h });
+      return;
+    }
+    const r = record(h, p, issues, { required: ['text'], optional: ['check', 'diagnostic'] });
+    if (!r) return;
+    const text = str(r.text, join(p, 'text'), issues);
+    const hint: Hint = { text: text ?? '' };
+    if (r.check !== undefined) {
+      const id = oneOf(r.check, join(p, 'check'), issues, checkIds);
+      if (id) hint.check = id;
+    }
+    if (r.diagnostic !== undefined) {
+      const code = oneOf(r.diagnostic, join(p, 'diagnostic'), issues, DIAGNOSTIC_CODES);
+      if (code) hint.diagnostic = code;
+    }
+    if (hint.check && hint.diagnostic)
+      issues.add(p, 'a hint is keyed to a check or a diagnostic, not both');
+    hints.push(hint);
+  });
+  return hints;
+}
+
+function parseExercise(
+  step: ExerciseStep,
+  v: unknown,
+  path: string,
+  issues: Issues,
+  files: Record<string, string>,
+  runStarter: string | null,
+): Exercise | null {
+  const keys = ['checks', 'hints', 'entry', 'frames', 'stop'];
+  const r =
+    step === 'run'
+      ? record(v, path, issues, { required: ['starter', 'checks'], optional: keys.slice(1) })
+      : step === 'modify' && runStarter
+        ? record(v, path, issues, {
+            required: ['solution', 'checks'],
+            optional: ['starter', ...keys.slice(1)],
+          })
+        : record(v, path, issues, {
+            required: ['starter', 'solution', 'checks'],
+            optional: keys.slice(1),
+          });
+  if (!r) return null;
+  const before = issues.list.length;
+  const starter =
+    step === 'modify' && r.starter === undefined && runStarter
+      ? runStarter
+      : file(r.starter, join(path, 'starter'), issues, files);
+  const solution =
+    step === 'run' ? starter : file(r.solution, join(path, 'solution'), issues, files);
+  if (step !== 'run' && starter !== null && starter === solution) {
+    issues.add(join(path, 'solution'), 'must be a different file from the starter');
+  }
+  const run = parseRunOptions(r, path, issues);
+  const checks = parseChecks(r.checks, run, join(path, 'checks'), issues);
+  const hints =
+    r.hints === undefined
+      ? []
+      : parseHints(
+          r.hints,
+          join(path, 'hints'),
+          issues,
+          checks.map((c) => c.id),
+        );
+  if (issues.list.length > before || starter === null || solution === null) return null;
+  return { step, starter, solution, checks, hints, run };
+}
+
+function parseMeasure(v: unknown, path: string, issues: Issues): Measure | null {
+  if (!isRecord(v)) {
+    issues.add(
+      path,
+      `expected a mapping such as { kind: register, register: x }, got ${describe(v)}`,
+    );
+    return null;
+  }
+  const kind = oneOf(v.kind, join(path, 'kind'), issues, [
+    'register',
+    'flag',
+    'memory',
+    'executions',
+  ] as const);
+  switch (kind) {
+    case 'register': {
+      record(v, path, issues, { required: ['kind', 'register'] });
+      const register = oneOf(v.register, join(path, 'register'), issues, REGISTERS);
+      return register && { kind, register };
+    }
+    case 'flag': {
+      record(v, path, issues, { required: ['kind', 'flag'] });
+      const flag = oneOf(v.flag, join(path, 'flag'), issues, Object.keys(FLAG_BITS) as Flag[]);
+      return flag && { kind, flag };
+    }
+    case 'memory': {
+      record(v, path, issues, { required: ['kind', 'address'] });
+      const address = int(v.address, join(path, 'address'), issues, 0, 0xffff);
+      return address === null ? null : { kind, address };
+    }
+    case 'executions': {
+      record(v, path, issues, { required: ['kind'], optional: ['label', 'line'] });
+      if ((v.label === undefined) === (v.line === undefined)) {
+        issues.add(
+          path,
+          'executions needs either label (a label in the program) or line (a line number in the starter)',
+        );
+        return null;
+      }
+      if (v.label !== undefined) {
+        const label = str(v.label, join(path, 'label'), issues);
+        return label === null ? null : { kind, label };
+      }
+      const line = int(v.line, join(path, 'line'), issues, 1, 100_000);
+      return line === null ? null : { kind, line };
+    }
+    default:
+      return null;
+  }
+}
+
+function parsePredictions(v: unknown, path: string, issues: Issues): Prediction[] {
+  const out: Prediction[] = [];
+  const ids = new Set<string>();
+  (list(v, path, issues) ?? []).forEach((raw, i) => {
+    const p = join(path, i);
+    const r = record(raw, p, issues, {
+      required: ['id', 'question', 'answer', 'measure'],
+      optional: ['explain'],
+    });
+    if (!r) return;
+    const before = issues.list.length;
+    const id = str(r.id, join(p, 'id'), issues);
+    if (id !== null && ids.has(id))
+      issues.add(join(p, 'id'), `"${id}" is used by another prediction`);
+    if (id !== null) ids.add(id);
+    const question = str(r.question, join(p, 'question'), issues);
+    const answer = int(r.answer, join(p, 'answer'), issues, 0, 0xffffff);
+    const measure = parseMeasure(r.measure, join(p, 'measure'), issues);
+    const explain =
+      r.explain === undefined ? undefined : str(r.explain, join(p, 'explain'), issues);
+    if (issues.list.length > before || !id || !question || answer === null || !measure) return;
+    const format =
+      typeof r.answer === 'string' && r.answer.trim().startsWith('$') ? 'hex' : 'decimal';
+    out.push({ id, question, answer, format, measure, ...(explain ? { explain } : {}) });
+  });
+  return out;
+}
+
+const DIR_NAME = /^(\d+)\.(\d+)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MODULE_DIR = /^module-(\d+)$/;
+
+/**
+ * Parse the lesson in directory `dir` (e.g. "content/module-2/2.3-indexing-with-x") from its files
+ * (`lesson.md` and `.asm` files, keyed by name relative to `dir`). Throws a LessonError that lists
+ * every problem found.
+ */
+export function parseLesson(dir: string, dirFiles: Record<string, string>): Lesson {
+  const issues = new Issues();
+  const where = `${dir}/${LESSON_FILE}`;
+  const parts = dir.split('/');
+  const slug = parts[parts.length - 1] ?? '';
+  const moduleDir = parts[parts.length - 2] ?? '';
+  const name = DIR_NAME.exec(slug);
+  const mod = MODULE_DIR.exec(moduleDir);
+  if (!name)
+    issues.add(
+      'directory',
+      `"${slug}" should look like "2.3-indexing-with-x" (lesson id, dash, lower-case words)`,
+    );
+  if (!mod) issues.add('directory', `"${moduleDir}" should look like "module-2"`);
+  if (name && mod && Number(name[1]) !== Number(mod[1])) {
+    issues.add('directory', `lesson ${name[1]}.${name[2]} is in ${moduleDir}`);
+  }
+
+  const files: Record<string, string> = {};
+  for (const [f, text] of Object.entries(dirFiles)) {
+    if (f.endsWith('.asm')) files[f] = text;
+    else if (f !== LESSON_FILE)
+      issues.add(f, `unexpected file in a lesson directory (only ${LESSON_FILE} and .asm files)`);
+  }
+
+  const text = dirFiles[LESSON_FILE];
+  let lesson: Parsed | null = null;
+  if (text === undefined) {
+    issues.add('', `missing ${LESSON_FILE}`);
+  } else {
+    const split = splitFrontMatter(text, issues);
+    if (split) {
+      const doc = parseDocument(split.yaml, { uniqueKeys: true, prettyErrors: true });
+      for (const e of [...doc.errors, ...doc.warnings]) {
+        const line = e.linePos?.[0]?.line;
+        issues.add(
+          line ? `front matter line ${line + 1}` : 'front matter',
+          e.message.split('\n')[0]!,
+        );
+      }
+      const front: unknown = doc.errors.length ? null : doc.toJS();
+      const sections = parseSections(split.body, split.bodyLine, issues);
+      lesson = front === null ? null : parseFront(front, sections, files, issues);
+    }
+  }
+  if (!issues.ok || !lesson || !name || !mod) throw new LessonError(where, issues.list);
+  return {
+    ...lesson,
+    id: `${Number(name[1])}.${Number(name[2])}`,
+    module: Number(name[1]),
+    number: Number(name[2]),
+    slug,
+    dir,
+  };
+}
+
+type Parsed = Omit<Lesson, 'id' | 'module' | 'number' | 'slug' | 'dir'>;
+
+function parseFront(
+  front: unknown,
+  sections: Lesson['sections'],
+  files: Record<string, string>,
+  issues: Issues,
+): Parsed | null {
+  const r = record(front, '', issues, {
+    required: ['title', 'exercises'],
+    optional: ['predictions'],
+  });
+  if (!r) return null;
+  const title = str(r.title, 'title', issues);
+  const exercises: Lesson['exercises'] = {};
+  const ex = record(r.exercises, 'exercises', issues, { optional: EXERCISE_STEPS });
+  if (ex) {
+    const runRaw = isRecord(ex.run) ? ex.run : null;
+    const runStarter =
+      runRaw && typeof runRaw.starter === 'string' && files[runRaw.starter] !== undefined
+        ? runRaw.starter
+        : null;
+    for (const step of EXERCISE_STEPS) {
+      if (ex[step] === undefined) continue;
+      const e = parseExercise(step, ex[step], join('exercises', step), issues, files, runStarter);
+      if (e) exercises[step] = e;
+    }
+    if (Object.keys(ex).length === 0)
+      issues.add('exercises', 'needs at least one of run, modify, make');
+  }
+  const predictions =
+    r.predictions === undefined ? [] : parsePredictions(r.predictions, 'predictions', issues);
+
+  // Sections and exercises must match up.
+  const present = new Set(sections.map((s) => s.step));
+  for (const step of EXERCISE_STEPS) {
+    if (ex?.[step] !== undefined && !present.has(step)) {
+      issues.add(join('exercises', step), `has no "## ${STEP_TITLES[step]}" section in the text`);
+    }
+    if (present.has(step) && ex && ex[step] === undefined) {
+      issues.add(
+        `## ${STEP_TITLES[step]}`,
+        `section has no exercise (exercises.${step} in the front matter)`,
+      );
+    }
+  }
+  if (r.predictions !== undefined && !present.has('predict')) {
+    issues.add('predictions', 'there is no "## Predict" section to ask them in');
+  }
+  if (present.has('predict') && predictions.length === 0 && r.predictions === undefined) {
+    issues.add('## Predict', 'section has no predictions (predictions in the front matter)');
+  }
+  if (r.predictions !== undefined && ex && ex.run === undefined) {
+    issues.add('predictions', 'are measured on the Run exercise, but there is none');
+  }
+  if (!title) return null;
+  return { title, sections, exercises, predictions, files };
+}

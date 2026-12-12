@@ -148,3 +148,73 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 
 The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the
 browser): `launch` and `runFrames` give the same machine states in both.
+
+### Checks (T-004)
+
+Implemented in `src/checks/`; check kinds, messages and the run procedure in
+`docs/lesson-format.md`. Node-only helper for tests: `runner-node.ts` (`nodeRunner()`, one booted
+runner per process).
+
+```ts
+export interface RunOptions { entry: number; frames: number; stop: 'return' | 'frames' } // default $0810, 50, 'return'
+export type CheckSpec = { id: string; title: string } & (
+  | { kind: 'assembles' }
+  | { kind: 'memory'; range: Range; equals: number | number[]; mask?: number }
+  | { kind: 'unchanged'; range: Range; except: Range[]; mask?: number }
+  | { kind: 'register'; register: 'a' | 'x' | 'y' | 'sp'; equals: number }
+  | { kind: 'flag'; flag: 'n' | 'v' | 'd' | 'i' | 'z' | 'c'; set: boolean }
+  | { kind: 'returns'; frames: number }
+  | { kind: 'cycles'; max: number }
+  | { kind: 'uses' | 'avoids'; instruction: Mnemonic }
+  | { kind: 'within'; frames: number; condition: Condition });  // Condition: memory | unchanged | register | flag
+
+export function bootToReady(machine: Machine): Uint8Array;     // cold start to READY., returns the snapshot
+export class ProgramRunner {
+  constructor(machine: Machine, boot?: Uint8Array);              // boots now (~0.5 s) unless given a snapshot
+  run(prg: Uint8Array, options: RunOptions, hooks?: RunHooks): RunRecord;
+}
+export interface RunRecord {
+  outcome: 'returned' | 'timeout' | 'finished' | 'jam' | 'not-started';
+  start: Uint8Array | null;          // 64 KB CPU view when the first instruction was about to run
+  end: { memory: Uint8Array; cpu: CpuState };
+  cycles: number;                    // first instruction to end
+  executions: Map<number, number>;   // for RunHooks.count addresses
+}
+export function assembleProgram(files: Record<string, string>, main: string, entry: number): AssembleResult;
+                                     // main behind a `10 SYS entry` stub; diagnostics keep main's lines
+export function runChecks(runner: ProgramRunner, files: Record<string, string>, main: string,
+                          checks: readonly CheckSpec[], options: RunOptions): CheckReport;
+export interface CheckReport { program: AssembleResult; run: RunRecord | null; results: CheckResult[]; passed: boolean }
+export interface CheckResult {
+  id: string; title: string; kind: CheckKind;
+  status: 'pass' | 'fail' | 'skipped';
+  expected: string;                  // "$0400–$0427 == $51"
+  detail: string;                    // "39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01"
+}
+export function describeCheck(check: CheckSpec): string;        // `expected`, before anything ran
+```
+
+### Course (T-004)
+
+Implemented in `src/course/`; file format in `docs/lesson-format.md`.
+
+```ts
+export interface Lesson {
+  id: string; module: number; number: number; slug: string; title: string; dir: string;
+  sections: { step: Step; markdown: string }[];                  // Step: recall | learn | predict | run | modify | make
+  exercises: Partial<Record<'run' | 'modify' | 'make', Exercise>>;
+  predictions: Prediction[];
+  files: Record<string, string>;                                 // the lesson's .asm files
+}
+export interface Exercise { step; starter: string; solution: string; checks: CheckSpec[]; hints: Hint[]; run: RunOptions }
+export interface Hint { text: string; check?: string; diagnostic?: DiagnosticCode }
+export interface Prediction { id; question; answer: number; format: 'hex' | 'decimal'; measure: Measure; explain?: string }
+
+export function loadCourse(): Lesson[];                          // all of content/, in order (import.meta.glob)
+export function parseLesson(dir: string, files: Record<string, string>): Lesson;  // throws LessonError
+export function checkExercise(runner, lesson, step, code?: string): CheckReport;  // code replaces the starter file
+export function checkSolution(runner, lesson, step): CheckReport;
+export function measurePredictions(runner, lesson, code?: string): { id: string; actual: number | null; problem?: string }[];
+export function formatAnswer(prediction: Prediction, value: number): string;     // "$28" or "40"
+export function hintsFor(exercise, results?, diagnostics?): Hint[];              // reveal order
+```

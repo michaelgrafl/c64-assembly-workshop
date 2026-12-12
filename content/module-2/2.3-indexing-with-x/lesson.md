@@ -1,0 +1,135 @@
+---
+title: Indexing with X
+
+predictions:
+  - id: loop-count
+    question: How many times does line 5 run?
+    answer: 40
+    measure: { kind: executions, line: 5 }
+    explain: >-
+      Once per column: X goes $00, $01, … $27, and that is 40 values.
+  - id: x-at-end
+    question: What is X when the loop ends?
+    answer: $28
+    measure: { kind: register, register: x }
+    explain: >-
+      The last cell written is $0427, with X = $27. But `inx` runs once more before `cpx` lets
+      the loop end, so X is $28 (40). Step through the final pass to see it.
+
+exercises:
+  run:
+    starter: row.asm
+    checks:
+      - id: top-row
+        title: Top row is filled with ●
+        kind: memory
+        range: $0400-$0427
+        equals: $51
+      - id: rest
+        title: Nothing else on the screen changed
+        kind: unchanged
+        range: $0428-$07e7
+      - id: returns
+        title: Returns to BASIC within 1 frame
+        kind: returns
+        frames: 1
+
+  modify:
+    solution: row2.asm
+    checks:
+      - id: second-row
+        title: Second row is filled with ●
+        kind: memory
+        range: $0428-$044f
+        equals: $51
+      - id: rest
+        title: Nothing else on the screen changed
+        kind: unchanged
+        range: $0400-$07e7
+        except: $0428-$044f
+      - id: returns
+        title: Returns to BASIC within 1 frame
+        kind: returns
+        frames: 1
+    hints:
+      - text: >-
+          The row a loop fills is decided by the address in `sta $0400,x`; how many cells it fills
+          is decided by `cpx #40`.
+      - check: second-row
+        text: >-
+          A row is 40 cells, so the second row starts 40 bytes after $0400. 40 in hex is $28.
+      - check: rest
+        text: >-
+          If the top row is still filled, the address in `sta` has not changed yet. If some other
+          row is filled, count again: $0400 + $28 = $0428.
+
+  make:
+    starter: hearts.asm
+    solution: hearts-solution.asm
+    checks:
+      - id: bottom-row
+        title: Bottom row is filled with ♥
+        kind: memory
+        range: $07c0-$07e7
+        equals: $53
+      - id: rest
+        title: Nothing else on the screen changed
+        kind: unchanged
+        range: $0400-$07e7
+        except: $07c0-$07e7
+      - id: returns
+        title: Returns to BASIC within 1 frame
+        kind: returns
+        frames: 1
+    hints:
+      - text: >-
+          Start from the program you ran: the loop is the same, only the screen code and the
+          address in `sta` change.
+      - check: bottom-row
+        text: >-
+          The bottom row is row 24 (rows count from 0). It starts 24 × 40 = 960 bytes after $0400.
+          960 is $03C0, so the row starts at $07C0.
+      - check: returns
+        text: >-
+          A program that never gets back to BASIC is usually a loop that never ends. Check that X
+          is counted with `inx`, compared with `cpx #40`, and that `rts` comes after `bne`.
+      - diagnostic: undefined-symbol
+        text: >-
+          A label must be spelt the same where it is defined (`loop:`) and where it is used
+          (`bne loop`), including upper and lower case.
+---
+
+## Recall
+
+`cpx #40` compares X with 40 and sets the Z flag when they are equal. `bne` branches only while
+Z is clear. So in a loop ending in `cpx #40` / `bne loop`, what happens when X reaches 40?
+
+## Learn
+
+### One instruction, forty cells
+
+`sta $0400,x` stores A at $0400 + X. Screen memory starts at $0400, so counting X upwards walks
+along the top row of the screen, one character cell per step.
+
+The screen is 25 rows of 40 cells, stored row after row: the top row is $0400–$0427, the second
+row starts at $0400 + 40 = $0428, and the last cell of the screen is $07E7. In these lessons rows
+and columns count from 0, just like X does: the top row is row 0.
+
+The program below puts screen code $51, a ball (●), into each of the 40 cells of row 0.
+
+## Predict
+
+Read the program in the editor before you run it. Line 5 is `lda #$51`.
+
+## Run
+
+Press **Assemble & run**. Then step through the last pass of the loop and watch X.
+
+## Modify
+
+Change one number so the row is drawn on the second screen line instead. (A row is 40 cells.)
+
+## Make
+
+Now write it yourself: fill the bottom row of the screen with hearts. A heart (♥) is screen code
+$53.
