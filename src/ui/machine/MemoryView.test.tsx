@@ -7,7 +7,6 @@ import { machineSummary } from '../panes/MachinePane';
 import { bytesAt, parseAddress } from './format';
 import { MemoryView } from './MemoryView';
 import { Registers } from './Registers';
-import { keyToC64Text } from './Screen';
 import { StackView } from './StackView';
 
 afterEach(cleanup);
@@ -103,15 +102,6 @@ describe('helpers', () => {
     } as unknown as MachineStatus;
     expect([...bytesAt(status, 0x101, 2)!.bytes]).toEqual([2, 3]);
     expect(bytesAt(status, 0x102, 2)).toBeNull();
-  });
-
-  it('maps browser keys to C64 typing', () => {
-    expect(keyToC64Text('a')).toBe('A');
-    expect(keyToC64Text('A')).toBe('a');
-    expect(keyToC64Text('Enter')).toBe('\r');
-    expect(keyToC64Text('4')).toBe('4');
-    expect(keyToC64Text('Shift')).toBeNull();
-    expect(keyToC64Text('{')).toBeNull();
   });
 
   it('summarises the machine state', () => {

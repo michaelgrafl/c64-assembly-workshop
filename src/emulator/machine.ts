@@ -2,7 +2,7 @@
 // The core is floooh/chips compiled to c64.wasm by tools/emulator/build.sh.
 // No DOM and no Node APIs at module level: this file runs under Node (tests) and in a web worker.
 
-import { textToKeys } from './keyboard';
+import { KEY_MATRIX, isC64Key, textToKeys, type C64Key } from './keyboard';
 
 export interface CpuState {
   a: number;
@@ -92,6 +92,20 @@ export interface Machine {
   typeText(text: string): void;
   /** Keys still waiting to be typed (including the one in progress). */
   pendingKeys(): number;
+  /**
+   * Press a physical key and keep it down until keyUp (a live keyboard; for games that read the
+   * matrix). A key stays down at least 2 frames and up at least 2 frames before it changes again,
+   * so a tap shorter than the KERNAL's scan interval still registers; events that must wait are
+   * applied at later frame starts, in call order. Pressing a held key does nothing.
+   * RESTORE pulls the NMI line while held.
+   */
+  keyDown(key: C64Key): void;
+  /** Release a key pressed with keyDown (after its minimum hold time). Releasing an up key does nothing. */
+  keyUp(key: C64Key): void;
+  /** Release every key held with keyDown at once and drop events still waiting. typeText's queue is not affected. */
+  releaseKeys(): void;
+  /** Keys down in the matrix now (from keyDown, not typeText), in matrix order. */
+  heldKeys(): C64Key[];
   /** Set a joystick's state: a mask of JOY_* bits; 0 releases everything. */
   setJoystick(port: 1 | 2, mask: number): void;
   /** Current raster line (0–311) and cycle within the line (0–62) of the VIC-II. */
@@ -134,6 +148,9 @@ interface Exports {
   c64w_poke_range(addr: number, len: number): void;
   c64w_queue_key(code: number): number;
   c64w_key_queue_length(): number;
+  c64w_key_event(key: number, down: number): number;
+  c64w_release_keys(): void;
+  c64w_key_held(key: number): number;
   c64w_joystick(port: number, mask: number): void;
   c64w_framebuffer(): number;
   c64w_fb_indexed(): number;
@@ -163,6 +180,11 @@ async function loadDefaultWasm(): Promise<BufferSource> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`could not load ${url.href}: HTTP ${res.status}`);
   return res.arrayBuffer();
+}
+
+function matrixIndex(key: string): number {
+  if (!isC64Key(key)) throw new Error(`${JSON.stringify(key)} is not a C64 key`);
+  return KEY_MATRIX[key];
 }
 
 function checkRoms(roms: Roms): void {
@@ -273,6 +295,20 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
     },
     pendingKeys() {
       return w.c64w_key_queue_length();
+    },
+    keyDown(key) {
+      w.c64w_key_event(matrixIndex(key), 1);
+    },
+    keyUp(key) {
+      w.c64w_key_event(matrixIndex(key), 0);
+    },
+    releaseKeys() {
+      w.c64w_release_keys();
+    },
+    heldKeys() {
+      return (Object.keys(KEY_MATRIX) as C64Key[]).filter(
+        (k) => w.c64w_key_held(KEY_MATRIX[k]) !== 0,
+      );
     },
     setJoystick(port, mask) {
       w.c64w_joystick(port, mask & 0x1f);

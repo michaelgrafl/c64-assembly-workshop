@@ -1,7 +1,7 @@
 // Messages between the UI thread (MachineClient) and the web worker that owns the Machine
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
-import type { CpuState, StopReason } from '../emulator';
+import type { C64Key, CpuState, StopReason } from '../emulator';
 import type { LaunchPlan } from './launch';
 
 export interface MemoryRange {
@@ -74,6 +74,11 @@ export interface Commands {
   restore: { args: { snapshot: Uint8Array }; result: void };
   setBreakpoints: { args: { addrs: number[] }; result: void };
   typeText: { args: { text: string }; result: void };
+  /** Press / release a physical key (Machine.keyDown / keyUp): held until released. */
+  keyDown: { args: { key: C64Key }; result: void };
+  keyUp: { args: { key: C64Key }; result: void };
+  /** Release every held key (e.g. when the screen loses focus). */
+  releaseKeys: { args: object; result: void };
   setJoystick: { args: { port: 1 | 2; mask: number }; result: void };
   /** Replace the memory ranges included in every status. */
   watch: { args: { ranges: MemoryRange[] }; result: void };

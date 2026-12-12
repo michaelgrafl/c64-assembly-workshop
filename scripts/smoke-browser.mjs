@@ -159,6 +159,48 @@ try {
     screenText.includes('PRINT 6*7') && screenText.includes(' 42 '),
     'typing PRINT 6*7 on the C64 keyboard prints 42',
   );
+  // Held keys (T-014): Backspace is DEL, the arrow keys move the cursor.
+  // $D3 = cursor column, $D6 = cursor row ("Mapping the Commodore 64", locations 211 and 214).
+  const cursor = () =>
+    page.evaluate(async () => {
+      const c = globalThis.__c64;
+      const [row] = await c.read(0xd6, 1);
+      const [col] = await c.read(0xd3, 1);
+      const line = [...(await c.read(0x0400 + row * 40, 40))]
+        .map((b) =>
+          (b & 0x7f) >= 1 && (b & 0x7f) <= 26 ? String.fromCharCode(64 + (b & 0x7f)) : ' ',
+        )
+        .join('')
+        .trimEnd();
+      return { row, col, line };
+    });
+  await page.keyboard.type('ab');
+  await page.waitForTimeout(300);
+  const typed = await cursor();
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  const deleted = await cursor();
+  check(
+    typed.line === 'AB' && deleted.line === 'A' && deleted.col === 1,
+    `DEL deletes a typed character: "${typed.line}" → "${deleted.line}", column ${deleted.col}`,
+  );
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  const moved = await cursor();
+  check(
+    moved.row === deleted.row - 2 && moved.col === 3,
+    `cursor keys move the cursor: row ${deleted.row} → ${moved.row}, column 1 → ${moved.col}`,
+  );
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(300);
+  const home = await cursor();
+  check(
+    home.row === 0 && home.col === 0,
+    `HOME homes the cursor (row ${home.row}, column ${home.col})`,
+  );
   await page.getByLabel('Keys').selectOption('joystick');
   await page.locator('canvas.scr').focus();
   await page.keyboard.down('ArrowUp');

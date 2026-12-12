@@ -53,6 +53,7 @@ types):
 | `cpu`, `read`, `readRam`, `readColorRam`, `write` | As on `Machine`. |
 | `snapshot`, `restore` | As on `Machine` (about 256 KB each; transferred, not copied). |
 | `setBreakpoints`, `typeText`, `setJoystick` | As on `Machine`. |
+| `keyDown { key }`, `keyUp { key }`, `releaseKeys` | Hold and release physical C64 keys (`Machine.keyDown` etc.). |
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
 
@@ -85,9 +86,27 @@ warns and the app shows how to fetch them.
 - Audio: browsers start audio only after a user gesture. The app creates its `AudioContext` on the
   first click or key press; before that the samples are dropped. At speeds other than 100% there is
   no sound.
-- Keyboard: when the C64 screen has focus, typed characters go through `Machine.typeText`, so each
-  key is pressed for 2 frames and released for 2 (fast typing queues up). Keys the `typeText` map
-  lacks (DEL, cursor keys, F-keys, RUN/STOP) are not available yet: T-014.
+- Keyboard: when the C64 screen has focus, keys are held on the C64 while they are held in the
+  browser (`keyDown`/`keyUp`; `src/ui/machine/keymap.ts`), so programs that scan the matrix see
+  held keys and the KERNAL's own key repeat works. Browser auto-repeat is ignored. Keys are tracked
+  by `KeyboardEvent.code`, so releasing Shift before a key still releases the right C64 key, and all
+  keys are released when the screen loses focus.
+
+  | Browser key | C64 key |
+  |---|---|
+  | a character | the C64 key that types it, with SHIFT as that character needs (`charToChord`): `a` is A, `A` is SHIFT+A (as on the C64, where unshifted letters show upper case), `"` is SHIFT+2, `:` is unshifted. `£` or `\` is £, `^` is ↑, `_` is ←. |
+  | Shift | SHIFT (left), unless the last key pressed needs SHIFT up or down |
+  | Enter / Backspace / Insert | RETURN / DEL / INST (SHIFT+DEL) |
+  | Arrow keys | CRSR DOWN, CRSR RIGHT; Up and Left add SHIFT |
+  | Home / Shift+Home | HOME / CLR |
+  | Escape / Shift+Escape | RUN/STOP / RUN |
+  | Page Up | RESTORE (RUN/STOP+RESTORE: Escape held, then Page Up) |
+  | F1–F8 | F1, F3, F5, F7; the even ones add SHIFT |
+  | Control / Alt | CTRL / C= (Alt+character holds C= with it) |
+
+  Ctrl+character and Meta (Cmd) combinations go to the browser, and some browser shortcuts cannot
+  be taken over by a page at all. AltGr characters (e.g. `@` on a German layout) are typed as
+  characters.
 - Joystick: with "Keys: Joystick 2" selected, the arrow keys and Space (or Ctrl) drive port 2.
 
 ## Speed
@@ -104,7 +123,8 @@ Playwright's headless Chromium (`scripts/smoke-browser.mjs`; `--dev` uses the de
 `--screenshot <png>` saves a screenshot after the first pause). It checks: boot in the worker,
 Assemble & run of the lesson 2.3 program, the gutter, the filled top row, that the registers and
 the memory view after Pause equal what the machine reports, Step, canvas pixels, audio sample
-rate, 50 Hz pacing, typing on the C64 keyboard, joystick port 2, and no page errors.
+rate, 50 Hz pacing, typing on the C64 keyboard, DEL, the cursor keys and HOME, joystick port 2,
+and no page errors.
 
 The browser is installed project-locally, once: `npm run browser:install` (into
 `.toolchain/ms-playwright`, gitignored). It is not part of `npm test`.

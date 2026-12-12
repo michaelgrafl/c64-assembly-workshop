@@ -61,3 +61,17 @@ describe('MachineHost pacing', () => {
     expect(statuses.at(-1)!.cpu).toEqual(paused.cpu);
   });
 });
+
+describe('MachineHost keyboard', () => {
+  it('holds keys through keyDown / keyUp / releaseKeys', () => {
+    const { host } = setup();
+    host.handle({ op: 'keyDown', key: 'A' });
+    host.handle({ op: 'keyDown', key: 'SHIFT_LEFT' });
+    expect(machine.heldKeys()).toEqual(['A', 'SHIFT_LEFT']);
+    machine.runFrames(2);
+    host.handle({ op: 'keyUp', key: 'A' });
+    expect(machine.heldKeys()).toEqual(['SHIFT_LEFT']);
+    host.handle({ op: 'releaseKeys' });
+    expect(machine.heldKeys()).toEqual([]);
+  });
+});

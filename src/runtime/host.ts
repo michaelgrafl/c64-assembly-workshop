@@ -145,6 +145,15 @@ export class MachineHost {
       case 'typeText':
         m.typeText(cmd.text);
         return undefined;
+      case 'keyDown':
+        m.keyDown(cmd.key);
+        return undefined;
+      case 'keyUp':
+        m.keyUp(cmd.key);
+        return undefined;
+      case 'releaseKeys':
+        m.releaseKeys();
+        return undefined;
       case 'setJoystick':
         m.setJoystick(cmd.port, cmd.mask);
         return undefined;
