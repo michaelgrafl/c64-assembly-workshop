@@ -1,7 +1,7 @@
 ---
 id: T-021
 title: Show quiz questions in the course pane
-status: review
+status: done
 depends: [T-007]
 decisions: [ADR-0011]
 ---
@@ -116,3 +116,6 @@ starter showed failing checks, a hint and copied a 2829-character export; no pag
 
 Open: the debugger merge (T-006) touches `Workbench.tsx` and `smoke-browser.mjs` as well; this
 merge left `Workbench.tsx` as T-021 wrote it (no conflict) and kept the smoke script a union.
+
+### 2026-12-12 orchestrator
+Integration branch merged to main without conflicts. On main, with local 64tass: `npm test` 948 passed, 0 failed, 0 skipped; lint, typecheck, format check, build pass. The start-up crash is gone. Browser test not yet re-run on main (planned after the debugger lands). Done.
