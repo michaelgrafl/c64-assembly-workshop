@@ -58,9 +58,9 @@ const toHex = (d: ArrayLike<number>) =>
 const fromHex = (h: string) =>
   Array.from({ length: CHAR_BYTES }, (_, i) => parseInt(h.slice(i * 2, i * 2 + 2), 16) || 0);
 
-/** A new set: blue background and light blue characters as the C64 starts up, red, dark grey. */
+/** A new set: blue background, white characters, red and dark grey for multicolour. */
 function newSet(name: string): CharsetDrawing {
-  return { name, colours: [6, 2, 11, 14], chars: [] };
+  return { name, colours: [6, 2, 11, 1], chars: [] };
 }
 
 const coloursOf = (s: CharsetDrawing): CharColours => ({

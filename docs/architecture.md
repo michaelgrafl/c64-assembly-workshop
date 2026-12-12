@@ -90,6 +90,7 @@ export interface Machine {
   read(addr: number, length: number): Uint8Array;  // CPU view, no side effects (read-to-clear regs stay)
   readRam(addr: number, length: number): Uint8Array;
   readColorRam(): Uint8Array;                      // 1 KB, low nibbles meaningful
+  readVic(addr: number, length: number): Uint8Array; // as the VIC-II sees it: RAM, char ROM at $1000/$9000 (T-075)
   write(addr: number, bytes: Uint8Array): void;    // like CPU stores, I/O side effects included
   written(addr: number, length: number): Uint8Array; // 1 where the CPU stored since clearWritten (T-015)
   clearWritten(): void;
@@ -174,7 +175,7 @@ export class MachineClient {
 }
 export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
-// cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
+// cpu, read, readRam, readColorRam, readVic, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
 // stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041).
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
@@ -469,9 +470,13 @@ in jsdom with a fake status). What the next tool author needs to know:
   step arrives one status later; a test or smoke check must wait for it. Ask for nothing in views
   that do not show the machine (the sprite editor's Draw and Bytes views watch nothing).
 - `m.read` (what the worker watches) is the CPU's view, without side effects. Where the VIC-II
-  sees something else (the character ROM at $1000-$1FFF in banks 0 and 2) say so in the view.
-- The C64's 16 colours as CSS: `C64_COLOURS` in `sprites/model.ts`, checked against the
-  emulator's `palette()`. Import it from there.
+  sees something else (the character ROM at $1000-$1FFF in banks 0 and 2, RAM under I/O and the
+  ROMs) either say so in the view (the sprite editor, T-121) or read it with the `readVic`
+  command (T-075: `Machine.readVic`, RAM plus the character ROM at $1000 and $9000, as chips'
+  `mem_vic` maps it), as the character-set editor does after each status while its live view is
+  open.
+- The C64's 16 colours as CSS: `C64_COLOURS` in `shared/colours.ts`, checked against the
+  emulator's `palette()`.
 - Insert text at the editor's cursor: `insertAtCursor(text)` (`src/ui/editor/insert.ts`) returns
   `'inserted'`, `'read-only'` (a library file is open) or `'no-editor'`; the editor registers
   itself. Text goes in as whole lines and is selected.
@@ -479,6 +484,22 @@ in jsdom with a fake status). What the next tool author needs to know:
   of its own at the end of the file), so export and import carry it. Write it with
   `progressStore.update` (synchronous), read it with `useProgress`.
 - Adding a tab changes the tab list `scripts/smoke-tools.mjs` and `ToolTabs.test.tsx` expect.
+
+**Shared by the drawing tools (T-075), `src/ui/tools/shared/`.** The character-set editor
+(`src/ui/tools/charset/`, the "Characters" tab) is built from the sprite editor's parts, moved here:
+`bits.ts` (pixels of a picture stored as the VIC-II reads it: rows of bytes, bit pairs in
+multicolour; edits and one-pixel shifts that wrap), `source.ts` (number formats, labels from the
+learner's names, `assemblePasted` for text pasted back in), `vic.ts` (`VIC_REGS`, `CIA2_PORTS`,
+the bank from `$DD00`, where the VIC-II sees the character ROM), `colours.ts`, `PixelGrid.tsx`
+(the grid with click, drag, right-button erase and the keyboard cursor, plus the edit buttons),
+`parts.tsx` (the view switch, the drawing picker, the pens with preview colours, copy and insert
+at the cursor) and `useDrawingList.ts` (a list of drawings in progress with Undo). The character
+set's own parts: `charset/model.ts` (the 8 bytes of a character, the source of a set of edited
+characters, reading it back, the set's address from `$D018` and the bank) and `CharsetTool.tsx`.
+Its sets are `Progress.charsets` (docs/progress-format.md). Its Draw and Bytes views watch
+nothing; the character ROM a new character starts from is read once with `readVic` ($1000,
+4 KB) and kept; "In the C64" watches `$D000-$D02E` and `$DD00-$DD02` and reads the 2 KB the
+VIC-II uses with `readVic` after each status, one call at a time.
 
 ### Copy for AI chat (T-008)
 

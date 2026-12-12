@@ -777,11 +777,15 @@ function cleanCharsets(v: unknown): CharsetDrawing[] | undefined {
       if (!isObj(ch) || typeof ch.bytes !== 'string' || !/^[0-9a-f]{16}$/i.test(ch.bytes)) continue;
       const code = ch.code;
       if (typeof code !== 'number' || !Number.isInteger(code) || code < 0 || code > 255) continue;
-      chars.set(code, { code, multicolour: ch.multicolour === true, bytes: ch.bytes.toLowerCase() });
+      chars.set(code, {
+        code,
+        multicolour: ch.multicolour === true,
+        bytes: ch.bytes.toLowerCase(),
+      });
     }
     out.push({
       name: typeof s.name === 'string' ? s.name.slice(0, 40) : 'chars',
-      colours: [colour(0, 6), colour(1, 2), colour(2, 11), colour(3, 14)],
+      colours: [colour(0, 6), colour(1, 2), colour(2, 11), colour(3, 1)],
       chars: [...chars.values()].sort((a, b) => a.code - b.code),
     });
   }

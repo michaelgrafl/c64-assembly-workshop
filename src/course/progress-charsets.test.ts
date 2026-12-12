@@ -50,7 +50,7 @@ describe('character sets in progress', () => {
     expect(p.charsets).toEqual([
       {
         name: 'chars',
-        colours: [3, 2, 11, 14],
+        colours: [3, 2, 11, 1],
         chars: [
           { code: 0x10, multicolour: true, bytes: '01'.repeat(8) },
           { code: 0x41, multicolour: false, bytes: 'bb'.repeat(8) },

@@ -1885,6 +1885,7 @@ textarea.copy-text {
   flex: none;
 }
 .chargrid {
+  width: max-content;
   grid-template-columns: repeat(8, 20px);
   grid-auto-rows: 20px;
 }
@@ -1943,6 +1944,14 @@ textarea.copy-text {
 .charset .stripadd {
   flex: none;
   padding: 2px 8px;
+}
+.charset .pens legend {
+  /* the group keeps its name; the pens say what they are, and the room is short */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .charmode {
   display: flex;

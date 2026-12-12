@@ -80,7 +80,7 @@ describe('picking characters', () => {
       },
     ]);
     expect(screen.getByTestId('char-grid')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/Added screen code \$01/);
+    expect(screen.getByRole('status').textContent).toMatch(/Added \$01 from ROM set 1/);
   });
 
   it('ROM set 2 is the second 2 KB; codes from $80 are on the second page', async () => {
