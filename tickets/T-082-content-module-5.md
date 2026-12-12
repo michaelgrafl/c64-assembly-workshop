@@ -1,7 +1,7 @@
 ---
 id: T-082
 title: Write module 5: time and input, a paddle at 50 Hz
-status: todo
+status: in-progress
 depends: [T-081, T-070]
 decisions: [ADR-0003, ADR-0011]
 ---

@@ -51,7 +51,6 @@ describe('course map', () => {
     expect(cards).toHaveLength(12);
     const unwritten = [...cards].filter((c) => c.getAttribute('data-status') === 'unwritten');
     expect(unwritten.map((c) => c.getAttribute('data-module'))).toEqual([
-      '5',
       '6',
       'pong',
       '7',
