@@ -32,10 +32,13 @@ content/
 ---
 title: Indexing with X
 predictions: [...]       # optional, see Predictions
-exercises:               # at least one of run, modify, make
+exercises:               # at least one of run, modify, make (optional in a quiz-only lesson)
   run: {...}
   modify: {...}
   make: {...}
+quiz:                    # optional, see Questions
+  recall: [...]
+review: [...]            # optional, see Questions
 ---
 
 ## Recall
@@ -59,6 +62,9 @@ order. A lesson may leave steps out, but:
 - each exercise needs its section (the section holds the task text), and each of the `Run`,
   `Modify` and `Make` sections needs its exercise;
 - `## Predict` and `predictions` come together, and predictions need a `run` exercise;
+- `quiz` questions for a step need that step's section;
+- a lesson with a `quiz` may leave out `exercises` altogether: a lesson with nothing to run, such
+  as number practice (`content/module-0/0.1-hex-and-binary`);
 - use `###` and deeper for headings inside a step; `#` and unknown `##` headings are errors;
 - nothing but blank lines may come before the first step heading.
 
@@ -122,7 +128,10 @@ when the program returned to BASIC, or when its frames ran out.
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
 | `uses` | `instruction` | The learner's file contains the instruction (any addressing mode). | `your program never uses dex` |
 | `avoids` | `instruction` | The learner's file does not contain it. | `lines 6 and 12 use inx` |
-| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register` or `flag` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E, expected $02` |
+| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E, expected $02` |
+| `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
+| `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
+| `ink` | `range`, `equals`, `blank`? | Every cell of screen memory in `range` ($0400–$07E7) that does not hold `blank` (default `$20`, space) has colour `equals` (0–15) in colour RAM. Passes when there are no characters at all, so pair it with a `count` or `text` check. | `1 of 2 characters has the wrong colour; $0401 (row 0, column 1) is $0E (light blue), expected $07 (yellow)` |
 
 Details:
 
@@ -197,6 +206,51 @@ measure when the `run` starter is run like its checks:
 The content tests check every `answer` against the machine. Write the answer the way the app
 should show values: `$28` shows hex, `40` decimal (`formatAnswer`). `explain` is shown after the
 learner compares their guess with the machine's value.
+
+## Questions
+
+Questions are answered without running anything. `quiz` holds questions shown at the end of a
+step's text, keyed by step: `recall` for the Recall step's questions on earlier lessons, `learn`
+for practice while learning, and so on. `review` is the lesson's **review bank**: questions on its
+opcodes, flags and addresses for the spaced review queue (T-009). The content tests require at
+least three review questions per lesson.
+
+```yaml
+quiz:
+  recall:
+    - id: c8                       # unique within the lesson, quiz and review together
+      question: What is `$C8` in decimal?
+      answer: 200
+      notation: decimal            # the learner must answer in decimal
+      explain: C is 12, so ...     # optional, shown after answering
+review:
+  - id: border
+    question: Which address holds the border colour?
+    answer: $d020                  # a number: any notation counts ($d020, 53280)
+  - id: bne
+    question: '`bne` branches when the Z flag is …'
+    choices: [set, clear]          # multiple choice; answer is one of the choices
+    answer: clear
+  - id: tax
+    question: Which instruction copies A into X?
+    answer: tax                    # text: case and spacing do not matter
+  - id: store-border
+    question: Write the instruction that stores A in the border colour register.
+    answer: [sta $d020, sta 53280] # text with several accepted answers
+```
+
+The kind of answer follows from the keys: `choices` makes it multiple choice; a list of texts, or
+a text that is not a number, makes it a text answer; otherwise it is a number. Numbers are written
+as in checks (quote binary: `'%00001111'`). With `notation` (`hex`, `decimal` or `binary`) the
+learner must write the number that way, with or without the `$` or `%`; without it, `$28`, `40`
+and `%101000` are all right. `checkAnswer(question, input)` judges an answer and `answerText` gives
+the right one as the app should show it (hex when written with `$`, as for predictions). The model
+is `Question` in `src/course/questions.ts`; in a parsed lesson, `lesson.quiz[step]` and
+`lesson.review` (empty when absent).
+
+Quiz answers are not measured on the machine. Keep them to facts that a lesson's text cites or
+that `src/course/facts-modules-0-2.test.ts` (and the other facts tests) check against the
+emulator.
 
 ## How a program is run
 

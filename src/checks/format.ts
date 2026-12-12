@@ -26,6 +26,7 @@ export function plural(n: number, word: string): string {
 }
 
 export const SCREEN_START = 0x0400;
+export const SCREEN_END = 0x07e7;
 export const COLOR_RAM_START = 0xd800;
 const SCREEN_CELLS = 1000;
 
@@ -57,4 +58,46 @@ export function parseNumber(value: unknown): number | null {
   if ((m = /^%([01]+)$/.exec(s))) return parseInt(m[1]!, 2);
   if ((m = /^([0-9]+)$/.exec(s))) return parseInt(m[1]!, 10);
   return null;
+}
+
+/**
+ * The 16 colours by number (C64 Programmer's Reference Guide, "Screen colour memory table" / C64-Wiki
+ * "Color", https://www.c64-wiki.com/wiki/Color).
+ */
+export const COLOUR_NAMES: readonly string[] = [
+  'black',
+  'white',
+  'red',
+  'cyan',
+  'purple',
+  'green',
+  'blue',
+  'yellow',
+  'orange',
+  'brown',
+  'light red',
+  'dark grey',
+  'grey',
+  'light green',
+  'light blue',
+  'light grey',
+];
+
+/** `$07 (yellow)`: a colour number and its name (only the low 4 bits count). */
+export function colourText(n: number): string {
+  return `${hex2(n & 0x0f)} (${COLOUR_NAMES[n & 0x0f]})`;
+}
+
+/**
+ * How a screen code looks in the C64's default (upper case and graphics) character set, for
+ * messages: `@`, `A`-`Z`, `[ £ ] ↑ ←`, and space to `?` as in ASCII (screen code table,
+ * https://sta.c64.org/cbm64scr.html). Anything else is written as `{$51}`.
+ */
+export function screenCodeText(code: number): string {
+  if (code === 0x00) return '@';
+  if (code >= 0x01 && code <= 0x1a) return String.fromCharCode(0x40 + code);
+  const extra: Record<number, string> = { 0x1b: '[', 0x1c: '£', 0x1d: ']', 0x1e: '↑', 0x1f: '←' };
+  if (extra[code] !== undefined) return extra[code];
+  if (code >= 0x20 && code <= 0x3f) return String.fromCharCode(code);
+  return `{${hex2(code)}}`;
 }

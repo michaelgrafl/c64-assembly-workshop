@@ -12,3 +12,12 @@ export {
   type Measured,
 } from './exercise';
 export { DIAGNOSTIC_CODES } from './diagnostic-codes';
+export {
+  NOTATIONS,
+  answerText,
+  checkAnswer,
+  readNumber,
+  type Answer,
+  type Notation,
+  type Question,
+} from './questions';

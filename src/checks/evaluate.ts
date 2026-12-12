@@ -2,7 +2,16 @@
 // each result in words a learner can act on.
 import type { AssembleResult } from '../assembler';
 import { CYCLES_PER_FRAME } from '../emulator';
-import { describeAddress, groupDigits, hex2, hex4, plural, rangeText } from './format';
+import {
+  colourText,
+  describeAddress,
+  groupDigits,
+  hex2,
+  hex4,
+  plural,
+  rangeText,
+  screenCodeText,
+} from './format';
 import { STUB_FILE, assembleProgram, emitsAt } from './program';
 import type { ProgramRunner, RunRecord, State } from './runner';
 import {
@@ -78,8 +87,32 @@ function describeCondition(c: Condition): string {
       return `${c.register.toUpperCase()} == ${hex2(c.equals)}`;
     case 'flag':
       return `${c.flag.toUpperCase()} ${c.set ? 'set' : 'clear'}`;
+    case 'text':
+      return `${rangeText(c.at, c.at + c.codes.length - 1)} reads "${c.codes.map(screenCodeText).join('')}"`;
+    case 'count': {
+      const values = rangeText8(c.values);
+      const bound =
+        c.min !== undefined && c.max !== undefined
+          ? c.min === c.max
+            ? `exactly ${c.min}`
+            : `${c.min} to ${c.max}`
+          : c.min !== undefined
+            ? `at least ${c.min}`
+            : `at most ${c.max!}`;
+      return `${bound} of ${rangeText(c.range.start, c.range.end)} hold ${values}`;
+    }
+    case 'ink':
+      return `characters in ${rangeText(c.range.start, c.range.end)} are ${colourText(c.colour)}`;
   }
 }
+
+/** `$01–$1A`, or `$20` for a single value. */
+function rangeText8(r: { start: number; end: number }): string {
+  return r.start === r.end ? hex2(r.start) : `${hex2(r.start)}–${hex2(r.end)}`;
+}
+
+/** Colour RAM ($D800–$DBE7) cell that holds the colour of a screen cell. */
+const COLOUR_OF = 0xd800 - 0x0400;
 
 /** `$D800 (row 0, column 0)`, or for a run of cells `$0428–$044F (row 1, columns 0–39)`. */
 function where(start: number, end = start): string {
@@ -172,6 +205,49 @@ export function evaluateCondition(c: Condition, state: State, start: Uint8Array)
       return set === c.set
         ? null
         : `${FLAG_NAMES[c.flag]} is ${set ? 'set' : 'clear'}, expected ${c.set ? 'set' : 'clear'}`;
+    }
+    case 'text': {
+      const got = Array.from(state.memory.subarray(c.at, c.at + c.codes.length));
+      const wrong: Diff[] = [];
+      got.forEach((b, i) => {
+        if (b !== c.codes[i]) wrong.push({ addr: c.at + i, a: c.codes[i]!, b });
+      });
+      if (wrong.length === 0) return null;
+      const end = c.at + c.codes.length - 1;
+      const reads = `${where(c.at, end)} reads "${got.map(screenCodeText).join('')}", expected "${c.codes.map(screenCodeText).join('')}"`;
+      const listed = describeDiffs(
+        wrong,
+        (d, place, many) =>
+          `${place} ${many ? 'are all' : 'is'} ${hex2(d.b)}, expected ${hex2(d.a)}`,
+      );
+      return `${reads}; ${listed}`;
+    }
+    case 'count': {
+      let n = 0;
+      for (let addr = c.range.start; addr <= c.range.end; addr++) {
+        const v = state.memory[addr]! & (c.mask ?? defaultMask(addr));
+        if (v >= c.values.start && v <= c.values.end) n++;
+      }
+      if ((c.min === undefined || n >= c.min) && (c.max === undefined || n <= c.max)) return null;
+      const want = c.min !== undefined && n < c.min ? `at least ${c.min}` : `at most ${c.max ?? 0}`;
+      return `${where(c.range.start, c.range.end)}: ${n} ${n === 1 ? 'cell holds' : 'cells hold'} ${rangeText8(c.values)}, expected ${want}`;
+    }
+    case 'ink': {
+      const wrong: Diff[] = [];
+      let characters = 0;
+      for (let addr = c.range.start; addr <= c.range.end; addr++) {
+        if (state.memory[addr] === c.blank) continue;
+        characters++;
+        const colour = state.memory[addr + COLOUR_OF]! & 0x0f;
+        if (colour !== c.colour) wrong.push({ addr, a: c.colour, b: colour });
+      }
+      if (wrong.length === 0) return null;
+      const listed = describeDiffs(
+        wrong,
+        (d, place, many) =>
+          `${place} ${many ? 'are' : 'is'} ${colourText(d.b)}, expected ${colourText(d.a)}`,
+      );
+      return `${wrong.length} of ${plural(characters, 'character')} ${wrong.length === 1 ? 'has' : 'have'} the wrong colour; ${listed}`;
     }
   }
 }

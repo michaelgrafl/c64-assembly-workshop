@@ -1,6 +1,7 @@
 // The lesson model. The file format is documented in docs/lesson-format.md.
 import type { DiagnosticCode } from '../assembler';
 import type { CheckSpec, Flag, Register, RunOptions } from '../checks';
+import type { Question } from './questions';
 
 /** The lesson loop, in order (docs/design.md, "Teaching method"). */
 export const STEPS = ['recall', 'learn', 'predict', 'run', 'modify', 'make'] as const;
@@ -73,8 +74,16 @@ export interface Lesson {
   dir: string;
   /** Markdown of each step present, in lesson-loop order. */
   sections: { step: Step; markdown: string }[];
+  /** Empty only in a lesson without a program to run, which then has a quiz. */
   exercises: Partial<Record<ExerciseStep, Exercise>>;
   predictions: Prediction[];
+  /**
+   * Questions answered without running anything, shown at the end of a step's text (e.g. recall
+   * questions in Recall, conversion practice in Learn). Empty when the lesson has none.
+   */
+  quiz: Partial<Record<Step, Question[]>>;
+  /** The lesson's review bank: questions for spaced recall (T-009). Empty when there are none. */
+  review: Question[];
   /** Every `.asm` file in the lesson directory, by name relative to it. */
   files: Record<string, string>;
 }
