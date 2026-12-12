@@ -1,7 +1,7 @@
 ---
 id: T-080
 title: Write module 3: arithmetic, and the score counter
-status: review
+status: done
 depends: [T-010, T-040, T-041]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -96,3 +96,10 @@ Open:
   and the harness does not catch it.
 - Quiz and review answers are not machine-measured; they restate facts tested above.
 - No human has worked through module 3.
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts. Read lesson 3.6's Learn step: sound, in the voice of modules 0 to
+2, facts tested or cited. On main: 1142 tests pass with none skipped, lint, typecheck, format check
+and build pass, `npm run test:browser` passes and the lesson walk completes all 19 lessons with 0
+notes (slow under load: more than 10 minutes). Done. Follow-up: T-090, given to the module 4 agent.
