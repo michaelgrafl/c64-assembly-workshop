@@ -1,7 +1,7 @@
 ---
 id: T-074
 title: Sprite editor
-status: review
+status: done
 depends: [T-079]
 decisions: []
 ---
@@ -128,3 +128,9 @@ The learner draws a sprite and gets the bytes for their program, and can see the
     sprite editor's included.
   - `node scripts/walk-lessons.mjs`: 19 lessons, 0 notes.
   - New ticket: T-121 (read memory as the VIC-II sees it, for the live view).
+
+### 2026-12-12 orchestrator
+
+Merged to main (conflicts with tickets built in parallel resolved as unions; see the merge commit).
+On main: 1394 tests pass with none skipped, lint, typecheck, format check and build pass,
+`npm run test:browser` passes and the lesson walk completes all 24 lessons with 0 notes. Done.

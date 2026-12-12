@@ -1,7 +1,7 @@
 ---
 id: T-073
 title: Project lessons: a brief, milestones with tests, no step-by-step
-status: review
+status: done
 depends: [T-070, T-071]
 decisions: [ADR-0011, ADR-0003]
 ---
@@ -89,3 +89,10 @@ Open:
   measure a 300-frame milestone in the browser.
 - `checkSolution(lesson, 'make')` on a project is meaningless (relative includes from `<id>/`);
   nothing calls it for projects, the harness uses `checkMilestoneSolution`.
+
+### 2026-12-12 orchestrator
+
+Merged to main (conflicts with tickets built in parallel resolved as unions; see the merge commit).
+On main: 1394 tests pass with none skipped, lint, typecheck, format check and build pass,
+`npm run test:browser` passes and the lesson walk completes all 24 lessons with 0 notes. Done.
+ADR-0021 read and accepted. Follow-ups: T-114, T-115, T-116 (in flight).

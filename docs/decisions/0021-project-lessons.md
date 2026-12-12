@@ -1,7 +1,7 @@
 ---
 id: ADR-0021
 title: A project is a lesson with a brief and milestones; one set of files, tests per milestone
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-073 (proposal)
 ---

@@ -65,17 +65,24 @@ platform tickets run beside them when their files are disjoint.
 | 7    | T-088 (Breakout), then T-089 (final pass)                                                              |
 
 **Done since the plan was written (2026-12-12):** T-061, T-024, T-070 (ADR-0018), T-079, T-060,
-T-080 (module 3: six lessons, 3.1 to 3.6), T-072, T-095, T-071 (ADR-0019). Open follow-ups: T-064
-(narrow editor gutters, low priority).
+T-080 (module 3), T-072, T-095, T-071 (ADR-0019), T-081 (module 4), T-090, T-066, T-073 (ADR-0021),
+T-100, T-074 (sprite editor). Open follow-ups not yet assigned: T-064 (narrow editor gutters), T-121
+(sprite data in the character-ROM window), both low priority.
 
-**In flight:** T-081 (module 4, with T-090), T-073 (project lessons, with T-100; may propose
-ADR-0021), T-066 (joystick keys per exercise), T-074 (sprite editor; may propose ADR-0022). Next:
-T-082 (module 5) after T-081 and T-066; T-076, T-075, T-077 (tools) as slots free up; T-078, T-012.
+**In flight:** T-082 (module 5), T-076 (raster view, with T-109 "step out"; may propose ADR-0023),
+the project follow-ups T-116, T-114, T-115 (one agent), T-075 (character-set editor). Next: T-077
+(sound and SID view), T-083 (module 6) after T-082, T-084 (Pong) after T-083 and the follow-ups,
+T-078, T-012.
 
-Every UI branch adds a line to `scripts/smoke-browser.mjs`, so each merge conflicts there: resolve
-as a union. The machine is heavily loaded with four agents (load 15 on 4 cores): the full check
-run takes more than 10 minutes, so run it in the background. On `main` now: 1235 tests, 19 lessons
-walked with 0 notes, all checks green.
+Notes for whoever writes later content: `plot` uses `$02` and `$FB`-`$FD`, only `$FE` is free in
+zero page (see `content/README.md`); code blocks in lesson text must stay under about 37 characters
+wide; ADR-0020 and ADR-0022 were reserved and not used.
+
+Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at the end of
+`app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
+append the other side's added block; git interleaves them badly). The machine is heavily loaded with
+four agents: the full check run takes more than 10 minutes, so run it in the background. On `main`
+now: 1394 tests, 24 lessons walked with 0 notes, all checks green.
 
 ## How the work is run
 
@@ -93,7 +100,7 @@ walked with 0 notes, all checks green.
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-124, ADR-0023.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-138, ADR-0024.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run

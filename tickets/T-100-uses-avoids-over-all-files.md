@@ -1,7 +1,7 @@
 ---
 id: T-100
 title: The `uses` and `avoids` checks look at every file of the learner's, not only the entry
-status: review
+status: done
 depends: [T-071]
 decisions: [ADR-0011, ADR-0019]
 ---
@@ -46,3 +46,9 @@ look only at the entry file (the starter), so a learner who writes the loop in `
   prettier on the changed files pass.
 - Open: ADR-0019's consequence "`uses` and `avoids` still look at the entry file only" is now out of
   date; the orchestrator may note that when accepting it (I left the ADR text alone).
+
+### 2026-12-12 orchestrator
+
+Merged to main (conflicts with tickets built in parallel resolved as unions; see the merge commit).
+On main: 1394 tests pass with none skipped, lint, typecheck, format check and build pass,
+`npm run test:browser` passes and the lesson walk completes all 24 lessons with 0 notes. Done.
