@@ -26,9 +26,11 @@ export const SYNC_BUDGET_CYCLES = 3 * CYCLES_PER_FRAME;
  *   go, unless it reaches a breakpoint or a line of the learner's source.
  * - `over`: like `into`, but a `jsr` runs until the subroutine has returned.
  * - `source`: run until the CPU reaches an instruction that has a source line.
+ * - `return`: run until the program's last `rts` (the one that pops the return address of BASIC's
+ *   SYS) is the next instruction, or the program has returned some other way (T-041).
  * - `step`: Machine.step() as is (protocol `step`); `frame`: protocol `stepFrame`.
  */
-export type MoveKind = 'into' | 'over' | 'source' | 'step' | 'frame';
+export type MoveKind = 'into' | 'over' | 'source' | 'return' | 'step' | 'frame';
 
 export interface MoveInfo {
   kind: MoveKind;
@@ -180,10 +182,34 @@ export function isInterruptEntry(
   return (lo | (hi << 8)) === before.pc;
 }
 
+/** The return address and stack pointer after the program's final `rts` (host.ts). */
+export interface ProgramReturn {
+  pc: number;
+  sp: number;
+}
+
+/**
+ * Is the CPU about to execute the program's final `rts`, or past it? SYS pushes its return
+ * address - 1 and the program's first instruction runs with SP two below `exit.sp`; the `rts`
+ * that pops that address is the one executed with SP = exit.sp - 2. (An interrupt or a jsr pushes
+ * more, so an `rts` inside them runs with a lower SP.) Also true once the CPU is at the return
+ * address with SP = exit.sp: the program returned by some other route.
+ */
+export function atExit(
+  cpu: Pick<CpuState, 'pc' | 'sp'>,
+  exit: ProgramReturn,
+  read: (addr: number) => number,
+): boolean {
+  if (cpu.pc === exit.pc && cpu.sp === exit.sp) return true;
+  return cpu.sp === ((exit.sp - 2) & 0xff) && read(cpu.pc) === 0x60;
+}
+
 // ---------------------------------------------------------------------------------------------
 
 interface Goal {
-  kind: 'into' | 'over' | 'source';
+  kind: 'into' | 'over' | 'source' | 'return';
+  /** `return`: where the program's final rts goes. */
+  exit: ProgramReturn | null;
   /** Stop when PC and SP are back to these: after a jsr (over) or an interrupt (into). */
   ret: { pc: number; sp: number } | null;
   /** `ret` was set by an interrupt during `into`: once back, execute the instruction itself. */
@@ -213,6 +239,8 @@ export class Debugger {
   private breakpoints = new Set<number>();
   private source = new Set<number>();
   private pending: Pending | null = null;
+  /** Called with the CPU state after every instruction (or interrupt entry) the debugger steps. */
+  onStep: ((cpu: CpuState) => void) | null = null;
 
   private history: HistoryEntry[] = [];
   private historyBytes = 0;
@@ -280,11 +308,16 @@ export class Debugger {
    * Start a move. Runs up to `budget` cycles now; returns what it did, or null if it has not
    * reached its goal yet and must be continued with `continue` (from the host's real-time tick).
    */
-  start(kind: Goal['kind'], budget = SYNC_BUDGET_CYCLES): MoveInfo | null {
+  start(
+    kind: Goal['kind'],
+    budget = SYNC_BUDGET_CYCLES,
+    exit: ProgramReturn | null = null,
+  ): MoveInfo | null {
     const m = this.m;
     const cpu = m.cpu();
+    if (kind === 'return' && !exit) throw new Error('a return move needs the return address');
     this.noteGap(cpu.cycles);
-    const goal: Goal = { kind, ret: null, afterIrq: false };
+    const goal: Goal = { kind, exit, ret: null, afterIrq: false };
     if (kind === 'over' && m.read(cpu.pc, 1)[0] === 0x20) {
       goal.ret = { pc: (cpu.pc + 3) & 0xffff, sp: cpu.sp };
     }
@@ -328,6 +361,7 @@ export class Debugger {
       const irq = isInterruptEntry(c0, c1, (a) => m.read(a, 1)[0]!);
       interrupts = irq ? 1 : 0;
       this.pushTrace(irq ? 'irq' : 'insn', c0.pc, bytes, c1, c1.cycles - c0.cycles);
+      this.onStep?.(c1);
     } else {
       this.pushTrace('gap', c0.pc, bytes, c1, c1.cycles - c0.cycles);
     }
@@ -380,6 +414,7 @@ export class Debugger {
       const irq = r !== 'jam' && isInterruptEntry(c0, c1, stack);
       this.pushTrace(irq ? 'irq' : 'insn', c0.pc, bytes, c1, c1.cycles - c0.cycles);
       if (r === 'jam') return 'jam';
+      this.onStep?.(c1);
       if (irq) {
         p.interrupts++;
         if (g.kind === 'into' && !g.ret) {
@@ -402,6 +437,7 @@ export class Debugger {
       if (g.kind === 'into' && !g.ret) return 'goal';
       if (this.breakpoints.has(c1.pc)) return 'breakpoint';
       if ((g.kind === 'source' || g.afterIrq) && this.source.has(c1.pc)) return 'goal';
+      if (g.exit && atExit(c1, g.exit, (a) => m.read(a, 1)[0]!)) return 'goal';
       c0 = c1;
     }
     return 'budget';

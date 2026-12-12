@@ -3,7 +3,12 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CpuState } from '../../emulator';
 import { MEM_CHANGED, MEM_WRITTEN, type MachineStatus } from '../../runtime/protocol';
-import { machineSummary, pausedPictureText } from '../panes/MachinePane';
+import {
+  canRunToReturn,
+  lastMoveText,
+  machineSummary,
+  pausedPictureText,
+} from '../panes/MachinePane';
 import { bytesAt, parseAddress } from './format';
 import { MemoryView } from './MemoryView';
 import { Registers } from './Registers';
@@ -123,6 +128,28 @@ describe('helpers', () => {
     expect(machineSummary(s)).toBe('paused at $081C');
     expect(machineSummary({ ...s, stop: 'breakpoint' })).toBe('breakpoint at $081C');
     expect(machineSummary({ ...s, running: true, fps: 50.1 })).toBe('running · 50.1 fps');
+  });
+
+  it('offers To rts only while a launched program has started and not returned (T-041)', () => {
+    const s = { running: false, stop: 'entry', cpu: cpu(), fps: 0 } as unknown as MachineStatus;
+    expect(machineSummary(s)).toBe('paused at $081C');
+    expect(canRunToReturn({ ...s, program: null })).toBe(false);
+    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: null, returned: false } })).toBe(
+      false,
+    );
+    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: false } })).toBe(
+      true,
+    );
+    expect(canRunToReturn({ ...s, program: { entry: 0x810, sp: 0xf6, returned: true } })).toBe(
+      false,
+    );
+    const moved = {
+      ...s,
+      debug: {
+        lastMove: { kind: 'return', stop: 'step', cycles: 14, instructions: 5, interrupts: 0 },
+      },
+    } as unknown as MachineStatus;
+    expect(lastMoveText(moved)).toBe('last to rts: 14 cycles, 5 instructions');
   });
 
   it('says where the beam is while paused (T-022)', () => {

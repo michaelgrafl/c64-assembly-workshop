@@ -222,14 +222,16 @@ way.
 
 Your program is over in a tiny fraction of a second. Then BASIC carries on, and it uses A, X and
 Y too, so after a plain run the register boxes show BASIC's values, not yours. To see what your
-program leaves behind, stop the C64 just before it returns, with a **breakpoint**:
+program leaves behind, start it paused and stop it just before it returns:
 
-1. Click the line number of `rts` (line 7). A red dot appears in front of it.
-2. Press **Assemble & run**. The C64 stops just before it runs `rts`: the line is highlighted, and
-   the register boxes show what your program left in A, X and Y.
+1. Press **❚▶ Step** at the top of the editor, right of Assemble & run (its full name is
+   _Assemble & step_). It assembles and starts your program, but pauses before the first
+   instruction: `lda #$05` (line 4) is highlighted.
+2. Press **To rts** under the C64 screen. The program runs on and stops just before `rts`, the
+   instruction that returns to BASIC: that line is highlighted, and the register boxes show what
+   your program left in A, X and Y.
 
 Compare them with your predictions. Then press ▶ under the C64 screen to let the program finish.
-(Click the line number again to remove the breakpoint.)
 
 Last, type `$0810` into the address box above the memory view and press Enter: the bytes there are
 your program.

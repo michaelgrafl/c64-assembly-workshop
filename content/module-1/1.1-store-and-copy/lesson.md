@@ -94,7 +94,7 @@ exercises:
           holds. Copy Y into A first, then A into X.
       - check: border
         text: >-
-          Put a breakpoint on `ldy #$05`, press Assemble & run, and Step through your code
+          Press ❚▶ Step at the top of the editor (Assemble & step), then Step through your code
           watching the register boxes. Your transfers must come after `ldx #$00`, or that load
           overwrites X again, and before `stx $d020`.
 
@@ -172,18 +172,20 @@ Read the program. A and X are loaded with different colours before `tax`.
 
 This time, watch the program one instruction at a time:
 
-1. Put a breakpoint on the first instruction, `lda #$02`: click its line number.
-2. Press **Assemble & run**. The C64 stops before `lda #$02`.
-3. Press **Step** under the C64 screen. The CPU runs one instruction and stops at the next, which
+1. Press **❚▶ Step** at the top of the editor (Assemble & step). The C64 starts the program and
+   pauses before its first instruction, `lda #$02`.
+2. Press **Step** under the C64 screen. The CPU runs one instruction and stops at the next, which
    is highlighted. The note under it says what the last step changed and what the next
    instruction will do.
 
 Step on to `rts` and watch A and X: which one changes at `tax`? **◀ Back** undoes a step if you
 want to see one again, and ▶ lets the program finish.
 
-This is how you will step through programs from now on: a breakpoint where you want to start,
-then **Assemble & run**. (Pressing Step without one does not help: by then your program has long
-returned, and Step walks through BASIC instead, in the ROM.)
+To start further on in a longer program, use a **breakpoint**: click the line number of an
+instruction, say `tax` (line 6). A red dot appears in front of it. Press **Assemble & run**: the
+C64 stops just before `tax`, and you can Step from there. Click the line number again to remove the
+breakpoint. (Pressing Step after a plain Assemble & run does not help: by then your program has
+long returned, and Step walks through BASIC instead, in the ROM.)
 
 ## Modify
 

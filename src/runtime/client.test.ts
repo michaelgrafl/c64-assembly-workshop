@@ -64,7 +64,7 @@ describe('MachineClient over a port', () => {
     const r = assemble({ 'main.asm': ROW }, 'main.asm');
     await client.call({ op: 'watch', ranges: [{ addr: 0x0400, length: 80 }] });
     const range = await client.call({ op: 'launch', prg: r.prg!.slice(), plan: launchPlan(r)! });
-    expect(range).toEqual({ start: 0x0810, end: 0x081d });
+    expect(range).toEqual({ start: 0x0810, end: 0x081d, paused: false });
     // Let it run for real (50 Hz pacing): wait until at least 10 frames went by.
     const s = await nextStatus(client, (st) => st.running && st.frames >= 10);
     expect([...s.memory[0]!.bytes.slice(0, 40)]).toEqual(new Array(40).fill(0x51));

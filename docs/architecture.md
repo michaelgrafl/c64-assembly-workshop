@@ -176,7 +176,8 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
-// stepInto, stepOver, runToSource, stepBack, trace.
+// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041).
+// launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
 
 // debug.ts: the debugger's machine side, owned by MachineHost (ADR-0016, docs/debugger.md)
 export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }
@@ -184,7 +185,8 @@ export function isInterruptEntry(before, after, stack): boolean; // IRQ/NMI take
 ```
 
 Every status also carries `debug` (the 3 bytes at the PC, how many moves Back can undo, the move
-still running, a trace version, the last move). Commands that are not in `KEEPS_HISTORY`
+still running, a trace version, the last move) and `program` (T-041: the launched program's entry,
+the SP there, and whether it has returned to BASIC). Commands that are not in `KEEPS_HISTORY`
 (`host.ts`) clear the step-back history: add new read-only commands there.
 
 The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the

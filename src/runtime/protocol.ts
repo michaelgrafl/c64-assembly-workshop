@@ -26,8 +26,30 @@ export interface WatchedBytes {
   changed: Uint8Array;
 }
 
-/** Why the machine is not running: a Machine stop reason, or the user/a client paused it. */
-export type PauseReason = StopReason | 'pause';
+/**
+ * Why the machine is not running: a Machine stop reason, the user/a client paused it, or
+ * `entry`: a launch with `start.pause` stopped at the program's first instruction (T-041).
+ */
+export type PauseReason = StopReason | 'pause' | 'entry';
+
+/**
+ * Where the program started by the last `launch` with `start` is (T-041). `sp` is the stack
+ * pointer at its first instruction (null until the CPU got there); `returned` is true once its
+ * `rts` popped the return address BASIC's SYS pushed, i.e. it has finished and BASIC runs again.
+ */
+export interface ProgramState {
+  entry: number;
+  sp: number | null;
+  returned: boolean;
+}
+
+/** `launch` option: the program's first instruction, and whether to pause there. */
+export interface LaunchStart {
+  /** Address of the program's first instruction (the SYS address, not $0801 for RUN). */
+  entry: number;
+  /** Stop before that instruction executes (Assemble & step). */
+  pause?: boolean;
+}
 
 export interface MachineStatus {
   running: boolean;
@@ -46,6 +68,8 @@ export interface MachineStatus {
   memory: WatchedBytes[];
   /** Debugger state (debug.ts), read in the same instant as `cpu`. */
   debug: DebugStatus;
+  /** The program the last `launch` started, if it said where it starts (T-041). */
+  program: ProgramState | null;
   /** Where the VIC-II's raster beam is (line 0-311, cycle 0-62), read in the same instant as `cpu`. */
   raster: { line: number; cycle: number };
 }
@@ -65,8 +89,15 @@ export interface Commands {
   boot: { args: object; result: void };
   /** Cold start (power-on), then run. */
   reset: { args: object; result: void };
-  /** Restore the boot state, load the PRG, queue the start command, run (launch.ts). */
-  launch: { args: { prg: Uint8Array; plan: LaunchPlan }; result: { start: number; end: number } };
+  /**
+   * Restore the boot state, load the PRG, queue the start command, run (launch.ts). With `start`
+   * the host follows the program (status `program`); with `start.pause` it stops before the first
+   * instruction (`paused` true when it got there at once, else it stops there while running).
+   */
+  launch: {
+    args: { prg: Uint8Array; plan: LaunchPlan; start?: LaunchStart };
+    result: { start: number; end: number; paused: boolean };
+  };
   loadPrg: { args: { prg: Uint8Array }; result: { start: number; end: number } };
   run: { args: object; result: void };
   /** Stop at the next instruction boundary. */
@@ -111,6 +142,11 @@ export interface Commands {
   stepOver: { args: object; result: MoveInfo | null };
   /** Run until the CPU reaches an instruction with a source line. */
   runToSource: { args: object; result: MoveInfo | null };
+  /**
+   * Run until the program's last `rts` (the one that returns to BASIC's SYS) is next (T-041).
+   * Null result also when there is no started, unfinished program to follow (nothing happens).
+   */
+  runToReturn: { args: object; result: MoveInfo | null };
   /** Undo the newest move (step, stepFrame or one of the above). False if there is none. */
   stepBack: { args: object; result: boolean };
   /** The last TRACE_SIZE traced instructions, oldest first. */

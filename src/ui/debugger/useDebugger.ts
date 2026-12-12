@@ -162,9 +162,11 @@ export function pausedNote(
   const title =
     status.stop === 'breakpoint'
       ? 'Breakpoint.'
-      : status.stop === 'jam'
-        ? 'The CPU has jammed here.'
-        : 'Paused here.';
+      : status.stop === 'entry'
+        ? 'Your program starts here.'
+        : status.stop === 'jam'
+          ? 'The CPU has jammed here.'
+          : 'Paused here.';
   return { title, text: parts.join(' ') };
 }
 
@@ -343,7 +345,7 @@ export function useDebugger(opts: Options) {
   );
 
   const act = useCallback(
-    (op: 'stepInto' | 'stepOver' | 'runToSource' | 'stepBack') => {
+    (op: 'stepInto' | 'stepOver' | 'runToSource' | 'runToReturn' | 'stepBack') => {
       void client?.call({ op }).catch(() => {});
     },
     [client],
