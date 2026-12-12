@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+# C64 ROM images are copyrighted: never commit them (see ADR-0007)
+roms/*
+!roms/README.md
+# project-local toolchains
+.emsdk/
+.toolchain/

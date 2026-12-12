@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>Debugger and tutor</title>
+<link rel="stylesheet" href="shared.css"><script src="shared.js"></script>
+<div class="top">
+  <div class="logo"><i></i>C64 ASSEMBLY WORKSHOP</div>
+  <div class="crumb">Module 2 · Loops and branches &nbsp;›&nbsp; <b>2.4 Counting down</b></div>
+  <div class="sp"></div>
+  <div class="pill">Attempt <b>2</b></div>
+  <div class="bar"><i style="width:24%"></i></div><div class="crumb">10 / 42 lessons</div>
+</div>
+<div class="main">
+  <div class="pane">
+    <div class="tabs"><span>Lesson</span><span class="on">Tutor</span><span>Reference</span><span>Notes</span></div>
+    <div class="body">
+      <div class="steps"><span class="done">Recall</span><span class="done">Learn</span><span class="done">Predict</span><span class="done">Run</span><span class="done">Modify</span><span class="on">Make</span></div>
+      <ul class="checks" style="margin-bottom:12px">
+        <li class="ok"><i>✓</i><div>Top row is filled with ●</div></li>
+        <li class="bad"><i>✗</i><div>Top row is white<small>$D800 is $0E, expected $01 · 39 of 40 cells correct</small></div></li>
+        <li class="bad"><i>✗</i><div>Nothing else changed<small>$D828 was written (row 2, column 0)</small></div></li>
+      </ul>
+      <div class="chat">
+        <div class="msg t"><small>Tutor · nudge</small>Your loop body runs 40 times, so the count is right. Two cells are off, one at each end of the row. Put a breakpoint on <code>bne</code> and step the very last pass: what is X at the moment the loop decides to stop, and did <code>sta</code> run for that value?</div>
+        <div class="msg u">X is 0 and Z is set so bne falls through. So sta never ran with X = 0. That's why $D800 is still light blue?</div>
+        <div class="msg t"><small>Tutor</small>Yes. And the first pass used X = 40, which is <code>$D828</code>: the stray cell in row 2. Your loop covers 40…1 where you wanted 39…0. There are two common ways to shift it by one. Which do you want to try?</div>
+      </div>
+      <div class="ladder">
+        <span class="chip">Nudge ✓</span><span class="chip on">Explain the concept</span><span class="chip">Show me where</span><span class="chip lock">🔒 Worked solution · after 3 attempts</span>
+      </div>
+      <h2>What the tutor can see</h2>
+      <div class="ladder" style="margin-top:0">
+        <span class="chip">lesson goal</span><span class="chip">your code + diff</span><span class="chip">check results</span><span class="chip">registers</span><span class="chip">last 256 trace steps</span><span class="chip">hints used</span>
+      </div>
+    </div>
+  </div>
+  <div class="pane">
+    <div class="tabs"><span class="on">row.asm</span><span class="sp"></span><span class="pill" style="align-self:center;color:var(--warn);border-color:var(--warn)">❚❚ paused at $0824</span>&nbsp;<span class="btn pri">▶ Assemble &amp; run</span></div>
+    <div class="ed" id="ed"></div>
+    <div class="out"><b>✓ assembled</b> · 23 bytes · <u>1 / 3 checks passing</u> · 329 steps</div>
+  </div>
+  <div class="pane">
+    <div class="tabs"><span class="on">C64</span><span>Raster</span><span>Sprites</span><span>SID</span><span class="sp"></span><span class="pill">PAL · 50 Hz</span></div>
+    <div class="c64"><div class="scr"><pre id="scr"></pre></div></div>
+    <div class="trans"><span class="btn">▶</span><span class="btn pri">Step</span><span class="btn">Over</span><span class="btn">◀ Back</span><span class="btn">↺ Reset</span><span class="sp"></span>cycle 1 284</div>
+    <div class="regs">
+      <div class="reg"><small>A</small><b>$01</b></div><div class="reg chg"><small>X</small><b>$00</b></div><div class="reg"><small>Y</small><b>$00</b></div>
+      <div class="reg"><small>SP</small><b>$F6</b></div><div class="reg"><small>PC</small><b>$0824</b></div>
+      <div class="reg chg" style="flex:2.2"><small>N V – B D I Z C</small><div class="flags"><span>N</span><span>V</span><span>–</span><span>B</span><span>D</span><span>I</span><span class="s">Z</span><span class="s">C</span></div></div>
+    </div>
+    <div class="tabs" style="margin-top:12px;border-top:1px solid var(--line)"><span class="on">Memory</span><span>Watch</span><span>Stack</span><span>I/O map</span><span class="sp"></span><span class="pill">$D800 colour RAM</span></div>
+    <div class="hex" id="hex"></div>
+  </div>
+</div>
+<script>
+listing('ed', [
+  ['', '; 2.4  Now colour the row white, counting DOWN'],
+  ['', '        * = $0810'],
+  ['', ''],
+  ['0810  A2 00', 'start:  ldx #$00'],
+  ['0812  A9 51', 'loop:   lda #$51', '', '2'],
+  ['0814  9D 00 04', '        sta $0400,x', '', '5'],
+  ['0817  E8', '        inx', '', '2'],
+  ['0818  E0 28', '        cpx #40', '', '2'],
+  ['081A  D0 F6', '        bne loop', '', '3/2'],
+  ['', ''],
+  ['081C  A2 28', '        ldx #40         ; start at the far end'],
+  ['081E  A9 01', 'colour: lda #$01        ; white', '', '2'],
+  ['0820  9D 00 D8', '        sta $d800,x     ; colour RAM', '', '5'],
+  ['0823  CA', '        dex             ; Z set at 0', '', '2'],
+  ['0824  D0 F8', '        bne colour', 'cur bp', '3/2'],
+  {note: '<b>Paused here.</b> X = $00, Z = 1 → the branch is <i>not</i> taken. Last write was <span class="mono">$D801</span>.'},
+  ['0826  60', '        rts'],
+]);
+const s = document.getElementById('scr');
+s.innerHTML = '●<span style="color:#fff">' + '●'.repeat(39) + '</span>\n    **** COMMODORE 64 BASIC V2 ****\n\n 64K RAM SYSTEM  38911 BASIC BYTES FREE\n\nREADY.\nSYS 2064\n';
+const d = [];
+for (let r = 0; r < 9; r++) {
+  const ad = (0xD800 + r * 16).toString(16).toUpperCase().padStart(4, '0');
+  let b = '';
+  for (let c = 0; c < 16; c++) {
+    const i = r * 16 + c;
+    b += (i === 0 ? '<span class="x">0E</span>' : i === 40 ? '<span class="x">01</span>' : i < 40 ? '<span class="w">01</span>' : '0E') + ' ';
+  }
+  d.push(`<span class="ad">${ad}</span>  ${b}`);
+}
+document.getElementById('hex').innerHTML = d.join('\n');
+</script>

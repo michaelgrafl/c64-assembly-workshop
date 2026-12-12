@@ -1,0 +1,80 @@
+<!doctype html><meta charset="utf-8"><title>Lesson view</title>
+<link rel="stylesheet" href="shared.css"><script src="shared.js"></script>
+<div class="top">
+  <div class="logo"><i></i>C64 ASSEMBLY WORKSHOP</div>
+  <div class="crumb">Module 2 · Loops and branches &nbsp;›&nbsp; <b>2.3 Indexing with X</b></div>
+  <div class="sp"></div>
+  <div class="pill">Review due <b>6</b></div>
+  <div class="bar"><i style="width:21%"></i></div><div class="crumb">9 / 42 lessons</div>
+</div>
+<div class="main">
+  <!-- COURSE -->
+  <div class="pane">
+    <div class="tabs"><span class="on">Lesson</span><span>Tutor</span><span>Reference</span><span>Notes</span></div>
+    <div class="body">
+      <div class="steps"><span class="done">Recall</span><span class="done">Learn</span><span class="done">Predict</span><span class="on">Run</span><span>Modify</span><span>Make</span></div>
+      <h1>One instruction, forty cells</h1>
+      <p><code>sta $0400,x</code> stores A at <b>$0400 + X</b>. Screen memory starts at <code>$0400</code>, so counting X upwards walks along the top row of the screen, one character cell per step.</p>
+      <div class="call q">
+        <h3>Your predictions vs. the machine</h3>
+        <p style="margin-bottom:5px">How many times does line 5 run? &nbsp;<span class="inp ok">40</span> ✓</p>
+        <p style="margin-bottom:5px">What is X when the loop ends? &nbsp;<span class="inp bad">$27</span> → actual <span class="inp ok">$28</span></p>
+        <p style="margin:6px 0 0;font-size:13px;color:var(--dim)">The last cell written is <code>$0427</code>, but <code>inx</code> runs once more before <code>cpx</code> lets the loop end. Step through the final pass to see it.</p>
+      </div>
+      <h2>Checks</h2>
+      <ul class="checks">
+        <li class="ok"><i>✓</i><div>Program assembles<small>13 bytes at $0810</small></div></li>
+        <li class="ok"><i>✓</i><div>Top row is filled with ●<small>$0400–$0427 == $51</small></div></li>
+        <li class="ok"><i>✓</i><div>Nothing else on the screen changed<small>$0428–$07E7 unchanged since start</small></div></li>
+        <li class="todo"><i>○</i><div>Returns to BASIC within 1 frame<small>runs after you press Run</small></div></li>
+      </ul>
+      <h2>Next: modify</h2>
+      <p>Change <b>one</b> number so the row is drawn on the <b>second</b> screen line instead. (A row is 40 cells.)</p>
+      <div class="ladder"><span class="btn pri">Continue →</span><span class="btn">Ask the tutor</span></div>
+    </div>
+  </div>
+  <!-- EDITOR -->
+  <div class="pane">
+    <div class="tabs"><span class="on">row.asm</span><span class="sp"></span><span class="btn">⟲ Reset to starter</span>&nbsp;<span class="btn pri">▶ Assemble &amp; run &nbsp;<small>Ctrl+↵</small></span></div>
+    <div class="ed" id="ed"></div>
+    <div class="out"><b>✓ assembled</b> in 3 ms · 13 bytes · $0810–$081C · 3 / 4 checks passing</div>
+  </div>
+  <!-- MACHINE -->
+  <div class="pane">
+    <div class="tabs"><span class="on">C64</span><span>Raster</span><span>Sprites</span><span>SID</span><span class="sp"></span><span class="pill">PAL · 50 Hz</span></div>
+    <div class="c64"><div class="scr"><pre id="scr"></pre></div></div>
+    <div class="trans"><span class="btn">▶ Run</span><span class="btn">❚❚</span><span class="btn">Step</span><span class="btn">Step frame</span><span class="btn">↺ Reset</span><span class="sp"></span>Speed <span class="btn">100%</span></div>
+    <div class="regs">
+      <div class="reg"><small>A</small><b>$51</b></div><div class="reg chg"><small>X</small><b>$28</b></div><div class="reg"><small>Y</small><b>$00</b></div>
+      <div class="reg"><small>SP</small><b>$F6</b></div><div class="reg"><small>PC</small><b>$081C</b></div>
+      <div class="reg" style="flex:2.2"><small>N V – B D I Z C</small><div class="flags"><span>N</span><span>V</span><span>–</span><span>B</span><span>D</span><span>I</span><span class="s">Z</span><span class="s">C</span></div></div>
+    </div>
+    <div class="tabs" style="margin-top:12px;border-top:1px solid var(--line)"><span class="on">Memory</span><span>Watch</span><span>Stack</span><span>I/O map</span><span class="sp"></span><span class="pill">$0400 screen</span></div>
+    <div class="hex" id="hex"></div>
+  </div>
+</div>
+<script>
+listing('ed', [
+  ['', '; 2.3  Fill the top row of the screen'],
+  ['', '        * = $0810'],
+  ['', ''],
+  ['0810  A2 00', 'start:  ldx #$00        ; X = column counter'],
+  ['0812  A9 51', 'loop:   lda #$51        ; screen code for a ball'],
+  ['0814  9D 00 04', '        sta $0400,x     ; store at $0400 + X'],
+  ['0817  E8', '        inx             ; next column'],
+  ['0818  E0 28', '        cpx #40         ; done 40 yet?'],
+  ['081A  D0 F6', '        bne loop        ; no: go round again'],
+  ['081C  60', '        rts             ; yes: back to BASIC', 'cur'],
+]);
+const row = '●'.repeat(40);
+document.getElementById('scr').textContent =
+  row + '\n    **** COMMODORE 64 BASIC V2 ****\n\n 64K RAM SYSTEM  38911 BASIC BYTES FREE\n\nREADY.\nSYS 2064\n\nREADY.\n█';
+const d = [];
+for (let r = 0; r < 9; r++) {
+  const ad = (0x0400 + r * 16).toString(16).toUpperCase().padStart(4, '0');
+  let b = '';
+  for (let c = 0; c < 16; c++) { const i = r * 16 + c; b += (i < 40 ? '<span class="w">51</span>' : '20') + ' '; }
+  d.push(`<span class="ad">${ad}</span>  ${b}`);
+}
+document.getElementById('hex').innerHTML = d.join('\n');
+</script>

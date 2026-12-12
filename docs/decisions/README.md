@@ -1,0 +1,36 @@
+# Decisions
+
+One file per decision: `NNNN-slug.md`, numbered in order. Referred to elsewhere as `ADR-NNNN`.
+
+Format:
+
+```markdown
+---
+id: ADR-0000
+title: Short statement of the decision
+status: proposed        # proposed | accepted | superseded by ADR-NNNN | rejected
+date: YYYY-MM-DD
+decided-by: user | orchestrator | T-NNN (proposal)
+---
+## Context
+## Decision
+## Consequences
+## Alternatives considered
+```
+
+Rules:
+
+- `accepted` decisions are binding. Don't edit their Decision section; supersede them with a new ADR.
+- `decided-by: user` means the repo owner chose it. `orchestrator` means it is a default picked to
+  keep work moving, which the user may overturn.
+- Anyone may add a `proposed` ADR. Only the orchestrator or the user accepts one.
+
+| ADR | Title | Status |
+|---|---|---|
+| 0001 | No LLM in the app; hints and "Copy for AI chat" instead | accepted |
+| 0002 | Static, offline, single-user web app | accepted |
+| 0003 | Prewritten lessons, verified by automated tests | accepted |
+| 0004 | A real, complete C64 emulator compiled to WebAssembly | accepted (core: open, T-002) |
+| 0005 | Vite, TypeScript, React, CodeMirror 6, Vitest, npm | accepted |
+| 0006 | Own assembler with a 64tass-compatible syntax subset | accepted |
+| 0007 | Original C64 ROMs, supplied locally, never committed | accepted |

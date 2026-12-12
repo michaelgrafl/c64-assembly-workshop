@@ -1,0 +1,80 @@
+<!doctype html><meta charset="utf-8"><title>Course map</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.wrap{display:grid;grid-template-columns:1fr 400px;height:852px}
+.left{padding:20px 24px;border-right:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.mod{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;height:222px;display:flex;flex-direction:column;position:relative}
+.mod.done{border-color:#3d5a3a}.mod.now{border-color:var(--accent);background:#211f3a}
+.mod.lock{opacity:.62}
+.mod .no{font:600 11px var(--mono);color:var(--dim)}
+.mod h3{font-size:14px;line-height:1.25;margin:2px 0 4px}
+.mod p{font-size:12px;line-height:1.4;color:var(--dim);margin:0;flex:1}
+.mod .proj{font-size:11.5px;color:#c9cddc;border-top:1px dashed var(--line);padding-top:5px;margin-top:5px}
+.mod .proj b{color:var(--warn);font-weight:600}
+.mod .st{position:absolute;right:10px;top:9px;font-size:11px}
+.mod.done .st{color:var(--ok)}.mod.now .st{color:var(--accent)}
+.mile{grid-column:span 1;background:var(--warn-bg);border-color:#6a6130}
+.mile h3{color:var(--warn)}
+.right{padding:20px 20px}
+.ops{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:6px}
+.ops span{font:600 10.5px var(--mono);text-align:center;padding:4px 0;border-radius:3px;background:var(--panel);color:#565c72;border:1px solid var(--line)}
+.ops .m2{background:var(--ok-bg);color:var(--ok);border-color:#3d5a3a}
+.ops .m1{background:var(--warn-bg);color:var(--warn);border-color:#6a6130}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:6px;font-size:13px}
+.card .q{font:13px var(--mono);color:#cfc9ff}
+.leg{display:flex;gap:12px;font-size:11px;color:var(--dim);margin-top:6px}
+.leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+</style>
+<div class="top">
+  <div class="logo"><i></i>C64 ASSEMBLY WORKSHOP</div>
+  <div class="crumb"><b>Course map</b></div>
+  <div class="sp"></div>
+  <div class="pill">Time on task <b>6 h 40</b></div>
+  <div class="bar"><i style="width:24%"></i></div><div class="crumb">10 / 42 lessons</div>
+</div>
+<div class="wrap">
+  <div class="left">
+    <h1>From <span class="mono" style="color:var(--accent)">LDA #$00</span> to Breakout</h1>
+    <p style="max-width:760px">Eleven modules, about 35–45 hours. Every module ends in something you can see or hear on the machine, and from module 5 on each project is a piece of the final game.</p>
+    <div class="grid" id="g"></div>
+  </div>
+  <div class="right">
+    <h2 style="margin-top:0">Review queue · 6 due</h2>
+    <div class="card"><div style="color:var(--dim);font-size:11.5px">Recall · last seen 4 days ago</div>
+      <div class="q">Which flag does <b>CPX #40</b> set when X = 40?</div></div>
+    <div class="card"><div style="color:var(--dim);font-size:11.5px">Trace · 30 seconds</div>
+      <div class="q">lda #$F0 · clc · adc #$20 → A = ? &nbsp;C = ?</div></div>
+    <h2>Instruction set · 17 of 56</h2>
+    <div class="ops" id="ops"></div>
+    <div class="leg"><span><i style="background:var(--ok)"></i>fluent</span><span><i style="background:var(--warn)"></i>introduced</span><span><i style="background:#565c72"></i>not yet</span></div>
+    <h2>Memory landmarks</h2>
+    <div class="ops" style="grid-template-columns:repeat(4,1fr)" id="mem"></div>
+    <h2>Where you slow down</h2>
+    <div class="card" style="font-size:12.5px;color:#c9cddc">Off-by-one loop bounds came up in 3 of your last 5 exercises. Two extra countdown drills are queued before module 3.</div>
+  </div>
+</div>
+<script>
+const M = [
+ ['0','Meet the machine','Hex and binary, the memory map, the monitor. Your first store.','Change the border colour','done'],
+ ['1','Registers and memory','A, X, Y. Load, store, transfer. Screen RAM and colour RAM.','Your name on the screen','done'],
+ ['2','Loops and branches','Flags, compare, branch. Indexed addressing.','Colour bars','now'],
+ ['3','Arithmetic','Carry, ADC/SBC, 16-bit values, BCD, shifts and bit masks.','A score counter','lock'],
+ ['4','Structure','Subroutines, the stack, tables, zero-page pointers, (zp),Y.','plot(x, y, char) and a playfield','lock'],
+ ['5','Time and input','The frame loop, waiting for the raster, joystick and keyboard.','Move a paddle at 50 Hz','lock'],
+ ['6','Sprites','VIC-II sprites, the 9th X bit, a sprite editor, velocity.','A bouncing ball','lock'],
+ ['M','Milestone: Pong','Two paddles, a ball, a score. Your first complete game, about 300 lines.','','mile'],
+ ['7','Interrupts','IRQ vectors, raster interrupts, a stable game loop, split screen.','Score panel + playfield','lock'],
+ ['8','Collisions and state','Coordinates to cells, brick maps, custom characters, state machines.','Ball breaks bricks','lock'],
+ ['9','Sound','SID voices, ADSR, a tiny sound-effect driver.','Bounce, break and lose-a-life','lock'],
+ ['10','Capstone: Breakout','Title screen, levels, lives, tuning. Spec-driven, not step-by-step.','breakout.prg for a real C64','lock'],
+];
+document.getElementById('g').innerHTML = M.map(m => `<div class="mod ${m[4]}">
+  <div class="no">${m[4]==='mile'?'★':'MODULE '+m[0]}</div><div class="st">${m[4]==='done'?'✓ done':m[4]==='now'?'● 3 / 5':''}</div>
+  <h3>${m[1]}</h3><p>${m[2]}</p>${m[3]?`<div class="proj"><b>Build:</b> ${m[3]}</div>`:''}</div>`).join('');
+const all='ADC AND ASL BCC BCS BEQ BIT BMI BNE BPL BRK BVC BVS CLC CLD CLI CLV CMP CPX CPY DEC DEX DEY EOR INC INX INY JMP JSR LDA LDX LDY LSR NOP ORA PHA PHP PLA PLP ROL ROR RTI RTS SBC SEC SED SEI STA STX STY TAX TAY TSX TXA TXS TYA'.split(' ');
+const f='LDA LDX LDY STA STX STY TAX TAY TXA TYA INX RTS'.split(' '), i='BNE BEQ CPX DEX JMP'.split(' ');
+document.getElementById('ops').innerHTML = all.map(o=>`<span class="${f.includes(o)?'m2':i.includes(o)?'m1':''}">${o}</span>`).join('');
+document.getElementById('mem').innerHTML = [['$0400','m2'],['$D800','m2'],['$D020','m2'],['$D021','m2'],['$D012',''],['$DC00',''],['$D000',''],['$D015',''],['$0314',''],['$D019',''],['$D400',''],['$D418','']]
+  .map(m=>`<span class="${m[1]}">${m[0]}</span>`).join('');
+</script>

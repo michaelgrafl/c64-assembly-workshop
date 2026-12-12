@@ -1,0 +1,113 @@
+<!doctype html><meta charset="utf-8"><title>Capstone</title>
+<link rel="stylesheet" href="shared.css"><script src="shared.js"></script>
+<style>
+.scr{background:#000}
+.hud{position:absolute;left:0;top:0;color:#fff}
+.brick{position:absolute;width:28px;height:8px}
+.pad{position:absolute;left:214px;top:228px;width:40px;height:6px;background:#959595}
+.ball{position:absolute;left:186px;top:148px;width:6px;height:6px;border-radius:3px;background:#fff}
+.ms{list-style:none;display:flex;flex-direction:column;gap:4px}
+.ms li{display:flex;gap:9px;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.ms li i{font-style:normal;width:14px;font-weight:700;color:var(--dim)}
+.ms .ok i{color:var(--ok)}.ms .now{border-color:var(--accent);background:#211f3a}.ms .now i{color:var(--accent)}
+.ms small{color:var(--dim);font:11.5px var(--mono);display:block}
+.budget{margin:10px 18px 0;font-size:12px;color:var(--dim)}
+.rb{height:14px;border-radius:3px;background:var(--panel2);display:flex;overflow:hidden;margin-top:4px}
+.rb i{display:block;height:100%}
+.tools{display:flex;gap:14px;padding:12px 18px}
+canvas{image-rendering:pixelated;border:1px solid var(--line);background:#000}
+.sw{display:flex;gap:4px;margin-top:6px}.sw i{width:20px;height:20px;border-radius:3px;border:1px solid var(--line)}
+</style>
+<div class="top">
+  <div class="logo"><i></i>C64 ASSEMBLY WORKSHOP</div>
+  <div class="crumb">Module 10 · Capstone &nbsp;›&nbsp; <b>Breakout · milestone 4 of 7</b></div>
+  <div class="sp"></div>
+  <div class="pill">Export <b>breakout.prg</b></div>
+  <div class="bar"><i style="width:93%"></i></div><div class="crumb">39 / 42 lessons</div>
+</div>
+<div class="main">
+  <div class="pane">
+    <div class="tabs"><span class="on">Brief</span><span>Tutor</span><span>Reference</span><span>Notes</span></div>
+    <div class="body">
+      <h1>Breakout: bricks that break</h1>
+      <p>No starter code and no line-by-line steps here. You get a spec and tests; the design is yours. Ask the tutor for a design review before you start typing.</p>
+      <h2>Milestones</h2>
+      <ul class="ms">
+        <li class="ok"><i>✓</i><div>1 · Frame loop on a raster interrupt</div></li>
+        <li class="ok"><i>✓</i><div>2 · Paddle follows joystick, clamped to walls</div></li>
+        <li class="ok"><i>✓</i><div>3 · Ball moves and bounces off walls and paddle</div></li>
+        <li class="now"><i>●</i><div>4 · Ball removes the brick it hits and reflects
+          <small>✓ brick cell cleared in screen RAM</small><small>✓ dy negated on hit from below</small><small style="color:var(--bad)">✗ hit at ball X = 300 clears wrong brick</small></div></li>
+        <li><i>○</i><div>5 · Score (BCD), lives, game over</div></li>
+        <li><i>○</i><div>6 · Sound effects</div></li>
+        <li><i>○</i><div>7 · Title screen, second level, tuning</div></li>
+      </ul>
+      <h2>Code review · on request</h2>
+      <div class="msg t" style="max-width:100%"><small>Tutor · reads all four files</small>The failing test is on the right-hand side of the screen only. Look at how <code>ball_to_cell</code> gets the column: which byte of the ball's X position does it use, and what does that byte hold once X passes 255?</div>
+    </div>
+  </div>
+  <div class="pane">
+    <div class="tabs"><span>main.asm</span><span>irq.asm</span><span class="on">ball.asm</span><span>bricks.asm</span><span class="sp"></span><span class="btn pri">▶ Assemble &amp; run</span></div>
+    <div class="ed" id="ed"></div>
+    <div class="out"><b>✓ assembled</b> · 4 files · 1 412 bytes · $0810–$0D93 · <u>2 / 3 tests</u></div>
+  </div>
+  <div class="pane">
+    <div class="tabs"><span class="on">C64</span><span>Raster</span><span>Sprites</span><span>SID</span><span class="sp"></span><span class="pill">Joystick 2 · ← → Space</span></div>
+    <div class="c64" style="background:#444"><div class="scr" id="scr"><pre class="hud"> SCORE 001250      ♥♥♥       LEVEL 01</pre><div class="pad"></div><div class="ball"></div></div></div>
+    <div class="trans"><span class="btn">❚❚ Pause</span><span class="btn">Step frame</span><span class="btn">↺ Reset</span><span class="btn">⏺ Snapshot</span><span class="sp"></span>frame 2 318</div>
+    <div class="budget">Frame budget · your code uses <b style="color:var(--text)">4 870</b> of 19 656 cycles (25%)
+      <div class="rb"><i style="width:6%;background:#6c5eb5" title="irq"></i><i style="width:11%;background:#9ad284"></i><i style="width:5%;background:#d9c96f"></i><i style="width:3%;background:#e58a7a"></i></div>
+      <div class="leg" style="display:flex;gap:12px;margin-top:4px;font-size:11px"><span style="color:#9d92f5">■ input</span><span style="color:#9ad284">■ ball + collision</span><span style="color:#d9c96f">■ bricks</span><span style="color:#e58a7a">■ sound</span></div>
+    </div>
+    <div class="tabs" style="margin-top:12px;border-top:1px solid var(--line)"><span class="on">Sprite editor</span><span>Charset</span><span>Watch</span><span>Memory</span><span class="sp"></span><span class="pill">sprite 0 · ball</span></div>
+    <div class="tools">
+      <canvas id="sp" width="24" height="21" style="width:192px;height:168px"></canvas>
+      <div style="font-size:12px;color:var(--dim);flex:1">
+        <div class="mono" style="color:#aab0c6;line-height:1.7">ball_x   <b style="color:var(--warn)">$012C</b> (300)<br>ball_y   $94<br>ball_dx  $02<br>ball_dy  $FE (−2)<br>$D010    %00000001<br>bricks   47 left</div>
+        <div class="sw"><i style="background:#fff"></i><i style="background:#959595"></i><i style="background:#68372b"></i><i style="background:#b8c76f"></i><i style="background:#588d43"></i><i style="background:#70a4b2"></i></div>
+        <div style="margin-top:6px">Draw here, then <span class="mono">.include</span> the bytes it generates.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+listing('ed', [
+  ['; Convert the ball position to a brick-map index.'],
+  ['; in:  ball_x (16-bit), ball_y      out: X = index'],
+  ['ball_to_cell:'],
+  ['        lda ball_y'],
+  ['        sec'],
+  ['        sbc #TOP_EDGE          ; sprite Y → screen Y'],
+  ['        lsr'],
+  ['        lsr'],
+  ['        lsr                    ; / 8 = text row'],
+  ['        tay'],
+  ['        lda ball_x             ; low byte only', 'err'],
+  {note: '<b>Review.</b> <span class="mono">ball_x</span> is 16 bits, and this reads only the low byte. At X = 300 that is $2C = 44. The test “hit at X = 300” fails on this line. How could you divide a 9-bit value by 8?'},
+  ['        sec'],
+  ['        sbc #LEFT_EDGE'],
+  ['        lsr'],
+  ['        lsr'],
+  ['        lsr                    ; / 8 = text column'],
+  ['        clc'],
+  ['        adc row_start,y        ; table: row * 40'],
+  ['        tax'],
+  ['        rts'],
+  [''],
+  ['row_start:'],
+  ['        .byte 0, 40, 80, 120, 160, 200'],
+].map(l => l.note ? l : ['', l[0], l[1] || '']), false);
+const cols = ['#68372b','#6f4f25','#b8c76f','#588d43','#70a4b2','#6f3d86'];
+const gone = new Set(['4-3','4-4','5-2','5-3','5-4','5-5','5-9','3-4','4-9','5-10','5-6']);
+let h = '';
+for (let r = 0; r < 6; r++) for (let c = 0; c < 13; c++) {
+  if (gone.has(r + '-' + c)) continue;
+  h += `<div class="brick" style="left:${6 + c * 30}px;top:${40 + r * 10}px;background:${cols[r]}"></div>`;
+}
+document.getElementById('scr').insertAdjacentHTML('beforeend', h);
+const g = document.getElementById('sp').getContext('2d');
+g.fillStyle = '#1c1e26';
+for (let y = 0; y < 21; y++) for (let x = 0; x < 24; x++) if ((x + y) % 2) g.fillRect(x, y, 1, 1);
+g.fillStyle = '#fff';
+for (let y = 0; y < 21; y++) for (let x = 0; x < 24; x++) { const dx = x - 11.5, dy = y - 10; if (dx * dx + dy * dy < 14) g.fillRect(x, y, 1, 1); }
+</script>
