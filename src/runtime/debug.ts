@@ -213,7 +213,12 @@ interface Goal {
   exit: ProgramReturn | null;
   /** Stop when PC and SP are back to these: after a jsr (over) or an interrupt (into). */
   ret: { pc: number; sp: number } | null;
-  /** `ret` was set by an interrupt during `into`: once back, execute the instruction itself. */
+  /**
+   * The move is one instruction: `into`, and `over` on anything but a `jsr` (T-061). An interrupt
+   * taken on the way runs in one go first.
+   */
+  single: boolean;
+  /** `ret` was set by an interrupt during a single move: once back, execute the instruction. */
   afterIrq: boolean;
 }
 
@@ -323,9 +328,11 @@ export class Debugger {
     const cpu = m.cpu();
     if (kind === 'return' && !exit) throw new Error('a return move needs the return address');
     this.noteGap(cpu.cycles);
-    const goal: Goal = { kind, exit, ret: null, afterIrq: false };
-    if (kind === 'over' && m.read(cpu.pc, 1)[0] === 0x20) {
-      goal.ret = { pc: (cpu.pc + 3) & 0xffff, sp: cpu.sp };
+    const goal: Goal = { kind, exit, ret: null, single: kind === 'into', afterIrq: false };
+    if (kind === 'over') {
+      // Over a jsr: run until it has returned. Over anything else: just like Step.
+      if (m.read(cpu.pc, 1)[0] === 0x20) goal.ret = { pc: (cpu.pc + 3) & 0xffff, sp: cpu.sp };
+      else goal.single = true;
     }
     this.pending = {
       goal,
@@ -423,7 +430,7 @@ export class Debugger {
       this.onStep?.(c1);
       if (irq) {
         p.interrupts++;
-        if (g.kind === 'into' && !g.ret) {
+        if (g.single && !g.ret) {
           // Run the interrupt handler in one go and come back here (unless a breakpoint or a
           // source line in the handler stops it first, below).
           g.ret = { pc: c0.pc, sp: c0.sp };
@@ -440,7 +447,7 @@ export class Debugger {
         c0 = c1;
         continue;
       }
-      if (g.kind === 'into' && !g.ret) return 'goal';
+      if (g.single && !g.ret) return 'goal';
       if (this.breakpoints.has(c1.pc) && conditionHolds(this.when, c1)) return 'breakpoint';
       if ((g.kind === 'source' || g.afterIrq) && this.source.has(c1.pc)) return 'goal';
       if (g.exit && atExit(c1, g.exit, (a) => m.read(a, 1)[0]!)) return 'goal';

@@ -166,8 +166,14 @@ export async function debuggerSmoke({ browser, url, check, screenshot, pictureSc
   for (let i = 0; i < 45 && (await reg('X')) !== '$01'; i++) await press(/^Run$/, 'breakpoint');
   check((await reg('X')) === '$01', 'Run stops at the breakpoint every time round, down to X = 1');
 
-  // Step: bne (taken), lda #$01, sta $d800,x, dex. Now the CPU waits on bne with X = 0.
-  for (let i = 0; i < 4; i++) await press(/^Step$/);
+  // Over on bne (taken) and lda #$01 (T-061: Over on anything but a jsr is one instruction, even
+  // with the breakpoint on bne still set), then Step: sta $d800,x, dex. Now the CPU waits on bne
+  // with X = 0.
+  await press(/^Over$/);
+  check((await machineCpu()).pc === 0x081e, 'Over on bne colour (taken) stops at lda #$01, $081E');
+  await press(/^Over$/);
+  check((await machineCpu()).pc === 0x0820, 'Over on lda #$01 stops at sta $d800,x, $0820');
+  for (let i = 0; i < 2; i++) await press(/^Step$/);
   const onBne = await regsAgree('stepped to bne');
   check(
     onBne.pc === 0x0824 && onBne.x === 0 && (await flagSet('Z')),

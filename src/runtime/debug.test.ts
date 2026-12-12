@@ -317,6 +317,56 @@ describe('step over and run to source', () => {
     expect(m.cpu().pc).toBe(0xc012);
   });
 
+  it('step over anything but a jsr executes just that instruction (T-061)', () => {
+    // COLOUR_PROGRAM: $0812 lda #$51, $0814 sta $0400,x, $0817 inx, $0818 cpx #40, $081A bne loop.
+    const { dbg } = start(COLOUR_PROGRAM, 0x0814);
+    const walk: [number, number][] = [
+      [0x0814, 0x0817], // sta
+      [0x0817, 0x0818], // inx
+      [0x0818, 0x081a], // cpx
+      [0x081a, 0x0812], // bne, taken (X = 1)
+      [0x0812, 0x0814], // lda
+    ];
+    for (const [from, to] of walk) {
+      expect(m.cpu().pc).toBe(from);
+      const info = dbg.start('over');
+      expect(info).toMatchObject({ kind: 'over', stop: 'step' });
+      // One instruction (unless an interrupt was taken on the way and ran in one go first).
+      if (info!.interrupts === 0) expect(info!.instructions).toBe(1);
+      expect(m.cpu().pc).toBe(to);
+    }
+    expect(m.cpu().x).toBe(1);
+    expect(m.readRam(0x0400, 1)[0]).toBe(0x51);
+    expect(dbg.status().goal).toBeNull();
+    expect(dbg.back()).toBe(true);
+    expect(m.cpu().pc).toBe(0x0812);
+  });
+
+  it('step over a plain instruction does not go round the loop to a breakpoint (T-061)', () => {
+    const { dbg } = start(COLOUR_PROGRAM, 0x0817);
+    dbg.setBreakpoints([0x0814]);
+    expect(dbg.start('over')).toMatchObject({ kind: 'over', stop: 'step' });
+    expect(m.cpu().pc).toBe(0x0818);
+    expect(dbg.start('over')).toMatchObject({ stop: 'step' }); // cpx
+    expect(dbg.start('over')).toMatchObject({ stop: 'step' }); // bne
+    expect(m.cpu().pc).toBe(0x0812);
+    // Like Step, it stops on the next instruction even when that has the breakpoint.
+    expect(dbg.start('over')).toMatchObject({ stop: 'step' });
+    expect(m.cpu().pc).toBe(0x0814);
+  });
+
+  it('step over a plain instruction runs an interrupt in one go, then the instruction (T-061)', () => {
+    const before = beforeInterrupt();
+    const pc = m.cpu().pc;
+    const dbg = new Debugger(m);
+    dbg.setSource([0xc000, 0xc003]);
+    const info = dbg.start('over')!;
+    expect(info).toMatchObject({ kind: 'over', stop: 'step', interrupts: 1 });
+    expect(m.cpu().pc).toBe(pc === 0xc000 ? 0xc003 : 0xc000);
+    expect(dbg.back()).toBe(true);
+    expect(same(m.snapshot(), before)).toBe(true);
+  });
+
   it('pausing a move records how far it got', () => {
     const { dbg } = start(CALLS, 0xc006);
     expect(dbg.start('over')).toBeNull();
