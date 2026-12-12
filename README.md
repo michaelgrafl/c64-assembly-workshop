@@ -10,6 +10,7 @@ Needs Node 24 and npm 11.
 
 ```sh
 npm install
+npm run fetch-roms   # once: downloads the C64 ROMs into roms/ (gitignored, see ADR-0007)
 ```
 
 C64 ROM images are not in the repo (ADR-0007). Put them in `roms/`; see `roms/README.md`.
