@@ -105,7 +105,8 @@ describe('memory', () => {
     ]);
     expect(only(r)).toMatchObject({
       status: 'fail',
-      detail: '39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01',
+      detail:
+        '39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)',
     });
   });
 
@@ -160,11 +161,18 @@ loop:   txa
     const fail = check(src, [
       { id: 'b', title: 'Border', kind: 'memory', range: '$d020', equals: 5 },
     ]);
-    expect(only(fail).detail).toBe('$D020 is $02, expected $05');
+    expect(only(fail).detail).toBe('$D020 is $02 (red), expected $05 (green)');
+    expect(only(fail).expected).toBe('$D020 == $05 (green)');
     const masked = check(src, [
       { id: 'b', title: 'Raw', kind: 'memory', range: '$d020', equals: '$f2', mask: '$ff' },
     ]);
     expect(only(masked).status).toBe('pass');
+    // with a mask other than $0F the value is not (only) a colour: no name (T-020)
+    const maskedFail = check(src, [
+      { id: 'b', title: 'Raw', kind: 'memory', range: '$d020', equals: '$f5', mask: '$ff' },
+    ]);
+    expect(only(maskedFail).detail).toBe('$D020 is $F2, expected $F5');
+    expect(only(maskedFail).expected).toBe('$D020 == $F5');
   });
 });
 
@@ -198,7 +206,7 @@ describe('unchanged', () => {
     ]);
     expect(only(r)).toMatchObject({
       status: 'fail',
-      detail: '$D828 (row 1, column 0) changed from $0E to $01',
+      detail: '$D828 (row 1, column 0) changed from $0E (light blue) to $01 (white)',
     });
   });
 });
@@ -353,7 +361,10 @@ loop:   jmp loop
         stop: 'frames',
       },
     );
-    expect(only(r)).toMatchObject({ status: 'pass', expected: '$D020 == $02 within 5 frames' });
+    expect(only(r)).toMatchObject({
+      status: 'pass',
+      expected: '$D020 == $02 (red) within 5 frames',
+    });
     expect(only(r).detail).toMatch(/^true after frame [1-4]$/);
     expect(r.run?.outcome).toBe('finished');
   });
@@ -369,7 +380,7 @@ loop:   jmp loop
     );
     expect(only(r).status).toBe('fail');
     expect(only(r).detail).toBe(
-      'not true at any frame up to frame 1; last seen: $D020 is $0E, expected $02',
+      'not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)',
     );
   });
 });

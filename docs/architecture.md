@@ -230,7 +230,7 @@ export interface CheckResult {
   id: string; title: string; kind: CheckKind;
   status: 'pass' | 'fail' | 'skipped';
   expected: string;                  // "$0400–$0427 == $51"
-  detail: string;                    // "39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01"
+  detail: string;                    // "39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)"
 }
 export function describeCheck(check: CheckSpec): string;        // `expected`, before anything ran
 ```

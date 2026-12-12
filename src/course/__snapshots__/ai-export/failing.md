@@ -36,8 +36,8 @@ colour: lda #$01        ; white
 - Assembled OK: 23 bytes at $0810
 - Checks: 4 of 6 pass; in the check run the program returned to BASIC after 1 091 cycles.
 - PASS: Top row is filled with ●
-- FAIL: Top row is white (requires $D800–$D827 == $01): 39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01
-- FAIL: Nothing else changed colour (requires $D828–$DBE7 unchanged since start): $D828 (row 1, column 0) changed from $0E to $01
+- FAIL: Top row is white (requires $D800–$D827 == $01 (white)): 39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)
+- FAIL: Nothing else changed colour (requires $D828–$DBE7 unchanged since start): $D828 (row 1, column 0) changed from $0E (light blue) to $01 (white)
 - PASS: The colour loop counts down with dex
 - PASS: Returns to BASIC within 1 frame
 

@@ -577,7 +577,10 @@ async function course(page, url) {
     `2.4 Make starter: white and rest fail ${JSON.stringify(s)}`,
   );
   const white = await page.locator('[data-check="white"] small').textContent();
-  check(/\$D800 .*is \$0E, expected \$01/.test(white), `check message: ${white}`);
+  check(
+    /\$D800 .*is \$0E \(light blue\), expected \$01 \(white\)/.test(white),
+    `check message: ${white}`,
+  );
   await page.getByRole('button', { name: /^Show a hint/ }).click();
   const hint24 = await page.locator('[data-hint]').last().textContent();
   check(/about “Top row is white”.*Your loop body runs 40 times/.test(hint24), `hint: ${hint24}`);
@@ -597,7 +600,7 @@ async function course(page, url) {
     exported.startsWith("I'm learning Commodore 64 6502 assembly") &&
       exported.includes('## Lesson 2.4: Counting down (Make step)') &&
       exported.includes('        sta $d800,x     ; colour RAM') &&
-      /- FAIL: Top row is white .*\$D800 \(row 0, column 0\) is \$0E, expected \$01/.test(
+      /- FAIL: Top row is white .*\$D800 \(row 0, column 0\) is \$0E \(light blue\), expected \$01 \(white\)/.test(
         exported,
       ) &&
       exported.includes('$D800: 0E 01 01') &&

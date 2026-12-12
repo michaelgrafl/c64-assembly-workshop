@@ -32,7 +32,7 @@ export interface CheckResult {
   status: CheckStatus;
   /** What the check requires, e.g. "$0400–$0427 == $51". Same as `describeCheck`. */
   expected: string;
-  /** What happened, e.g. "39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01". */
+  /** What happened, e.g. "39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)". */
   detail: string;
 }
 
@@ -70,11 +70,14 @@ export function describeCheck(check: CheckSpec): string {
 function describeCondition(c: Condition): string {
   switch (c.kind) {
     case 'memory': {
+      const text = (v: number, i: number) => valueText(c.range.start + i, v, c.mask);
       const value = Array.isArray(c.equals)
         ? c.equals.length <= 8
-          ? c.equals.map(hex2).join(' ')
-          : `${c.equals.slice(0, 8).map(hex2).join(' ')} …`
-        : hex2(c.equals);
+          ? c.equals.map(text).join(' ')
+          : `${c.equals.slice(0, 8).map(text).join(' ')} …`
+        : isColour(c.range.start, c.mask) && isColour(c.range.end, c.mask)
+          ? colourText(c.equals)
+          : hex2(c.equals);
       return `${rangeText(c.range.start, c.range.end)} == ${value}`;
     }
     case 'unchanged': {
@@ -104,6 +107,19 @@ function describeCondition(c: Condition): string {
     case 'ink':
       return `characters in ${rangeText(c.range.start, c.range.end)} are ${colourText(c.colour)}`;
   }
+}
+
+/**
+ * A byte value for a message about `addr`: `$0E (light blue)` for colour RAM and the VIC-II colour
+ * registers ($D020–$D02E), whose low 4 bits are a colour (C64-Wiki, "Color RAM" and "VIC";
+ * `defaultMask`), when the check compares those 4 bits; plain `$0E` everywhere else. (T-020)
+ */
+function valueText(addr: number, value: number, mask?: number): string {
+  return isColour(addr, mask) ? colourText(value) : hex2(value);
+}
+
+function isColour(addr: number, mask = defaultMask(addr)): boolean {
+  return defaultMask(addr) === 0x0f && mask === 0x0f;
 }
 
 /** `$01–$1A`, or `$20` for a single value. */
@@ -174,7 +190,8 @@ export function evaluateCondition(c: Condition, state: State, start: Uint8Array)
       const listed = describeDiffs(
         wrong,
         (d, place, many) =>
-          `${place} ${many ? 'are all' : 'is'} ${hex2(d.b)}, expected ${hex2(d.a)}`,
+          `${place} ${many ? 'are all' : 'is'} ${valueText(d.addr, d.b, c.mask)}, ` +
+          `expected ${valueText(d.addr, d.a, c.mask)}`,
       );
       if (total === 1) return listed;
       return `${total - wrong.length} of ${total} cells correct; ${listed}`;
@@ -191,7 +208,8 @@ export function evaluateCondition(c: Condition, state: State, start: Uint8Array)
       if (changed.length === 0) return null;
       return describeDiffs(
         changed,
-        (d, place) => `${place} changed from ${hex2(d.a)} to ${hex2(d.b)}`,
+        (d, place) =>
+          `${place} changed from ${valueText(d.addr, d.a, c.mask)} to ${valueText(d.addr, d.b, c.mask)}`,
       );
     }
     case 'register': {
