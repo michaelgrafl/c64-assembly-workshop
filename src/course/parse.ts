@@ -1,6 +1,6 @@
 // Parsing and validating a lesson directory. Strict on purpose: lessons are hand-written, and a typo
 // must fail the content tests with a message saying where it is, never be silently ignored.
-import { parseDocument } from 'yaml';
+import { parseDocument, visit, type Document } from 'yaml';
 import {
   Issues,
   describe,
@@ -69,6 +69,44 @@ function splitFrontMatter(
     body: lines.slice(close + 1).join('\n'),
     bodyLine: close + 2,
   };
+}
+
+/**
+ * YAML traps that silently change lesson text (T-090):
+ * - In a plain (unquoted) value, a space and `#` start a comment, so
+ *   `question: After `cpx #$3a`, …` is cut short at "After `cpx". Lesson front matter has no
+ *   comments, so a comment after a plain value is always this mistake.
+ * - In a block value (`>-`, `|`), quotes are text: a line starting with `'` shows the quote.
+ * - A text with an odd number of backticks was cut short somewhere (or has a stray backtick).
+ */
+function lintScalars(doc: Document, yaml: string, issues: Issues): void {
+  const lineOf = (offset: number) => yaml.slice(0, offset).split('\n').length + 1;
+  visit(doc, {
+    Scalar(_key, node) {
+      const where = `front matter line ${lineOf(node.range?.[0] ?? 0)}`;
+      if (node.type === 'PLAIN' && node.comment !== undefined) {
+        issues.add(
+          where,
+          `" #" in an unquoted value starts a YAML comment and cuts the text short at "${String(node.value)}"; put the value in single quotes`,
+        );
+        return;
+      }
+      if ((node.type === 'BLOCK_FOLDED' || node.type === 'BLOCK_LITERAL') && node.range) {
+        const source = yaml.slice(node.range[0], node.range[1]).split('\n');
+        source.forEach((line, i) => {
+          if (i > 0 && line.trimStart().startsWith("'")) {
+            issues.add(
+              `front matter line ${lineOf(node.range![0]) + i}`,
+              'a quote at the start of a line in a block value (>-, |) is shown as part of the text; quotes are only needed in a one-line value',
+            );
+          }
+        });
+      }
+      if (typeof node.value === 'string' && (node.value.match(/`/g)?.length ?? 0) % 2 === 1) {
+        issues.add(where, `odd number of backticks in "${node.value}": text cut short?`);
+      }
+    },
+  });
 }
 
 /** Split the body into `## Step` sections, in lesson-loop order. */
@@ -343,6 +381,7 @@ export function parseLesson(dir: string, dirFiles: Record<string, string>): Less
           e.message.split('\n')[0]!,
         );
       }
+      if (!doc.errors.length) lintScalars(doc, split.yaml, issues);
       const front: unknown = doc.errors.length ? null : doc.toJS();
       const sections = parseSections(split.body, split.bodyLine, issues);
       lesson = front === null ? null : parseFront(front, sections, files, issues);

@@ -129,7 +129,7 @@ review:
     question: Which zero-page addresses do BASIC and the KERNAL leave unused? (the first one)
     answer: $fb
   - id: sta-imm
-    question: Does `sta #$05` exist?
+    question: 'Does `sta #$05` exist?'
     choices: [yes, no]
     answer: no
 ---

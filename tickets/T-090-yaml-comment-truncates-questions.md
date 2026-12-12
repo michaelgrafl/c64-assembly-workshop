@@ -1,7 +1,7 @@
 ---
 id: T-090
 title: 'Lesson front matter: " #" starts a YAML comment and cuts questions short'
-status: todo
+status: review
 depends: []
 decisions: [ADR-0011]
 ---
@@ -43,3 +43,29 @@ of backticks):
 lessons.
 
 ## Log
+
+### 2026-12-12 (implementation agent)
+
+Done:
+
+- `src/course/parse.ts` (`lintScalars`): every lesson's front matter is now rejected with the line
+  number when (a) an unquoted value has a trailing YAML comment (a ` #` cut it short; lesson front
+  matter has no comments, so it is always this mistake), (b) a line inside a block value (`>-`,
+  `|`) starts with a quote (the quote is shown as text), or (c) a text has an odd number of
+  backticks. Documented in `docs/lesson-format.md`, "Quoting text".
+- Quoted the four questions (1.2 `review` "Does `sta #$05` exist?", 2.2 `review` three).
+- The new check found a second form of the same mistake in module 3: nine hint and explanation
+  lines inside `>-` blocks had been wrapped in single quotes to avoid the comment, which inside a
+  block value only shows the quotes to the learner ("'Put a breakpoint on …the'"). Removed the
+  quotes (3.1, 3.2, 3.3 ×2, 3.4 ×3, 3.5, 3.6). Same cause, same test, so done here.
+
+Verified:
+
+- `src/course/parse.test.ts`: a lesson with an unquoted `` `cpx #$3a` `` in a review question fails
+  with "front matter line 24: " #" in an unquoted value starts a YAML comment …"; the same question
+  quoted passes; the block-quote and backtick cases fail with their line.
+- Before the content fixes, loading the course reported exactly the 4 questions above and the 9
+  block lines; after, `npx vitest run src/course/parse.test.ts src/course/content.test.ts` passes
+  (145 tests). lint and typecheck pass on the changed files.
+
+Open: nothing.

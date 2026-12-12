@@ -96,7 +96,7 @@ exercises:
         text: >-
           17 × 40 = 680 is `$02A8`, plus `$0400` makes `$06A8`. If the shifts are right, check the
           16-bit add at the end: `clc`, the low bytes with `adc $fd`, then the high byte with
-          '`adc #$04`, which adds the carry too.'
+          `adc #$04`, which adds the carry too.
 
 quiz:
   recall:

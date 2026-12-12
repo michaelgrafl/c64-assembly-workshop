@@ -121,6 +121,29 @@ describe('parseLesson', () => {
     );
   });
 
+  it('rejects text that YAML cuts short or quotes literally (T-090)', () => {
+    // An unquoted " #" starts a comment: the question would read "X holds `$3A`. After `cpx".
+    const cut = 'review:\n  - id: cpx\n    question: X holds `$3A`. After `cpx #$3a`, is C set?\n';
+    expect(problems(`${FRONT}\n${cut}    answer: yes`)).toEqual([
+      'front matter line 24: " #" in an unquoted value starts a YAML comment and cuts the text short at "X holds `$3A`. After `cpx"; put the value in single quotes',
+    ]);
+    // Quoted, it is fine.
+    const quoted = cut.replace(/question: (.*)\n/, "question: '$1'\n");
+    expect(problems(`${FRONT}\n${quoted}    answer: yes`)).toEqual([]);
+    // In a block value the quotes are text.
+    const block = FRONT.replace(
+      '- Plain hint',
+      "- >-\n        A hint that goes on\n        'with `cpx #$3a` in quotes.'",
+    );
+    expect(problems(block)).toEqual([
+      'front matter line 21: a quote at the start of a line in a block value (>-, |) is shown as part of the text; quotes are only needed in a one-line value',
+    ]);
+    // An odd number of backticks.
+    expect(problems(FRONT.replace('Plain hint', 'Plain `hint'))).toEqual([
+      'front matter line 19: odd number of backticks in "Plain `hint": text cut short?',
+    ]);
+  });
+
   it('validates values', () => {
     expect(problems(FRONT.replace('equals: 2 }', 'equals: 300 }'))).toContain(
       'exercises.make.checks[0].equals: 300 is out of range (0 to 255)',

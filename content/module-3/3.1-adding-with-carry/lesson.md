@@ -92,7 +92,7 @@ exercises:
     hints:
       - check: second
         text: >-
-          'Put a breakpoint on `adc #2` (line 17) and press **Assemble & run**. Look at C, the'
+          Put a breakpoint on `adc #2` (line 17) and press **Assemble & run**. Look at C, the
           right-most flag in the register box, before the add runs. What does `adc` add besides
           the 2?
       - check: second

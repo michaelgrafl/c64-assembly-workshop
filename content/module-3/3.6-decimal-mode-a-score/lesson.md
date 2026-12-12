@@ -16,7 +16,7 @@ predictions:
     answer: $32
     measure: { kind: memory, address: $0400 }
     explain: >-
-      'The high digit of `$24` is 2. Four `lsr` move it down to `$02`, and `ora #$30` makes it'
+      The high digit of `$24` is 2. Four `lsr` move it down to `$02`, and `ora #$30` makes it
       `$32`, the screen code of the digit 2.
   - id: d-end
     question: Is the D flag set when the program returns? (1 = set, 0 = clear)

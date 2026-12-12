@@ -112,11 +112,11 @@ quiz:
 
 review:
   - id: cpx-equal
-    question: X holds `$3A`. After `cpx #$3a`, which flags are set?
+    question: 'X holds `$3A`. After `cpx #$3a`, which flags are set?'
     choices: [Z only, C only, Z and C, neither]
     answer: Z and C
   - id: cpx-less
-    question: X holds `$39`. After `cpx #$3a`, is C set or clear?
+    question: 'X holds `$39`. After `cpx #$3a`, is C set or clear?'
     choices: [set, clear]
     answer: clear
   - id: bcc
@@ -124,7 +124,7 @@ review:
     choices: [C is clear, C is set, Z is set]
     answer: C is clear
   - id: bcs-meaning
-    question: After `cmp #10`, `bcs` branches when A is …
+    question: 'After `cmp #10`, `bcs` branches when A is …'
     choices: [less than 10, 10 or more, exactly 10]
     answer: 10 or more
   - id: cmp-a

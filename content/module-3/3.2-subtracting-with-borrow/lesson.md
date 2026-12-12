@@ -88,7 +88,7 @@ exercises:
         frames: 1
     hints:
       - >-
-        'Make a loop: store what is left, take 7 away with `sec` and `sbc #7`, count with `inx`,'
+        Make a loop: store what is left, take 7 away with `sec` and `sbc #7`, count with `inx`,
         and branch back with `bcs` while nothing was borrowed.
       - check: remainder
         text: >-

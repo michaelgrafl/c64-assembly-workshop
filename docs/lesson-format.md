@@ -80,6 +80,15 @@ content/module-2/2.3-indexing-with-x/lesson.md has 2 problems:
   exercises.make.checks[0].range: missing
 ```
 
+### Quoting text
+
+In an unquoted YAML value, a space followed by `#` starts a comment: `question: After `cpx #$3a`, …`
+reads "After `cpx". Put such a value in single quotes (`question: 'After `cpx #$3a`, …'`; a quote
+inside is written twice, `''`). In a block value (`>-` or `|`, for text over several lines) `#` is
+plain text and quotes are shown as written, so never quote its lines. The parser rejects a comment
+after an unquoted value, a block line that starts with a quote, and a text with an odd number of
+backticks (T-090).
+
 ### Numbers and ranges
 
 - Numbers are written as in the assembler: `40`, `$28`, `%00101000`. In YAML a bare `$28` is
