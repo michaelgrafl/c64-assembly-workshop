@@ -140,7 +140,8 @@ exercises:
   the solution. The Hints tab shows every solution file under the learner's names.
 - A `modify` exercise that takes the `run` starter also takes its `files` and `library`, unless it
   lists its own.
-- `uses` and `avoids` look at the starter only.
+- `uses` and `avoids` look at every editable file of the learner's (the starter, `files` and files
+  they added), not at library files (T-100).
 
 ## Checks
 
@@ -165,8 +166,8 @@ when the program returned to BASIC, or when its frames ran out.
 | `flag` | `flag` (`n` `v` `d` `i` `z` `c`), `set` (true/false) | The flag is set or clear. | `Carry flag (C) is set, expected clear` |
 | `returns` | `frames` | The program returned to BASIC within `frames` frames of starting. Needs `stop: return`. | `the program was still running after 3 frames, at $0810 (row.asm line 2)` |
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
-| `uses` | `instruction` | The learner's file contains the instruction (any addressing mode). | `your program never uses dex` |
-| `avoids` | `instruction` | The learner's file does not contain it. | `lines 6 and 12 use inx` |
+| `uses` | `instruction` | One of the learner's files contains the instruction (any addressing mode). | `your program never uses dex` |
+| `avoids` | `instruction` | None of the learner's files contains it. | `lines 6 and 12 use inx`; with several files `fill.asm line 4 uses inx` |
 | `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
@@ -188,8 +189,9 @@ Details:
 - If the run ended badly (still running at the time limit, a crash on a JAM opcode), failing state
   checks say so in brackets, e.g. `X is $00, expected $28 (the program was still running after 50
   frames, at $0812 (row.asm line 5))`.
-- `uses` and `avoids` look only at the learner's file (the exercise's starter), not at included
-  files or the BASIC stub.
+- `uses` and `avoids` look only at the learner's own files: the starter and, in an exercise with
+  several files, every editable file (T-100). Not at library files, other lesson files or the BASIC
+  stub. With more than one learner file the details name the file: `fill.asm line 4 uses inx`.
 - `cycles` counts every CPU cycle between the first instruction and the return, including the RTS,
   cycles the VIC-II steals on bad lines, and time spent in the KERNAL's 60 Hz interrupt handler
   when it fires meanwhile. The count is exactly reproducible, but it is not the sum of the
