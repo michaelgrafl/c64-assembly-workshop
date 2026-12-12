@@ -39,30 +39,60 @@ export interface AssembleResult {
 export function assemble(files: Record<string, string>, entry: string): AssembleResult;
 ```
 
-### Machine (T-002)
+### Machine (T-002, final)
+
+Implemented in `src/emulator/machine.ts` on the floooh/chips core (ADR-0008). Files:
+`machine.ts` (interface and `createMachine`), `keyboard.ts` (text → key codes), `c64.wasm` (built by
+`tools/emulator/build.sh`), `roms-node.ts` (Node-only: `loadRoms()` reads `roms/`, ADR-0007).
 
 ```ts
-export interface CpuState { a: number; x: number; y: number; sp: number; pc: number; flags: number; cycles: number }
-export type StopReason = 'breakpoint' | 'limit' | 'jam';
+export interface CpuState {
+  a: number; x: number; y: number; sp: number;
+  pc: number;          // address of the next instruction when atBoundary
+  flags: number;       // P register, NV-BDIZC
+  cycles: number;      // PHI2 cycles since cold start, including cycles stolen by the VIC-II
+  atBoundary: boolean; // false only after runCycles() ran out mid-instruction
+}
+export type StopReason = 'limit' | 'breakpoint' | 'jam' | 'step';
+export interface Roms { kernal: Uint8Array; basic: Uint8Array; chargen: Uint8Array }
+export interface MachineOptions { wasm?: BufferSource | WebAssembly.Module; sampleRate?: number }
 export interface Machine {
-  reset(): void;                                   // cold start
-  runFrames(n: number): StopReason;                // PAL frames
-  runCycles(max: number): StopReason;
-  step(): void;                                    // one CPU instruction
+  reset(): void;                                   // cold start (power-on RAM pattern); keeps breakpoints
+  runFrames(n: number): StopReason;                // until n more frames started (raster line 0)
+  runCycles(max: number): StopReason;              // exact cycle budget, may stop mid-instruction
+  step(): StopReason;                              // to the next instruction boundary ('step' or 'jam')
   cpu(): CpuState;
-  read(addr: number, length: number): Uint8Array;  // as the CPU sees it, without side effects
+  read(addr: number, length: number): Uint8Array;  // CPU view, no side effects (read-to-clear regs stay)
   readRam(addr: number, length: number): Uint8Array;
-  write(addr: number, bytes: Uint8Array): void;
-  loadPrg(prg: Uint8Array): { start: number; end: number };
-  setBreakpoints(addrs: number[]): void;
-  typeText(text: string): void;                    // feed the keyboard, e.g. "SYS 2064\r"
-  setJoystick(port: 1 | 2, mask: number): void;
-  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };
-  audio(): Float32Array;                           // samples produced since the last call
-  snapshot(): Uint8Array;                          // full machine state, for step-back and resets
+  readColorRam(): Uint8Array;                      // 1 KB, low nibbles meaningful
+  write(addr: number, bytes: Uint8Array): void;    // like CPU stores, I/O side effects included
+  loadPrg(prg: Uint8Array): { start: number; end: number };  // end = first byte after the program
+  setBreakpoints(addrs: number[]): void;           // stop before executing an instruction there
+  typeText(text: string): void;                    // keyboard matrix, 2 frames down / 2 up per key
+  pendingKeys(): number;
+  setJoystick(port: 1 | 2, mask: number): void;    // JOY_UP 1, DOWN 2, LEFT 4, RIGHT 8, FIRE 16
+  raster(): { line: number; cycle: number };
+  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272
+  framebufferIndexed(): Uint8Array;                // colour indices 0-15, same area
+  audio(): Float32Array;                           // mono samples since the last call
+  snapshot(): Uint8Array;                          // ~256 KB, full machine state incl. key queue
   restore(snapshot: Uint8Array): void;
 }
-export function createMachine(roms: { kernal: Uint8Array; basic: Uint8Array; chargen: Uint8Array }): Promise<Machine>;
+export function createMachine(roms: Roms, options?: MachineOptions): Promise<Machine>;
+export function palette(): Promise<Uint8Array[]>;  // RGBA of colour indices 0-15
+// constants: SCREEN_WIDTH 392, SCREEN_HEIGHT 272, FIRST_VISIBLE_LINE 15 (raster line of row 0),
+// CYCLES_PER_LINE 63, LINES_PER_FRAME 312, CYCLES_PER_FRAME 19656, CPU_HZ 985248
 ```
+
+Notes:
+
+- One `Machine` is one wasm instance; machines are independent. Everything is synchronous and
+  deterministic: the same inputs give the same states under Node and in a browser.
+- `createMachine` loads `c64.wasm` next to `machine.ts` (fs under Node, `fetch` elsewhere; Vite
+  emits it as an asset). Pass `options.wasm` to share one compiled `WebAssembly.Module`.
+- A breakpoint or `step()` that lands where an IRQ is taken stops at the interrupted address; the
+  next `step()` runs the 7-cycle interrupt entry and stops at the handler.
+- `jam` means the CPU hit a JAM/KIL opcode. Only `reset()` or `restore()` gets it going again.
+- Breakpoints are debugger state and are not part of snapshots; the keyboard queue is.
 
 In the browser the machine lives in a web worker; the UI talks to it through an async wrapper.

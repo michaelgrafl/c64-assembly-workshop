@@ -34,3 +34,4 @@ Rules:
 | 0005 | Vite, TypeScript, React, CodeMirror 6, Vitest, npm | accepted |
 | 0006 | Own assembler with a 64tass-compatible syntax subset | accepted |
 | 0007 | Original C64 ROMs, supplied locally, never committed | accepted |
+| 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | proposed |

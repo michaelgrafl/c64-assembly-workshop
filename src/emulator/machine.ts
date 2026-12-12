@@ -1,0 +1,335 @@
+// The C64 behind the Machine interface (docs/architecture.md, ADR-0008).
+// The core is floooh/chips compiled to c64.wasm by tools/emulator/build.sh.
+// No DOM and no Node APIs at module level: this file runs under Node (tests) and in a web worker.
+
+import { textToKeys } from './keyboard';
+
+export interface CpuState {
+  a: number;
+  x: number;
+  y: number;
+  sp: number;
+  /** Address of the next instruction when `atBoundary` is true; the internal PC mid-instruction otherwise. */
+  pc: number;
+  /** NV-BDIZC; bit 5 and the B bit as stored in the CPU's internal P register. */
+  flags: number;
+  /** CPU clock cycles (PHI2 ticks, 985248 Hz) since cold start, including cycles the VIC-II stole. */
+  cycles: number;
+  /** True when the machine is stopped between two instructions. */
+  atBoundary: boolean;
+}
+
+/**
+ * Why a run stopped.
+ * - `limit`: the cycle or frame budget was used up.
+ * - `breakpoint`: the next instruction is at a breakpoint address (it has not executed yet).
+ * - `jam`: the CPU executed a JAM/KIL opcode and is halted, as on real hardware; only reset() recovers.
+ * - `step`: step() finished one instruction.
+ */
+export type StopReason = 'limit' | 'breakpoint' | 'jam' | 'step';
+
+export interface Roms {
+  kernal: Uint8Array; // 8192 bytes, 901227-03
+  basic: Uint8Array; // 8192 bytes, 901226-01
+  chargen: Uint8Array; // 4096 bytes, 901225-01
+}
+
+export interface MachineOptions {
+  /** The compiled core. Defaults to loading `c64.wasm` next to this module (fs under Node, fetch elsewhere). */
+  wasm?: BufferSource | WebAssembly.Module;
+  /** Audio sample rate in Hz for audio(). Default 44100. */
+  sampleRate?: number;
+}
+
+export interface Framebuffer {
+  width: number;
+  height: number;
+  /** RGBA8, row-major, `width * height * 4` bytes. A fresh copy on every call. */
+  rgba: Uint8ClampedArray;
+}
+
+/** Joystick bits as the CIA sees them (active high here; the machine inverts them). */
+export const JOY_UP = 1;
+export const JOY_DOWN = 2;
+export const JOY_LEFT = 4;
+export const JOY_RIGHT = 8;
+export const JOY_FIRE = 16;
+
+/** Screen geometry of framebuffer(): the visible PAL area chips decodes. Row 0 is raster line FIRST_VISIBLE_LINE. */
+export const SCREEN_WIDTH = 392;
+export const SCREEN_HEIGHT = 272;
+/** Raster line shown in framebuffer row 0 (measured with a raster-interrupt split, see machine.test.ts). */
+export const FIRST_VISIBLE_LINE = 15;
+/** PAL timing (6569 VIC-II). */
+export const CYCLES_PER_LINE = 63;
+export const LINES_PER_FRAME = 312;
+export const CYCLES_PER_FRAME = CYCLES_PER_LINE * LINES_PER_FRAME;
+export const CPU_HZ = 985248;
+
+export interface Machine {
+  /** Cold start: power-on RAM pattern, all chips reset, cycle counter 0. Breakpoints are kept. */
+  reset(): void;
+  /** Run until `n` more PAL frames have started (the VIC-II reached raster line 0), or a stop. */
+  runFrames(n: number): StopReason;
+  /** Run at most `max` cycles. May stop mid-instruction when the budget runs out. */
+  runCycles(max: number): StopReason;
+  /** Run to the next instruction boundary: one instruction, or the 7-cycle interrupt entry if an IRQ/NMI is taken. */
+  step(): StopReason;
+  cpu(): CpuState;
+  /** Bytes as the CPU sees them now (ROM/RAM/I/O banking applied), without side effects. */
+  read(addr: number, length: number): Uint8Array;
+  /** The 64 KB RAM underneath ROM and I/O. */
+  readRam(addr: number, length: number): Uint8Array;
+  /** The 1 KB colour RAM ($D800). Only the low nibble is meaningful. */
+  readColorRam(): Uint8Array;
+  /** Store bytes as CPU writes would, including I/O side effects (e.g. $D020 sets the border). */
+  write(addr: number, bytes: Uint8Array): void;
+  /** Copy a PRG (2-byte load address + data) into RAM, like LOAD"…",8,1, and set BASIC's end-of-program pointers. */
+  loadPrg(prg: Uint8Array): { start: number; end: number };
+  /** Replace the breakpoint set. A run stops before executing an instruction at any of these addresses. */
+  setBreakpoints(addrs: number[]): void;
+  /** Queue key presses through the keyboard matrix. Each key is held 2 frames, then released for 2. `\r` or `\n` is RETURN. */
+  typeText(text: string): void;
+  /** Keys still waiting to be typed (including the one in progress). */
+  pendingKeys(): number;
+  /** Set a joystick's state: a mask of JOY_* bits; 0 releases everything. */
+  setJoystick(port: 1 | 2, mask: number): void;
+  /** Current raster line (0–311) and cycle within the line (0–62) of the VIC-II. */
+  raster(): { line: number; cycle: number };
+  framebuffer(): Framebuffer;
+  /** Colour-index framebuffer of the visible area (values 0–15), SCREEN_WIDTH × SCREEN_HEIGHT. */
+  framebufferIndexed(): Uint8Array;
+  /** Mono float samples produced since the last call (at most ~0.37 s at 44.1 kHz are kept). */
+  audio(): Float32Array;
+  /** Full machine state, for step-back and resets. Restoring it and running reproduces the same states. */
+  snapshot(): Uint8Array;
+  restore(snapshot: Uint8Array): void;
+}
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  c64w_rom_buffer(): number;
+  c64w_io_buffer(): number;
+  c64w_ram(): number;
+  c64w_color_ram(): number;
+  c64w_breakpoints(): number;
+  c64w_palette(): number;
+  c64w_set_sample_rate(hz: number): void;
+  c64w_cold_start(): void;
+  c64w_run_cycles(max: number): number;
+  c64w_run_frames(n: number): number;
+  c64w_step(): number;
+  c64w_set_breakpoint_count(n: number): void;
+  c64w_a(): number;
+  c64w_x(): number;
+  c64w_y(): number;
+  c64w_s(): number;
+  c64w_p(): number;
+  c64w_pc(): number;
+  c64w_at_boundary(): number;
+  c64w_cycles(): number;
+  c64w_raster_line(): number;
+  c64w_raster_cycle(): number;
+  c64w_peek_range(addr: number, len: number): void;
+  c64w_poke_range(addr: number, len: number): void;
+  c64w_queue_key(code: number): number;
+  c64w_key_queue_length(): number;
+  c64w_joystick(port: number, mask: number): void;
+  c64w_framebuffer(): number;
+  c64w_fb_indexed(): number;
+  c64w_fb_stride(): number;
+  c64w_audio_available(): number;
+  c64w_audio_ring(): number;
+  c64w_audio_read_pos(): number;
+  c64w_audio_consume(n: number): void;
+  c64w_audio_ring_size(): number;
+  c64w_snapshot_size(): number;
+  c64w_snapshot_out(): number;
+  c64w_save(): void;
+  c64w_load(): number;
+}
+
+const STOP: StopReason[] = ['limit', 'breakpoint', 'jam', 'step'];
+const ROM_SIZES = { chargen: 0x1000, basic: 0x2000, kernal: 0x2000 } as const;
+
+async function loadDefaultWasm(): Promise<BufferSource> {
+  const url = new URL('./c64.wasm', import.meta.url);
+  const isNode = typeof process !== 'undefined' && typeof process.versions?.node === 'string';
+  if (isNode && url.protocol === 'file:') {
+    const fsName = 'node:fs/promises';
+    const fs = (await import(/* @vite-ignore */ fsName)) as typeof import('node:fs/promises');
+    return fs.readFile(url);
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`could not load ${url.href}: HTTP ${res.status}`);
+  return res.arrayBuffer();
+}
+
+function checkRoms(roms: Roms): void {
+  for (const [name, size] of Object.entries(ROM_SIZES)) {
+    const rom = roms[name as keyof Roms];
+    if (!(rom instanceof Uint8Array) || rom.length !== size) {
+      throw new Error(`${name} ROM must be ${size} bytes, got ${rom?.length ?? 'none'} (see roms/README.md)`);
+    }
+  }
+}
+
+export async function createMachine(roms: Roms, options: MachineOptions = {}): Promise<Machine> {
+  checkRoms(roms);
+  const source = options.wasm ?? (await loadDefaultWasm());
+  const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  const instance = await WebAssembly.instantiate(module, {});
+  const w = instance.exports as unknown as Exports;
+  const mem = () => new Uint8Array(w.memory.buffer);
+
+  const romBuf = w.c64w_rom_buffer();
+  mem().set(roms.chargen, romBuf);
+  mem().set(roms.basic, romBuf + 0x1000);
+  mem().set(roms.kernal, romBuf + 0x3000);
+  w.c64w_set_sample_rate(options.sampleRate ?? 44100);
+  w.c64w_cold_start();
+
+  let breakpoints: number[] = [];
+  const stop = (code: number): StopReason => STOP[code] ?? 'limit';
+  const IO_MAX = 0x10000;
+
+  const machine: Machine = {
+    reset() {
+      w.c64w_cold_start();
+    },
+    runFrames(n) {
+      return stop(w.c64w_run_frames(Math.max(0, Math.floor(n))));
+    },
+    runCycles(max) {
+      return stop(w.c64w_run_cycles(Math.max(0, Math.floor(max))));
+    },
+    step() {
+      return stop(w.c64w_step());
+    },
+    cpu() {
+      return {
+        a: w.c64w_a(),
+        x: w.c64w_x(),
+        y: w.c64w_y(),
+        sp: w.c64w_s(),
+        pc: w.c64w_pc(),
+        flags: w.c64w_p(),
+        cycles: w.c64w_cycles(),
+        atBoundary: w.c64w_at_boundary() !== 0,
+      };
+    },
+    read(addr, length) {
+      const len = Math.max(0, Math.min(length, IO_MAX));
+      w.c64w_peek_range(addr & 0xffff, len);
+      return mem().slice(w.c64w_io_buffer(), w.c64w_io_buffer() + len);
+    },
+    readRam(addr, length) {
+      const out = new Uint8Array(Math.max(0, Math.min(length, IO_MAX)));
+      const ram = mem().subarray(w.c64w_ram(), w.c64w_ram() + 0x10000);
+      for (let i = 0; i < out.length; i++) out[i] = ram[(addr + i) & 0xffff]!;
+      return out;
+    },
+    readColorRam() {
+      return mem().slice(w.c64w_color_ram(), w.c64w_color_ram() + 0x400);
+    },
+    write(addr, bytes) {
+      for (let off = 0; off < bytes.length; off += IO_MAX) {
+        const chunk = bytes.subarray(off, off + IO_MAX);
+        mem().set(chunk, w.c64w_io_buffer());
+        w.c64w_poke_range((addr + off) & 0xffff, chunk.length);
+      }
+    },
+    loadPrg(prg) {
+      if (prg.length < 3) throw new Error('PRG must have a 2-byte load address and at least one data byte');
+      const start = prg[0]! | (prg[1]! << 8);
+      const data = prg.subarray(2);
+      if (start + data.length > 0x10000) throw new Error('PRG does not fit below $FFFF');
+      const ram = mem().subarray(w.c64w_ram(), w.c64w_ram() + 0x10000);
+      ram.set(data, start);
+      const end = start + data.length; // first address after the program, as LOAD leaves it
+      // Pointers BASIC sets after a LOAD and CLR: VARTAB $2D, ARYTAB $2F, STREND $31 all point just past
+      // the program, and $AE/$AF holds the KERNAL's end-of-load address. Addresses per "Mapping the
+      // Commodore 64" (S. Leemon, 1984), zero page entries $2D-$32 and $AE-$AF.
+      for (const zp of [0x2d, 0x2f, 0x31, 0xae]) {
+        ram[zp] = end & 0xff;
+        ram[zp + 1] = end >> 8;
+      }
+      return { start, end };
+    },
+    setBreakpoints(addrs) {
+      const table = mem().subarray(w.c64w_breakpoints(), w.c64w_breakpoints() + 0x10000);
+      for (const a of breakpoints) table[a] = 0;
+      breakpoints = [...new Set(addrs.map((a) => a & 0xffff))];
+      for (const a of breakpoints) table[a] = 1;
+      w.c64w_set_breakpoint_count(breakpoints.length);
+    },
+    typeText(text) {
+      for (const code of textToKeys(text)) {
+        if (!w.c64w_queue_key(code)) throw new Error('keyboard queue is full (256 keys)');
+      }
+    },
+    pendingKeys() {
+      return w.c64w_key_queue_length();
+    },
+    setJoystick(port, mask) {
+      w.c64w_joystick(port, mask & 0x1f);
+    },
+    raster() {
+      return { line: w.c64w_raster_line(), cycle: w.c64w_raster_cycle() };
+    },
+    framebuffer() {
+      const ptr = w.c64w_framebuffer();
+      const bytes = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
+      const rgba = new Uint8ClampedArray(bytes);
+      rgba.set(mem().subarray(ptr, ptr + bytes));
+      return { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, rgba };
+    },
+    framebufferIndexed() {
+      const base = w.c64w_fb_indexed();
+      const stride = w.c64w_fb_stride();
+      const m = mem();
+      const out = new Uint8Array(SCREEN_WIDTH * SCREEN_HEIGHT);
+      for (let y = 0; y < SCREEN_HEIGHT; y++) {
+        const row = m.subarray(base + y * stride, base + y * stride + SCREEN_WIDTH);
+        for (let x = 0; x < SCREEN_WIDTH; x++) out[y * SCREEN_WIDTH + x] = row[x]! & 0x0f;
+      }
+      return out;
+    },
+    audio() {
+      const n = w.c64w_audio_available();
+      const size = w.c64w_audio_ring_size();
+      const ring = new Float32Array(w.memory.buffer, w.c64w_audio_ring(), size);
+      const out = new Float32Array(n);
+      let pos = w.c64w_audio_read_pos();
+      for (let i = 0; i < n; i++) {
+        out[i] = ring[pos]!;
+        pos = (pos + 1) % size;
+      }
+      w.c64w_audio_consume(n);
+      return out;
+    },
+    snapshot() {
+      w.c64w_save();
+      const ptr = w.c64w_snapshot_out();
+      return mem().slice(ptr, ptr + w.c64w_snapshot_size());
+    },
+    restore(snapshot) {
+      if (snapshot.length !== w.c64w_snapshot_size()) {
+        throw new Error(`snapshot has ${snapshot.length} bytes, expected ${w.c64w_snapshot_size()}`);
+      }
+      mem().set(snapshot, w.c64w_snapshot_out());
+      if (!w.c64w_load()) throw new Error('not a snapshot from this emulator build');
+    },
+  };
+  return machine;
+}
+
+/** The 16-colour palette used by framebuffer(), as RGBA8 bytes per colour index (Pepto's PAL palette, from chips). */
+export async function palette(machineWasm?: BufferSource | WebAssembly.Module): Promise<Uint8Array[]> {
+  const source = machineWasm ?? (await loadDefaultWasm());
+  const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  const w = (await WebAssembly.instantiate(module, {})).exports as unknown as Exports;
+  const p = w.c64w_palette();
+  const bytes = new Uint8Array(w.memory.buffer);
+  return Array.from({ length: 16 }, (_, i) => bytes.slice(p + i * 4, p + i * 4 + 4));
+}
