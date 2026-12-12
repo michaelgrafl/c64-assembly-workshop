@@ -11,6 +11,7 @@ import {
   type CheckResult,
   type ProgramRunner,
 } from '../checks';
+import { editableFiles, programFiles, solutionProgramFiles } from './files';
 import type { Exercise, ExerciseStep, Hint, Lesson, Measure, Prediction } from './lesson';
 
 function exercise(lesson: Lesson, step: ExerciseStep): Exercise {
@@ -20,18 +21,35 @@ function exercise(lesson: Lesson, step: ExerciseStep): Exercise {
 }
 
 /**
- * Check the learner's code for an exercise. `code` replaces the exercise's starter file; the other
- * `.asm` files of the lesson stay available to `.include`. Without `code`, the starter is checked.
+ * The assembler's input for the learner's code: `code` is the entry file's text (the exercise's
+ * other starter files unchanged) or all the learner's editable files (ADR-0019). The lesson's other
+ * `.asm` files stay available to `.include`. Without `code`, the starter files.
  */
+export function learnerProgramFiles(
+  lesson: Lesson,
+  e: Exercise,
+  code?: string | Record<string, string>,
+): Record<string, string> {
+  if (code === undefined) code = lesson.files[e.starter] ?? '';
+  return programFiles(lesson, e, editableFiles(lesson, e, code));
+}
+
+/** Check the learner's code for an exercise (`code` as in `learnerProgramFiles`). */
 export function checkExercise(
   runner: ProgramRunner,
   lesson: Lesson,
   step: ExerciseStep,
-  code?: string,
+  code?: string | Record<string, string>,
 ): CheckReport {
   const e = exercise(lesson, step);
-  const files = code === undefined ? lesson.files : { ...lesson.files, [e.starter]: code };
-  return runChecks(runner, files, e.starter, e.checks, e.run, e.runs);
+  return runChecks(
+    runner,
+    learnerProgramFiles(lesson, e, code),
+    e.starter,
+    e.checks,
+    e.run,
+    e.runs,
+  );
 }
 
 /** Check the exercise's reference solution, as the content tests do. */
@@ -41,7 +59,7 @@ export function checkSolution(
   step: ExerciseStep,
 ): CheckReport {
   const e = exercise(lesson, step);
-  return runChecks(runner, lesson.files, e.solution, e.checks, e.run, e.runs);
+  return runChecks(runner, solutionProgramFiles(lesson, e), e.solution, e.checks, e.run, e.runs);
 }
 
 /** Address of the instruction a measure counts, or an explanation why there is none. */
@@ -70,11 +88,11 @@ export interface Measured {
 export function measurePredictions(
   runner: ProgramRunner,
   lesson: Lesson,
-  code?: string,
+  code?: string | Record<string, string>,
 ): Measured[] {
   if (lesson.predictions.length === 0) return [];
   const e = exercise(lesson, 'run');
-  const files = code === undefined ? lesson.files : { ...lesson.files, [e.starter]: code };
+  const files = learnerProgramFiles(lesson, e, code);
   const program = assembleProgram(files, e.starter, e.run.entry);
   if (!program.ok || !program.prg) {
     return lesson.predictions.map((p) => ({

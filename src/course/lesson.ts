@@ -34,6 +34,19 @@ export interface Exercise {
   starter: string;
   /** Reference solution (a key of `Lesson.files`). For `run` it is the starter itself. */
   solution: string;
+  /**
+   * T-071: more files the learner starts from and edits, in tab order after the starter (keys of
+   * `Lesson.files`). The starter stays the entry file. Absent when the exercise has one file.
+   */
+  files?: string[];
+  /** T-071: provided files the learner can read and `.include` but not change (read-only tabs). */
+  library?: string[];
+  /**
+   * T-071: the reference version of the learner's other files, by the learner's file name: a key
+   * of `files`, or a file the solution adds. The value is a key of `Lesson.files`. Files of
+   * `files` not listed here are the same in the solution as in the starter.
+   */
+  solutionFiles?: Record<string, string>;
   /** In order; the first is always an `assembles` check. */
   checks: CheckSpec[];
   /** In the order they are revealed. */

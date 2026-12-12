@@ -10,14 +10,17 @@ import {
   type ProgramRunner,
   type State,
 } from '../checks';
-import { checkExercise, measurePredictions, type Measured } from './exercise';
+import { checkExercise, learnerProgramFiles, measurePredictions, type Measured } from './exercise';
 import type { ExerciseStep, Lesson } from './lesson';
 
 export interface CheckRequest {
   lesson: string;
   step: ExerciseStep;
-  /** The learner's version of the exercise's starter file. */
-  code: string;
+  /**
+   * The learner's version of the exercise's starter file, or all their editable files with the
+   * entry under the starter's name (T-071, ADR-0019).
+   */
+  code: string | Record<string, string>;
   /** Also measure the lesson's predictions on this code (the Run exercise). */
   measure: boolean;
 }
@@ -73,12 +76,16 @@ export function runCheckRequest(
 
 /**
  * Assemble the learner's code for an exercise exactly as `checkExercise` does (the lesson's files
- * with the starter replaced, behind the BASIC stub), for the run on the visible machine.
+ * with the learner's on top, behind the BASIC stub), for the run on the visible machine.
  */
-export function assembleExercise(lesson: Lesson, step: ExerciseStep, code: string) {
+export function assembleExercise(
+  lesson: Lesson,
+  step: ExerciseStep,
+  code: string | Record<string, string>,
+) {
   const e = lesson.exercises[step];
   if (!e) throw new Error(`lesson ${lesson.id} has no ${step} exercise`);
-  return assembleProgram({ ...lesson.files, [e.starter]: code }, e.starter, e.run.entry);
+  return assembleProgram(learnerProgramFiles(lesson, e, code), e.starter, e.run.entry);
 }
 
 /** Where the scratchpad's program starts (behind its `10 SYS 2064` stub). */

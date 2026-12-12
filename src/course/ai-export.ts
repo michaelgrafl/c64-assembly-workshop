@@ -23,7 +23,8 @@ import {
 } from '../checks';
 import type { CpuState } from '../emulator';
 import { assembleExercise, type CheckResponse } from './check-service';
-import { STEP_TITLES, type ExerciseStep, type Lesson } from './lesson';
+import { editableFiles, libraryFiles } from './files';
+import { STEP_TITLES, type Exercise, type ExerciseStep, type Lesson } from './lesson';
 import type { ExerciseProgress } from './progress';
 
 /** The opening instruction: hints and questions, or a straight answer. */
@@ -86,6 +87,8 @@ export interface AiExportInput {
   /** The learner's files and the one assembled. */
   files: Record<string, string>;
   main: string;
+  /** Files of `files` the course provides and the learner cannot change (T-071). */
+  readOnly?: readonly string[];
   /** The current code, assembled as it is run. */
   program: AssembleResult;
   /** How the program is started, e.g. "RUN" for a lesson's `10 SYS 2064` stub, or "SYS 49152". */
@@ -133,8 +136,15 @@ export function aiChatExport(input: AiExportInput): string {
 
   const names = learnerFiles(input);
   out.push('', names.length === 1 ? '## My code' : '## My code (' + names.length + ' files)');
+  const readOnly = new Set(input.readOnly ?? []);
   for (const name of names) {
-    out.push('', `\`${name}\`${name === input.main && names.length > 1 ? ' (main file)' : ''}:`);
+    const note =
+      name === input.main && names.length > 1
+        ? ' (main file)'
+        : readOnly.has(name)
+          ? ' (provided by the course, read-only)'
+          : '';
+    out.push('', `\`${name}\`${note}:`);
     out.push('', fence(input.files[name] ?? '', 'asm'));
   }
 
@@ -170,12 +180,16 @@ function setupText(input: AiExportInput): string {
   );
 }
 
-/** The files the program is made of: the main file first, then included ones. */
+/**
+ * The learner's files: the main file first, then the ones the program includes, in assembly
+ * order, then every other file (T-071: all of them, a file not included yet may be the problem).
+ */
 function learnerFiles(input: AiExportInput): string[] {
   const used = new Set<string>([input.main]);
   for (const l of input.program.listing) if (l.file !== STUB_FILE) used.add(l.file);
   for (const d of input.program.diagnostics) if (d.file !== STUB_FILE) used.add(d.file);
-  return [...used].filter((f) => f in input.files);
+  for (const f of Object.keys(input.files)) used.add(f);
+  return [...used].filter((f) => f in input.files && f !== STUB_FILE);
 }
 
 function assemblyLines(input: AiExportInput): string[] {
@@ -443,14 +457,35 @@ export interface ExerciseExportArgs {
   mode: AiMode;
   lesson: Lesson;
   step: ExerciseStep;
-  /** The learner's code for the exercise (replaces its starter file). */
-  code: string;
+  /**
+   * The learner's code for the exercise: the entry file's text, or all their editable files with
+   * the entry under the starter's name (T-071).
+   */
+  code: string | Record<string, string>;
   ep: ExerciseProgress;
   /** The latest check run of this exercise in this session, if any. */
   response: CheckResponse | null;
   /** The visible machine, when the learner paused it: replaces the check run's end state. */
   paused?: AiExportMachine | null;
   trace?: readonly TraceEntry[] | null;
+}
+
+/**
+ * The learner's files (editable and library, T-071) and any other lesson file the program
+ * includes; never the lesson's other files, such as reference solutions.
+ */
+function exportFiles(
+  lesson: Lesson,
+  e: Exercise,
+  code: string | Record<string, string>,
+  program: AssembleResult,
+): Record<string, string> {
+  const files = { ...editableFiles(lesson, e, code), ...libraryFiles(lesson, e) };
+  for (const l of program.listing) {
+    const text = lesson.files[l.file];
+    if (!(l.file in files) && text !== undefined) files[l.file] = text;
+  }
+  return files;
 }
 
 /** The export input for a lesson exercise, from what the course pane has at hand. */
@@ -489,8 +524,9 @@ export function exerciseExportInput(a: ExerciseExportArgs): AiExportInput {
       checks: e.checks,
       revealedHints: a.ep.hints.flatMap((i) => (e.hints[i] ? [e.hints[i].text] : [])),
     },
-    files: { ...a.lesson.files, [e.starter]: a.code },
+    files: exportFiles(a.lesson, e, a.code, program),
     main: e.starter,
+    ...(e.library?.length ? { readOnly: e.library } : {}),
     program,
     startedWith: 'RUN',
     results,

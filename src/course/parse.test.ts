@@ -106,7 +106,7 @@ describe('parseLesson', () => {
     expect(
       problems(FRONT.replace('    checks:\n      - { id: back', '    chekcs:\n      - { id: back')),
     ).toEqual([
-      'exercises.run.chekcs: unknown key (did you mean "checks"?); allowed: starter, checks, hints, entry, frames, stop, runs',
+      'exercises.run.chekcs: unknown key (did you mean "checks"?); allowed: starter, checks, hints, entry, frames, stop, runs, files, library',
       'exercises.run.checks: missing',
     ]);
   });

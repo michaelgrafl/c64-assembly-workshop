@@ -5,13 +5,15 @@ import {
   SCRATCH_STARTER,
   assembleExercise,
   assembleScratch,
-  codeFor,
+  exerciseFiles,
   exerciseStepFor,
+  filesFor,
   lessonProgress,
   recordCheckRun,
   scratchCode,
-  setCode,
+  setFiles,
   setScratch,
+  starterFiles,
   updateLesson,
   type ExerciseStep,
   type Lesson,
@@ -25,19 +27,27 @@ import { audioOut, useMachine } from './machine/useMachine';
 import { CoursePane, type CheckState } from './panes/CoursePane';
 import { EditorPane, type Assembly } from './panes/EditorPane';
 import { MachinePane, machineSummary } from './panes/MachinePane';
-import type { Project } from './project';
+import { removeFile, renameFile, type Project } from './project';
 import { Splitter } from './Splitter';
 
 const NO_LINES: readonly number[] = [];
-const noop = () => {};
 
 /** Live assembly runs this long after the last keystroke. */
 const ASSEMBLE_DELAY_MS = 250;
 
-/** `step` null: the scratchpad of a lesson with nothing to run. */
-function assembleCode(lesson: Lesson, step: ExerciseStep | null, code: string): Assembly {
+/**
+ * `code`: the learner's editable files, entry first (T-071). `step` null: the scratchpad of a lesson
+ * with nothing to run, one file.
+ */
+function assembleCode(
+  lesson: Lesson,
+  step: ExerciseStep | null,
+  code: Record<string, string>,
+): Assembly {
   const t0 = performance.now();
-  const result = step ? assembleExercise(lesson, step, code) : assembleScratch(code, SCRATCH_FILE);
+  const result = step
+    ? assembleExercise(lesson, step, code)
+    : assembleScratch(code[SCRATCH_FILE] ?? '', SCRATCH_FILE);
   return { result, ms: performance.now() - t0 };
 }
 
@@ -133,9 +143,23 @@ function LessonPanes({
   // whatever is written there, and nothing is checked.
   const exStep = exerciseStepFor(lesson, lp.step);
   const exercise = exStep ? lesson.exercises[exStep]! : null;
+  /** The entry file: the exercise's starter, where the program starts. */
   const file = exercise?.starter ?? SCRATCH_FILE;
-  const code = exStep ? codeFor(lesson, lp, exStep) : scratchCode(lp);
-  const project: Project = { files: { [file]: code }, active: file };
+  // The learner's editable files (entry first), and every file the editor shows (T-071).
+  const code = useMemo(
+    () => (exStep ? filesFor(lesson, lp, exStep) : { [SCRATCH_FILE]: scratchCode(lp) }),
+    [lesson, lp, exStep],
+  );
+  const shown = useMemo(
+    () => (exStep ? exerciseFiles(lesson, lp, exStep) : null),
+    [lesson, lp, exStep],
+  );
+  const [activeFile, setActiveFile] = useState(file);
+  const project: Project = useMemo(() => {
+    const files = shown ? Object.fromEntries(shown.map((f) => [f.name, f.text])) : code;
+    const readOnly = shown?.filter((f) => f.readOnly).map((f) => f.name) ?? [];
+    return { files, active: activeFile in files ? activeFile : file, readOnly };
+  }, [shown, code, activeFile, file]);
 
   const [assembly, setAssembly] = useState<Assembly>(() => assembleCode(lesson, exStep, code));
   const [runNote, setRunNote] = useState<string | null>(null);
@@ -150,7 +174,7 @@ function LessonPanes({
     status,
     files: project.files,
     assembly: assembly.result,
-    onSelect: noop, // a lesson exercise is one file
+    onSelect: setActiveFile, // follow the CPU into another file
     active: project.active,
     scope: `${lesson.id}/${exStep}`,
   });
@@ -170,14 +194,25 @@ function LessonPanes({
     setCheck({ checking: false, response: null });
     setRunNote(null);
     setAssembly(assembleCode(lesson, exStep, code));
+    setActiveFile(file);
   }
 
-  const onText = useCallback(
-    (_file: string, text: string) =>
+  /** Change the learner's files of this exercise, from what is stored at that moment. */
+  const editFiles = useCallback(
+    (f: (files: Record<string, string>) => Record<string, string>) =>
       progressStore.update((p) =>
-        updateLesson(p, lesson, exStep ? setCode(lesson, exStep, text) : setScratch(text)),
+        updateLesson(p, lesson, (lp) =>
+          exStep
+            ? setFiles(lesson, exStep, f(filesFor(lesson, lp, exStep)))(lp)
+            : setScratch(f({ [SCRATCH_FILE]: scratchCode(lp) })[SCRATCH_FILE] ?? '')(lp),
+        ),
       ),
     [lesson, exStep],
+  );
+
+  const onText = useCallback(
+    (name: string, text: string) => editFiles((files) => ({ ...files, [name]: text })),
+    [editFiles],
   );
 
   /**
@@ -185,7 +220,7 @@ function LessonPanes({
    * counts it as an attempt; without it, it only refreshes what is shown (e.g. after a reload).
    */
   const runChecks = useCallback(
-    (source: string, record: boolean, launched: Uint8Array | null) => {
+    (source: Record<string, string>, record: boolean, launched: Uint8Array | null) => {
       const c = checker();
       if (!c || !exStep) return;
       const seq = ++checkSeq.current;
@@ -275,10 +310,42 @@ function LessonPanes({
   const assembleAndStep = useCallback(() => launchProgram(true), [launchProgram]);
 
   const resetToStarter = useCallback(() => {
-    if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
-      onText(file, exercise ? (lesson.files[exercise.starter] ?? '') : SCRATCH_STARTER);
+    const several = exercise && Object.keys(starterFiles(lesson, exercise)).length > 1;
+    const question = several
+      ? 'Replace your files with the starter files? Your changes are lost, and files you added are deleted.'
+      : 'Replace your code with the starter code? Your changes are lost.';
+    if (window.confirm(question)) {
+      editFiles(() =>
+        exercise ? starterFiles(lesson, exercise) : { [SCRATCH_FILE]: SCRATCH_STARTER },
+      );
     }
-  }, [onText, file, exercise, lesson]);
+  }, [editFiles, exercise, lesson]);
+
+  const { setBreakpoints: setFileBreakpoints, breakpoints: allBreakpoints } = debug;
+  const addFile = useCallback(
+    (name: string) => {
+      editFiles((files) => ({ ...files, [name]: `; ${name}\n` }));
+      setActiveFile(name);
+    },
+    [editFiles],
+  );
+  const removeFileNamed = useCallback(
+    (name: string) => {
+      editFiles((files) => removeFile(files, name));
+      setFileBreakpoints(name, []);
+    },
+    [editFiles, setFileBreakpoints],
+  );
+  const renameFileNamed = useCallback(
+    (from: string, to: string) => {
+      editFiles((files) => renameFile(files, from, to));
+      // Breakpoints go with the file.
+      setFileBreakpoints(to, [...(allBreakpoints[from] ?? [])]);
+      setFileBreakpoints(from, []);
+      setActiveFile(to);
+    },
+    [editFiles, setFileBreakpoints, allBreakpoints],
+  );
 
   const active = project.active;
   const { editorView, setBreakpoints, breakpoints, codeLines, act } = debug;
@@ -311,10 +378,11 @@ function LessonPanes({
         project={project}
         assembly={assembly}
         onText={onText}
-        onSelect={() => {}}
-        onAddFile={() => {}}
-        onRemoveFile={() => {}}
-        canAddFiles={false}
+        onSelect={setActiveFile}
+        onAddFile={addFile}
+        onRemoveFile={removeFileNamed}
+        onRenameFile={renameFileNamed}
+        canAddFiles={exStep !== null}
         onResetToStarter={resetToStarter}
         onAssembleRun={assembleAndRun}
         onAssembleStep={assembleAndStep}

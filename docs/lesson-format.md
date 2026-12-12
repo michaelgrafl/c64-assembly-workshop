@@ -101,11 +101,46 @@ Each exercise is a program plus the checks that decide whether it is right.
 | `stop` | optional, default `return` | `return`: the run ends when the program returns to BASIC (or when `frames` run out). `frames`: the run always lasts `frames` frames, for programs that keep running or leave an interrupt running behind them. |
 | `entry` | optional, default `$0810` | The address `SYS` jumps to. |
 | `runs` | optional | Scripted runs with joystick and key input, each with its own checks; with `runs`, `checks` is optional. See [Scripted runs](#scripted-runs). |
+| `files` | optional | More files the learner starts from and edits, shown as tabs after the starter. See [Several files](#several-files). |
+| `library` | optional | Provided files the learner can read and `.include` but not change (read-only tabs). |
+| `solutionFiles` | modify, make: optional | The reference version of the learner's other files: `{ ball.asm: ball-solution.asm }`. |
 
 The content tests require, for every exercise:
 
 - the reference solution assembles **without errors or warnings** and passes **every** check;
 - for `modify` and `make`, the unmodified starter **fails** at least one check.
+
+### Several files
+
+A program can be split over files (T-071, ADR-0019). Fixture:
+`src/course/fixtures/module-2/2.90-files-fixture`.
+
+```yaml
+exercises:
+  make:
+    starter: rows.asm            # the entry file: the program starts here
+    files: [fill.asm]            # more starter files the learner edits, in tab order
+    library: [names.asm]         # provided, read-only
+    solution: rows-solution.asm  # the entry file's reference
+    solutionFiles:
+      fill.asm: fill-solution.asm  # the reference version of fill.asm
+```
+
+- The editor shows the starter, then `files`, then `library`. The learner can add, rename and
+  delete files, except the starter (the entry) and library files. Their files are saved per
+  exercise in progress.
+- The assembler starts at the starter (behind the BASIC stub) and follows `.include "name.asm"`
+  (64tass syntax, paths relative to the including file). It sees the lesson's `.asm` files without
+  the exercise's editable starter files, with the learner's files on top: a starter file the learner
+  deleted is gone, library files always come from the lesson.
+- File names use letters, digits, `_`, `-` and `/`, and end in `.asm`. A file is in at most one of
+  `starter`, `solution`, `files` and `library`.
+- The solution is checked with the lesson's files, the other files replaced by `solutionFiles`
+  (keys of `files`, or files the solution adds); files of `files` not listed there are the same in
+  the solution. The Hints tab shows every solution file under the learner's names.
+- A `modify` exercise that takes the `run` starter also takes its `files` and `library`, unless it
+  lists its own.
+- `uses` and `avoids` look at the starter only.
 
 ## Checks
 

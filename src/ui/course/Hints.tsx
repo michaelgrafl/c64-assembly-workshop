@@ -5,6 +5,7 @@ import {
   nextHint,
   revealHint,
   seeSolution,
+  solutionOthers,
   solutionUnlocked,
   type Exercise,
   type ExerciseProgress,
@@ -111,6 +112,33 @@ function SolutionChip({ ep, onOpen }: { ep: ExerciseProgress; onOpen?: () => voi
   );
 }
 
+/** The solution's files under the learner's file names, entry first (T-071). */
+function SolutionFiles({ lesson, step }: { lesson: Lesson; step: ExerciseStep }) {
+  const e = lesson.exercises[step]!;
+  const others = Object.entries(solutionOthers(lesson, e));
+  if (others.length === 0) {
+    return (
+      <pre className="solution" aria-label="Reference solution">
+        {lesson.files[e.solution]}
+      </pre>
+    );
+  }
+  return (
+    <>
+      {[[e.starter, lesson.files[e.solution] ?? ''] as const, ...others].map(([name, text]) => (
+        <div key={name}>
+          <h3>
+            <code>{name}</code>
+          </h3>
+          <pre className="solution" aria-label={`Reference solution: ${name}`}>
+            {text}
+          </pre>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** The reference solution, unlocked after a few attempts (or once the exercise passed). */
 export function SolutionPanel({
   lesson,
@@ -140,9 +168,7 @@ export function SolutionPanel({
           </button>
         </div>
       ) : (
-        <pre className="solution" aria-label="Reference solution">
-          {lesson.files[e.solution]}
-        </pre>
+        <SolutionFiles lesson={lesson} step={step} />
       )}
     </>
   );

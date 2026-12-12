@@ -1,10 +1,13 @@
-// The files the editor shows. In a lesson that is the exercise's one file (the learner's code is
-// stored with their progress, src/course/progress.ts).
+// The files the editor shows: in a lesson, the exercise's files (T-071, ADR-0019); the learner's
+// are stored with their progress (src/course/progress.ts).
+import { FILE_NAME_RULE, isFileName, withoutFile } from '../course';
 
 export interface Project {
   /** File name → text, in tab order. The first file is the entry the assembler starts from. */
   files: Record<string, string>;
   active: string;
+  /** Provided files the learner can read but not change, rename or delete. */
+  readOnly?: readonly string[];
 }
 
 /** The lesson 2.3 program from design/mockups/1-lesson.html (used in tests). */
@@ -29,10 +32,22 @@ export function entryFile(p: Project): string {
   return Object.keys(p.files)[0]!;
 }
 
-/** A file name the assembler's .include can use: letters, digits, _ - . / and ending in .asm. */
+/** Why `name` cannot be a new file's name (the assembler's `.include` must be able to use it), or null. */
 export function validFileName(name: string, existing: Record<string, string>): string | null {
   const n = name.trim();
-  if (!/^[A-Za-z0-9_\-/]+\.asm$/.test(n)) return 'Use letters, digits, _ or -, ending in .asm';
+  if (!isFileName(n)) return FILE_NAME_RULE[0]!.toUpperCase() + FILE_NAME_RULE.slice(1);
   if (n in existing) return `${n} already exists`;
   return null;
 }
+
+/** `files` with `from` renamed to `to`, in the same place in the tab order. */
+export function renameFile(
+  files: Record<string, string>,
+  from: string,
+  to: string,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).map(([k, v]) => [k === from ? to : k, v]));
+}
+
+/** `files` without `name`. */
+export const removeFile = withoutFile;

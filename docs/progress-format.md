@@ -25,7 +25,8 @@ interface Progress {
 interface LessonProgress {
   step: Step;                        // recall | learn | predict | run | modify | make: where the learner is
   done: Step[];                      // steps finished, in lesson order
-  code: { run?: string; modify?: string; make?: string };   // the learner's code; missing = starter
+  code: { run?: string; modify?: string; make?: string };   // the entry file's text; missing = starter
+  files?: { run?: Files; modify?: Files; make?: Files };   // T-071: the learner's other files, see below
   predictions: Record<string, { guess: string; locked: boolean }>;  // by prediction id
   exercises: { run?: ExerciseProgress; modify?: ExerciseProgress; make?: ExerciseProgress };
   quiz?: Record<string, QuizAnswer>; // by question id (lesson.quiz); optional, added by T-021
@@ -59,8 +60,16 @@ interface QuizAnswer {
 }
 ```
 
-`review` (T-009), `quiz` and `scratch` (T-021) are optional fields added to version 1 (ADR-0013):
-data without them is valid, and an app that predates them drops them on load.
+`review` (T-009), `quiz` and `scratch` (T-021) and `files` (T-071) are optional fields added to
+version 1 (ADR-0013): data without them is valid, and an app that predates them drops them on load.
+
+**Files of an exercise (T-071, ADR-0019).** `type Files = Record<string, string>`: file name → text
+of every editable file of the exercise **except the entry file** (the starter, whose text is
+`code[step]`), in tab order. Missing means the exercise's other starter files (`files` in the lesson),
+unchanged; `{}` means the learner deleted them all. It is removed again when the learner's files
+equal the starters (same names, order and text). Read-only library files and the open tab are never
+stored. A one-file exercise never has it, so every document written before T-071 means the same
+(test: "loads a version 1 document as the app before T-071 wrote it" in `progress.test.ts`).
 
 ## Rules the app applies
 

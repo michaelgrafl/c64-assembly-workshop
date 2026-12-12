@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   STEP_TITLES,
   canComplete,
-  codeFor,
+  filesFor,
   exerciseProgress,
   exerciseStepFor,
   goToStep,
@@ -165,7 +165,7 @@ function HintsTab({
       <CopyForAi
         lesson={lesson}
         step={exStep}
-        code={codeFor(lesson, lp, exStep)}
+        code={filesFor(lesson, lp, exStep)}
         ep={ep}
         response={response}
         trace={trace}
