@@ -485,6 +485,15 @@ turns the core's per-cycle recording on with a map of the program while its tab 
 status carries `frameSerial`, and the tool fetches each new frame with `lastFrame`. Its styles
 are in its own `RasterTool.css`, imported by the component.
 
+The SID tool (T-077, `src/ui/tools/sid/`): the SID's registers are write-only for the CPU, so
+`Machine.sid()` rebuilds them from the emulated chip (always available, also on the check machine)
+and `Machine.recordSid(on)` logs every store to the SID with its frame, beam position and
+instruction (in the core, opt-in like frame recording; the tab turns it on while open). The status
+carries `sidSerial` (null while off) and the tab fetches `sid` with each status. `src/emulator/sid.ts` holds
+the register meanings, the PAL frequency formula and the envelope table with their references;
+`SidTool.css` its styles. The Sound control took the place of the header's "PAL · 50 Hz" pill so
+that the header stays one row at 1440 and 1280 px.
+
 ### Copy for AI chat (T-008)
 
 ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the

@@ -1,7 +1,7 @@
 ---
 id: T-077
 title: Sound on, and a SID view
-status: todo
+status: in-progress
 depends: [T-079]
 decisions: []
 ---

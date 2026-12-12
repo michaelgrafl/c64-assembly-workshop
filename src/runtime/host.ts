@@ -1,7 +1,7 @@
 // MachineHost: owns one Machine, executes protocol commands on it and paces it in real time.
 // Pure TS with no worker globals, so it runs under Node in tests; serve.ts wires it to a port.
 
-import { CPU_HZ, CYCLES_PER_FRAME, type CpuState, type Machine } from '../emulator';
+import { CPU_HZ, CYCLES_PER_FRAME, SID_LOG_SIZE, type CpuState, type Machine } from '../emulator';
 import { conditionHolds, type BreakCondition } from './condition';
 import { Debugger, type MoveInfo, type ProgramReturn } from './debug';
 import { bootToReady, launch } from './launch';
@@ -52,6 +52,8 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'trace',
   'recordFrames',
   'lastFrame',
+  'recordSid',
+  'sid',
 ]);
 /** Commands that start the machine afresh: the trace goes too. */
 const CLEARS_TRACE = new Set<Command['op']>(['boot', 'reset', 'launch', 'restore']);
@@ -309,6 +311,14 @@ export class MachineHost {
         return this.publishStatus();
       case 'lastFrame':
         return m.lastFrame();
+      case 'recordSid':
+        m.recordSid(cmd.on);
+        return this.publishStatus();
+      case 'sid': {
+        const count = m.sidWriteCount() ?? 0;
+        const last = Math.max(0, Math.min(cmd.last ?? 64, SID_LOG_SIZE));
+        return { state: m.sid(), writes: m.sidWrites(count - last), cycles: m.cpu().cycles };
+      }
     }
   }
 
@@ -397,6 +407,7 @@ export class MachineHost {
       program: this.programState(),
       raster: m.raster(),
       frameSerial: m.lastFrameSerial(),
+      sidSerial: m.sidWriteCount(),
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
         const changed = m.written(addr, length); // 1 = MEM_WRITTEN

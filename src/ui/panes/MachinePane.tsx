@@ -17,8 +17,9 @@ import {
   useKeyMode,
   type KeyMode,
 } from '../machine/keyMode';
+import { SoundControl } from '../machine/SoundControl';
 import { Screen, type ScreenView } from '../machine/Screen';
-import type { MachineState } from '../machine/useMachine';
+import { audioOut, type MachineState } from '../machine/useMachine';
 import {
   DEFAULT_SCREEN_WIDTH,
   MIN_TOOL_HEIGHT,
@@ -229,7 +230,9 @@ export function MachinePane({ machine, labels, debug, keys = NO_EXERCISE }: Prop
         ? 'C64 screen. Focus it to type on the C64 keyboard.'
         : `C64 screen. Focus it to use the joystick: ${keyModeLabel(keyMode, keys.spaceIsKey)}.`;
 
-  // Speed and keys, in the pane's header where they take no height of their own (T-095).
+  // Speed, sound and keys, in the pane's header where they take no height of their own (T-095).
+  // The Sound control (T-077) took the place of the "PAL · 50 Hz" pill, which the Speed button's
+  // title now says, so that the header stays one row at the default width.
   const settings = (
     <span className="machset">
       <span>
@@ -238,12 +241,13 @@ export function MachinePane({ machine, labels, debug, keys = NO_EXERCISE }: Prop
           type="button"
           className="btn"
           disabled={!ready}
-          title="Change the speed (sound plays at 100% only)"
+          title="Change the speed. 100% is a PAL C64's own speed, 50 frames a second; sound plays at 100% only"
           onClick={() => call(client?.call({ op: 'setSpeed', speed: nextSpeed }))}
         >
           {Math.round(speed * 100)}%
         </button>
       </span>
+      <SoundControl audio={audioOut} />
       <label
         title={
           'What your keys do while the C64 screen has focus' +
@@ -296,7 +300,6 @@ export function MachinePane({ machine, labels, debug, keys = NO_EXERCISE }: Prop
         <span className="on">C64</span>
         <span className="sp" />
         {settings}
-        <span className="pill">PAL · 50 Hz</span>
       </div>
       <div
         className="c64"

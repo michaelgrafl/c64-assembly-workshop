@@ -44,6 +44,7 @@ const { joystickSmoke } = await import('./smoke-joystick.mjs');
 const { projectSmoke } = await import('./smoke-project.mjs');
 const { stepOutSmoke } = await import('./smoke-step-out.mjs');
 const { rasterSmoke } = await import('./smoke-raster.mjs');
+const { sidSmoke } = await import('./smoke-sid.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -131,6 +132,7 @@ try {
     });
     await stepOutSmoke({ browser, url, check }); // T-109: Out finishes plot in lesson 4.5
     await rasterSmoke({ browser, url, check }); // T-076: raster view and frame budget
+    await sidSmoke({ browser, url, check }); // T-077: sound on, the SID view
   }
   // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
   if (!mapOnly && !debuggerOnly) {
