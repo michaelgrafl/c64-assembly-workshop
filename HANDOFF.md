@@ -65,14 +65,14 @@ platform tickets run beside them when their files are disjoint.
 | 7    | T-088 (Breakout), then T-089 (final pass)                                                              |
 
 **Done since the plan was written (2026-12-12):** T-061, T-024, T-070 (ADR-0018), T-079, T-060,
-T-080 (module 3), T-072, T-095, T-071 (ADR-0019), T-081 (module 4), T-090, T-066, T-073 (ADR-0021),
-T-100, T-074 (sprite editor). Open follow-ups not yet assigned: T-064 (narrow editor gutters), T-121
-(sprite data in the character-ROM window), both low priority.
+T-072, T-095, T-071 (ADR-0019), T-090, T-066, T-073 (ADR-0021), T-100, T-116, T-114, T-115, the
+tools T-074 (sprite editor), T-076 (raster view, frame budget), T-075 (character-set editor), T-109
+(Out), and the content T-080, T-081, T-082 (modules 3, 4, 5: 28 lessons on `main`).
 
-**In flight:** T-082 (module 5), T-076 (raster view, with T-109 "step out"; may propose ADR-0023),
-the project follow-ups T-116, T-114, T-115 (one agent), T-075 (character-set editor). Next: T-077
-(sound and SID view), T-083 (module 6) after T-082, T-084 (Pong) after T-083 and the follow-ups,
-T-078, T-012.
+**In flight:** T-083 (module 6, with T-127), T-077 (sound and SID view; may propose ADR-0024),
+T-078 (Reference tab), T-121 with T-064 (one agent). Next: T-012 (accuracy gaps) after T-077, since
+both may rebuild `c64.wasm`; T-084 (Pong) after T-083; then T-085 to T-087, T-088, T-089. T-124
+(raster map while paused, sprite DMA) is open and low priority.
 
 Notes for whoever writes later content: `plot` uses `$02` and `$FB`-`$FD`, only `$FE` is free in
 zero page (see `content/README.md`); code blocks in lesson text must stay under about 37 characters
@@ -81,8 +81,7 @@ wide; ADR-0020 and ADR-0022 were reserved and not used.
 Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at the end of
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
 append the other side's added block; git interleaves them badly). The machine is heavily loaded with
-four agents: the full check run takes more than 10 minutes, so run it in the background. On `main`
-now: 1394 tests, 24 lessons walked with 0 notes, all checks green.
+four agents: the full check run takes more than 10 minutes, so run it in the background. On `main` now: 1530 tests, 28 lessons walked with 0 notes, all checks green.
 
 ## How the work is run
 
@@ -100,7 +99,7 @@ now: 1394 tests, 24 lessons walked with 0 notes, all checks green.
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-138, ADR-0024.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-151, ADR-0025.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run

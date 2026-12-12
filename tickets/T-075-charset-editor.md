@@ -1,7 +1,7 @@
 ---
 id: T-075
 title: Character-set editor
-status: review
+status: done
 depends: [T-079]
 decisions: []
 ---
@@ -116,3 +116,9 @@ The learner draws custom characters (bricks, a ball, a paddle end) and gets the 
     character-set editor's 25 and the sprite editor's included.
   - `node scripts/walk-lessons.mjs`: 24 lessons, 0 notes.
   - New tickets: none.
+
+### 2026-12-12 orchestrator
+
+Merged to main; conflicts with the raster view (tab lists, `docs/architecture.md`) resolved as
+unions. On main: 1530 tests pass with none skipped, lint, typecheck, format check and build pass,
+`npm run test:browser` passes and the lesson walk completes all 28 lessons with 0 notes. Done.
