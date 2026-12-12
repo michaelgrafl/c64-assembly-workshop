@@ -310,17 +310,24 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
   shows the exercise of the current step: the editor edits the learner's code for it, "Assemble &
   run" launches it on the visible machine (`MachineClient`, ADR-0009) and sends the same code to the
   check machine (`src/ui/course/checker.ts`, ADR-0012); the result updates the course pane and is
-  recorded as an attempt.
-- The course pane (`src/ui/panes/CoursePane.tsx`) has the tabs Lesson (step bar, text,
-  predictions, checks, hint ladder, Continue), Hints (all hints, the reference solution, "Copy for
-  AI chat") and Notes.
+  recorded as an attempt. In a lesson with nothing to run (quiz only, e.g. 0.1) the editor is a
+  scratchpad (`scratch.asm`, kept in progress) that assembles and runs without checks (T-021).
+- The course pane (`src/ui/panes/CoursePane.tsx`) has the tabs Lesson (step bar, text, quiz
+  questions (`src/ui/course/Quiz.tsx`), predictions, checks, hint ladder, Continue), Hints (all
+  hints, the reference solution, "Copy for AI chat"; in a lesson with nothing to run only a note
+  saying so) and Notes.
+- No lesson can take the app down: the course pane renders each tab inside a `LessonBoundary`
+  (`src/ui/course/LessonBoundary.tsx`), which shows what failed in place of the step while the step
+  bar, the other tabs, the editor and the C64 keep working; the Workbench wraps the whole lesson in
+  one more as a last resort. `src/ui/AllLessons.test.tsx` opens every lesson in `content/` and
+  renders every step and tab, before and after answering.
 
 ### Copy for AI chat (T-008)
 
 ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the
-button in the Hints tab (options "Hints only" / "Just tell me", a trace checkbox shown only when a
-trace is passed in) and puts it on the clipboard, or shows it for copying by hand when the browser
-refuses. Snapshots of the text: `src/course/__snapshots__/ai-export/`.
+button in the Hints tab of every lesson with something to run, not in a quiz-only lesson such as
+0.1 (options "Hints only" / "Just tell me", a trace checkbox shown only when a trace is passed in)
+and puts it on the clipboard, or shows it for copying by hand when the browser refuses. Snapshots of the text: `src/course/__snapshots__/ai-export/`.
 
 ```ts
 export function aiChatExport(input: AiExportInput): string;     // pure, no DOM

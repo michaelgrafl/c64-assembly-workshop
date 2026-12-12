@@ -22,6 +22,7 @@ export {
 } from './store';
 export {
   assembleExercise,
+  assembleScratch,
   runCheckRequest,
   type CheckRequest,
   type CheckResponse,

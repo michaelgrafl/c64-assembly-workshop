@@ -4,12 +4,16 @@ import { nodeRunner } from '../checks/runner-node';
 import type { ProgramRunner } from '../checks';
 import { assembleExercise, runCheckRequest } from './check-service';
 import { loadCourse } from './content';
-import type { Lesson } from './lesson';
+import type { Lesson, Step } from './lesson';
+import { answerText } from './questions';
+import { recordReview } from './review';
 import {
   PROGRESS_FORMAT,
   PROGRESS_VERSION,
+  SCRATCH_STARTER,
   SOLUTION_AFTER_ATTEMPTS,
   ProgressError,
+  answerQuiz,
   canComplete,
   codeFor,
   completeStep,
@@ -25,14 +29,21 @@ import {
   openLesson,
   parseGuess,
   parseProgress,
+  quizFor,
+  quizSettled,
   recordCheckRun,
   revealHint,
+  revealQuiz,
+  scratchCode,
   seeSolution,
   setCode,
   setGuess,
   setNotes,
+  setQuizInput,
+  setScratch,
   solutionUnlocked,
   updateLesson,
+  type LessonUpdate,
   type Progress,
 } from './progress';
 import { DAMAGED_KEY, PROGRESS_KEY, ProgressStore, memoryStorage } from './store';
@@ -40,6 +51,13 @@ import { DAMAGED_KEY, PROGRESS_KEY, ProgressStore, memoryStorage } from './store
 const lessons = loadCourse();
 const l23 = lessons.find((l) => l.id === '2.3')!;
 const l24 = lessons.find((l) => l.id === '2.4')!;
+const l01 = lessons.find((l) => l.id === '0.1')!;
+
+/** Answer every quiz question of `step` right. */
+const answerStep =
+  (lesson: Lesson, step: Step): LessonUpdate =>
+  (lp) =>
+    quizFor(lesson, step).reduce((x, q) => answerQuiz(lesson, q, answerText(q))(x), lp);
 
 const result = (id: string, status: CheckResult['status']): CheckResult => ({
   id,
@@ -80,6 +98,9 @@ describe('progress', () => {
 
   it('completes reading steps, but exercise steps only after their checks pass', () => {
     let p = updateLesson(emptyProgress(), l23, completeStep(l23, 'recall'));
+    expect(lessonProgress(p, l23).step).toBe('recall'); // its questions are not answered yet
+    p = updateLesson(p, l23, answerStep(l23, 'recall'));
+    p = updateLesson(p, l23, completeStep(l23, 'recall'));
     expect(lessonProgress(p, l23)).toMatchObject({ step: 'learn', done: ['recall'] });
     p = updateLesson(p, l23, (lp) => ({ ...lp, step: 'run' }));
     p = updateLesson(p, l23, completeStep(l23, 'run'));
@@ -145,7 +166,73 @@ describe('progress', () => {
     }
     expect(lessonComplete(l23, p.lessons['2.3'])).toBe(false);
     p = updateLesson(p, l23, recordCheckRun(l23, 'make', run(true)));
+    expect(lessonComplete(l23, p.lessons['2.3'])).toBe(false); // the Recall questions are open
+    p = updateLesson(p, l23, answerStep(l23, 'recall'));
     expect(lessonComplete(l23, p.lessons['2.3'])).toBe(true);
+  });
+
+  it('judges quiz answers, allows retries, and keeps how many tries it took', () => {
+    const [q1, q2] = quizFor(l23, 'recall');
+    let p = updateLesson(emptyProgress(), l23, setQuizInput(q1!.id, 'nonsense'));
+    expect(lessonProgress(p, l23).quiz?.[q1!.id]).toEqual({
+      answer: 'nonsense',
+      tries: 0,
+      right: false,
+      revealed: false,
+    });
+    p = updateLesson(p, l23, answerQuiz(l23, q1!, 'nonsense'));
+    p = updateLesson(p, l23, revealQuiz(l23, q2!.id)); // never tried: cannot give up
+    let lp = lessonProgress(p, l23);
+    expect(lp.quiz?.[q1!.id]).toMatchObject({ tries: 1, right: false });
+    expect(quizSettled(lp, q1!.id)).toBe(false);
+    expect(lp.quiz?.[q2!.id]).toBeUndefined();
+    p = updateLesson(p, l23, answerQuiz(l23, q1!, answerText(q1!)));
+    p = updateLesson(p, l23, answerQuiz(l23, q1!, 'nonsense')); // settled: ignored
+    p = updateLesson(p, l23, setQuizInput(q1!.id, 'changed')); // settled: ignored
+    lp = lessonProgress(p, l23);
+    expect(lp.quiz?.[q1!.id]).toEqual({
+      answer: answerText(q1!),
+      tries: 2,
+      right: true,
+      revealed: false,
+    });
+    p = updateLesson(p, l23, answerQuiz(l23, q2!, 'nonsense'));
+    p = updateLesson(p, l23, revealQuiz(l23, q2!.id));
+    lp = lessonProgress(p, l23);
+    expect(lp.quiz?.[q2!.id]).toMatchObject({ right: false, revealed: true });
+    expect(quizSettled(lp, q2!.id)).toBe(true);
+  });
+
+  it('marks a step done when its last question is settled', () => {
+    const qs = quizFor(l23, 'recall');
+    let p = updateLesson(emptyProgress(), l23, (lp) =>
+      qs.slice(0, -1).reduce((x, q) => answerQuiz(l23, q, answerText(q))(x), lp),
+    );
+    expect(lessonProgress(p, l23).done).toEqual([]);
+    p = updateLesson(p, l23, answerQuiz(l23, qs.at(-1)!, 'nonsense'));
+    p = updateLesson(p, l23, revealQuiz(l23, qs.at(-1)!.id));
+    expect(lessonProgress(p, l23).done).toEqual(['recall']);
+    expect(lessonProgress(p, l23).step).toBe('recall'); // Continue moves on, not the answer
+  });
+
+  it('completes a lesson without exercises when its quiz is answered', () => {
+    expect(exerciseStepFor(l01, 'learn')).toBeNull();
+    let p = openLesson(emptyProgress(), l01);
+    expect(lessonComplete(l01, p.lessons['0.1'])).toBe(false);
+    expect(canComplete(l01, lessonProgress(p, l01), 'learn')).toBe(false);
+    p = updateLesson(p, l01, answerStep(l01, 'learn'));
+    const lp = lessonProgress(p, l01);
+    expect(lp.done).toEqual(['learn']);
+    expect(lessonComplete(l01, lp)).toBe(true);
+    expect(continueLesson(lessons, { ...p, current: null })?.id).toBe('0.2');
+  });
+
+  it('keeps a scratchpad for a lesson with nothing to run', () => {
+    let p = updateLesson(emptyProgress(), l01, setScratch('lda #1'));
+    expect(scratchCode(lessonProgress(p, l01))).toBe('lda #1');
+    p = updateLesson(p, l01, setScratch(SCRATCH_STARTER));
+    expect(lessonProgress(p, l01).scratch).toBeUndefined();
+    expect(scratchCode(lessonProgress(p, l01))).toBe(SCRATCH_STARTER);
   });
 
   it('continues with the lesson opened last, else the first incomplete one', () => {
@@ -163,8 +250,30 @@ describe('export and import', () => {
     p = updateLesson(p, l23, setCode(l23, 'make', '; mine'), 2);
     p = updateLesson(p, l23, setNotes('X counts from 0'), 3);
     p = updateLesson(p, l23, recordCheckRun(l23, 'make', run(false)), 4);
+    p = updateLesson(p, l23, answerQuiz(l23, quizFor(l23, 'recall')[0]!, '0'), 5);
+    p = updateLesson(p, l01, setScratch('lda #$28'), 6);
     return p;
   };
+
+  it('keeps review cards (T-009) next to quiz answers and the scratchpad (T-021), version 1', () => {
+    const p = recordReview(sample(), '2.3/x-after-40', true, new Date(2026, 11, 12, 12).getTime());
+    expect(p.version).toBe(1);
+    const back = importProgress(exportProgress(p));
+    expect(back.review?.cards['2.3/x-after-40']).toMatchObject({ box: 2, right: 1 });
+    expect(back.lessons['2.3']!.quiz).toEqual(p.lessons['2.3']!.quiz);
+    expect(back.lessons['0.1']!.scratch).toBe('lda #$28');
+    // A version 1 document from before either feature still loads, without the optional fields.
+    const old = structuredClone(p) as unknown as Record<string, unknown>;
+    delete old.review;
+    for (const lp of Object.values(old.lessons as Record<string, Record<string, unknown>>)) {
+      delete lp.quiz;
+      delete lp.scratch;
+    }
+    const loaded = parseProgress(old);
+    expect(loaded.review).toBeUndefined();
+    expect(loaded.lessons['2.3']!.quiz).toBeUndefined();
+    expect(loaded.lessons['2.3']!.code.make).toBe('; mine');
+  });
 
   it('round-trips', () => {
     const p = sample();
@@ -193,6 +302,8 @@ describe('export and import', () => {
           predictions: { a: { guess: '$28', locked: true }, b: 7 },
           exercises: { make: { attempts: -1, passed: 'yes', hints: [1, 1, 'x'] }, nope: {} },
           notes: 3,
+          quiz: { c8: { answer: '200', tries: 2, right: true }, bad: 5, q: { tries: 1 } },
+          scratch: 7,
           extra: true,
         },
         '2.4': 'garbage',
@@ -204,6 +315,7 @@ describe('export and import', () => {
       code: { make: '; x' },
       predictions: { a: { guess: '$28', locked: true } },
       exercises: { make: { attempts: 0, passed: false, hints: [1], solutionSeen: false } },
+      quiz: { c8: { answer: '200', tries: 2, right: true, revealed: false } },
       notes: '',
       updated: 0,
     });

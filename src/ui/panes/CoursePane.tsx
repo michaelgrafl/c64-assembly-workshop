@@ -1,4 +1,5 @@
-// The course pane: the lesson text step by step, predictions, checks, hints and notes (T-007).
+// The course pane: the lesson text step by step, quiz questions, predictions, checks, hints and
+// notes (T-007, T-021).
 import { useState } from 'react';
 import {
   STEP_TITLES,
@@ -11,6 +12,8 @@ import {
   isExerciseStep,
   lessonComplete,
   nextStep,
+  quizFor,
+  quizSettled,
   setNotes,
   updateLesson,
   type CheckResponse,
@@ -21,8 +24,10 @@ import {
 import { CheckList } from '../course/CheckList';
 import { CopyForAi } from '../course/CopyForAi';
 import { HintLadder, SolutionPanel } from '../course/Hints';
+import { LessonBoundary } from '../course/LessonBoundary';
 import { Markdown } from '../course/Markdown';
 import { Predictions } from '../course/Predictions';
+import { Quiz } from '../course/Quiz';
 import { courseLessons, progressStore } from '../course/progressStore';
 import { routeHref } from '../useHashRoute';
 
@@ -46,13 +51,6 @@ type Tab = (typeof TABS)[number];
 export function CoursePane({ lesson, progress: lp, check }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
-  const exStep = exerciseStepFor(lesson, lp.step);
-  const exercise = lesson.exercises[exStep]!;
-  const ep = exerciseProgress(lp, exStep);
-  const response = check.response?.step === exStep ? check.response : null;
-  const results = response?.results ?? ep.results ?? null;
-  const codes = response ? response.diagnostics.map((d) => d.code) : (ep.diagnostics ?? []);
-
   return (
     <section className="pane" aria-label="Course">
       <div className="tabs" role="tablist" aria-label="Course">
@@ -72,41 +70,22 @@ export function CoursePane({ lesson, progress: lp, check }: Props) {
       </div>
       <div className="body course">
         <StepBar lesson={lesson} lp={lp} onGo={(s) => act(goToStep(lesson, s))} />
-        {tab === 'Lesson' && (
-          <LessonTab
-            lesson={lesson}
-            lp={lp}
-            check={check}
-            act={act}
-            onHints={() => setTab('Hints')}
-          />
-        )}
-        {tab === 'Hints' && (
-          <>
-            <h1>Hints · {STEP_TITLES[exStep]}</h1>
-            <p className="dim">
-              Hints are written for this exercise. The ones about a check that fails, or an
-              assembler message you got, come first. Each one gives a little more away.
-            </p>
-            <HintLadder
-              exercise={exercise}
-              step={exStep}
-              ep={ep}
-              results={results ?? []}
-              codes={codes}
-              act={act}
-            />
-            <SolutionPanel lesson={lesson} step={exStep} ep={ep} act={act} />
-            <h2>Ask elsewhere</h2>
-            <CopyForAi
+        {/* A lesson the UI cannot display shows a message here instead of breaking the app. */}
+        <LessonBoundary
+          key={`${lesson.id}/${lp.step}/${tab}`}
+          what={`Lesson ${lesson.id}, ${tab === 'Lesson' ? STEP_TITLES[lp.step] : tab}`}
+        >
+          {tab === 'Lesson' && (
+            <LessonTab
               lesson={lesson}
-              step={exStep}
-              code={codeFor(lesson, lp, exStep)}
-              ep={ep}
-              response={response}
+              lp={lp}
+              check={check}
+              act={act}
+              onHints={() => setTab('Hints')}
             />
-          </>
-        )}
+          )}
+          {tab === 'Hints' && <HintsTab lesson={lesson} lp={lp} check={check} act={act} />}
+        </LessonBoundary>
         {tab === 'Notes' && (
           <>
             <h1>Notes · {lesson.id}</h1>
@@ -122,6 +101,68 @@ export function CoursePane({ lesson, progress: lp, check }: Props) {
         )}
       </div>
     </section>
+  );
+}
+
+function HintsTab({
+  lesson,
+  lp,
+  check,
+  act,
+}: {
+  lesson: Lesson;
+  lp: LessonProgress;
+  check: CheckState;
+  act: (f: LessonUpdate) => void;
+}) {
+  const exStep = exerciseStepFor(lesson, lp.step);
+  if (!exStep) {
+    return (
+      <>
+        <h1>Hints</h1>
+        <p className="dim">
+          This lesson has nothing to run, so it has no hints. Each question shows its explanation
+          once you answer it, and after a wrong try you can have the answer shown.
+        </p>
+        {/* No "Copy for AI chat" here (T-008): it describes a stuck exercise, and the scratchpad is
+            not one. It appears in every lesson with something to run. */}
+        <p className="dim">
+          “Copy for AI chat” helps with a program that does not do what it should, so it appears in
+          the lessons where you write one.
+        </p>
+      </>
+    );
+  }
+  const exercise = lesson.exercises[exStep]!;
+  const ep = exerciseProgress(lp, exStep);
+  const response = check.response?.step === exStep ? check.response : null;
+  const results = response?.results ?? ep.results ?? null;
+  const codes = response ? response.diagnostics.map((d) => d.code) : (ep.diagnostics ?? []);
+  return (
+    <>
+      <h1>Hints · {STEP_TITLES[exStep]}</h1>
+      <p className="dim">
+        Hints are written for this exercise. The ones about a check that fails, or an assembler
+        message you got, come first. Each one gives a little more away.
+      </p>
+      <HintLadder
+        exercise={exercise}
+        step={exStep}
+        ep={ep}
+        results={results ?? []}
+        codes={codes}
+        act={act}
+      />
+      <SolutionPanel lesson={lesson} step={exStep} ep={ep} act={act} />
+      <h2>Ask elsewhere</h2>
+      <CopyForAi
+        lesson={lesson}
+        step={exStep}
+        code={codeFor(lesson, lp, exStep)}
+        ep={ep}
+        response={response}
+      />
+    </>
   );
 }
 
@@ -167,10 +208,12 @@ function LessonTab({
   const step = lp.step;
   const section = lesson.sections.find((s) => s.step === step);
   const exStep = exerciseStepFor(lesson, step);
-  const ep = exerciseProgress(lp, exStep);
-  const response = check.response?.step === exStep ? check.response : null;
-  const results = response?.results ?? ep.results ?? null;
-  const codes = response ? response.diagnostics.map((d) => d.code) : (ep.diagnostics ?? []);
+  const ep = exStep ? exerciseProgress(lp, exStep) : null;
+  const response = exStep && check.response?.step === exStep ? check.response : null;
+  const results = response?.results ?? ep?.results ?? null;
+  const codes = response ? response.diagnostics.map((d) => d.code) : (ep?.diagnostics ?? []);
+  const questions = quizFor(lesson, step);
+  const quizOpen = questions.some((q) => !quizSettled(lp, q.id));
   const showPredictions = (step === 'predict' || step === 'run') && lesson.predictions.length > 0;
   const next = nextStep(lesson, step);
   const done = canComplete(lesson, lp, step);
@@ -180,6 +223,7 @@ function LessonTab({
       <h1>{lesson.title}</h1>
       <div className="steptitle">{STEP_TITLES[step]}</div>
       {section && <Markdown text={section.markdown} />}
+      {questions.length > 0 && <Quiz lesson={lesson} questions={questions} lp={lp} act={act} />}
       {showPredictions && (
         <Predictions
           lesson={lesson}
@@ -188,7 +232,7 @@ function LessonTab({
           act={act}
         />
       )}
-      {isExerciseStep(step) && lesson.exercises[step] && (
+      {isExerciseStep(step) && lesson.exercises[step] && ep && (
         <>
           <CheckList
             exercise={lesson.exercises[step]}
@@ -225,13 +269,14 @@ function LessonTab({
         ) : (
           <NextLesson lesson={lesson} lp={lp} done={done} act={act} />
         )}
-        {!done && <span className="dim small">{blockedReason(step)}</span>}
+        {!done && <span className="dim small">{blockedReason(step, quizOpen)}</span>}
       </div>
     </>
   );
 }
 
-function blockedReason(step: LessonProgress['step']): string {
+function blockedReason(step: LessonProgress['step'], quizOpen: boolean): string {
+  if (quizOpen) return 'Answer the questions to go on.';
   if (step === 'predict') return 'Lock in your predictions to go on.';
   return 'Pass every check to go on: press Assemble & run.';
 }

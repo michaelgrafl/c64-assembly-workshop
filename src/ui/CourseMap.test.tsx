@@ -26,6 +26,12 @@ function completed(...ls: Lesson[]): Progress {
       if (l.exercises[s])
         lp.exercises[s] = { ...emptyExerciseProgress(), attempts: 1, passed: true };
     }
+    // Complete also means every quiz question settled (T-021): answered right the first time.
+    lp.quiz = Object.fromEntries(
+      Object.values(l.quiz)
+        .flatMap((qs) => qs ?? [])
+        .map((q) => [q.id, { answer: answerText(q), tries: 1, right: true, revealed: false }]),
+    );
     p.lessons[l.id] = lp;
   }
   return p;
