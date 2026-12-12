@@ -257,13 +257,17 @@ export interface Lesson {
   files: Record<string, string>;                                 // the lesson's .asm files
 }
 export interface Exercise { step; starter: string; solution: string; checks: CheckSpec[]; hints: Hint[]; run: RunOptions;
-                            runs?: ScriptedRun[] }             // T-070: scripted runs with input
+                            runs?: ScriptedRun[];              // T-070: scripted runs with input
+                            files?: string[]; library?: string[]; solutionFiles?: Record<string, string> } // T-071
+// files.ts (T-071, ADR-0019): starterFiles, libraryFiles, editableFiles, programFiles (what the
+// assembler sees), solutionOthers, solutionProgramFiles, isFileName, withoutFile.
 export interface Hint { text: string; check?: string; diagnostic?: DiagnosticCode }
 export interface Prediction { id; question; answer: number; format: 'hex' | 'decimal'; measure: Measure; explain?: string }
 
 export function loadCourse(): Lesson[];                          // all of content/, in order (import.meta.glob)
 export function parseLesson(dir: string, files: Record<string, string>): Lesson;  // throws LessonError
-export function checkExercise(runner, lesson, step, code?: string): CheckReport;  // code replaces the starter file
+export function checkExercise(runner, lesson, step, code?: string | Record<string, string>): CheckReport;
+                                 // code: the starter file's text, or all the learner's editable files (T-071)
 export function checkSolution(runner, lesson, step): CheckReport;
 export function measurePredictions(runner, lesson, code?: string): { id: string; actual: number | null; problem?: string }[];
 export function formatAnswer(prediction: Prediction, value: number): string;     // "$28" or "40"
@@ -279,8 +283,9 @@ Progress shape and rules: `docs/progress-format.md` (ADR-0013). Checks in the br
 export interface Progress { version: 1; current: string | null; lessons: Record<string, LessonProgress> }
 export type LessonUpdate = (lp: LessonProgress) => LessonProgress;
 export function updateLesson(p: Progress, lesson: Lesson, f: LessonUpdate): Progress;
-// LessonUpdates: goToStep, completeStep, setCode, setGuess, lockPredictions, recordCheckRun,
-// revealHint, seeSolution, setNotes. Queries: lessonProgress, exerciseStepFor, codeFor,
+// LessonUpdates: goToStep, completeStep, setCode, setFiles (T-071), setGuess, lockPredictions,
+// recordCheckRun, revealHint, seeSolution, setNotes. Queries: lessonProgress, exerciseStepFor, codeFor,
+// filesFor (the learner's editable files, entry first), exerciseFiles (with the library, read-only),
 // canComplete, lessonComplete, solutionUnlocked, nextHint, continueLesson, parseGuess.
 export function parseProgress(data: unknown): Progress;     // validate + migrate; throws ProgressError
 export function exportProgress(p: Progress): string; export function importProgress(text: string): Progress;
@@ -291,10 +296,10 @@ export class ProgressStore { constructor(storage: KeyValueStorage | null); get()
 
 // check-service.ts: what the check machine (a second web worker) answers
 export function runCheckRequest(runner, lessons, req: CheckRequest): CheckResponse;
-export interface CheckRequest { lesson: string; step: ExerciseStep; code: string; measure: boolean }
+export interface CheckRequest { lesson: string; step: ExerciseStep; code: string | Record<string, string>; measure: boolean }
 export interface CheckResponse { passed; results: CheckResult[]; diagnostics; prg; outcome; cycles; measured; ms;
                                  end: { memory; cpu; start } | null }   // end state of the check run (T-008)
-export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches
+export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches (code as in CheckRequest)
 ```
 
 ### Course map and review queue (T-009)
@@ -331,7 +336,10 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
   shows the exercise of the current step: the editor edits the learner's code for it, "Assemble &
   run" launches it on the visible machine (`MachineClient`, ADR-0009) and sends the same code to the
   check machine (`src/ui/course/checker.ts`, ADR-0012); the result updates the course pane and is
-  recorded as an attempt. In a lesson with nothing to run (quiz only, e.g. 0.1) the editor is a
+  recorded as an attempt. The editor shows the exercise's files as tabs (T-071): the learner's
+  (`filesFor`, the entry first; add, rename and delete apart from the entry) and then the library's,
+  read-only; the active tab is UI state, and the editor follows the CPU into the file it stops in.
+  In a lesson with nothing to run (quiz only, e.g. 0.1) the editor is a
   scratchpad (`scratch.asm`, kept in progress) that assembles and runs without checks (T-021).
 - The debugger (T-006, `src/ui/debugger/`, docs/debugger.md) works on the lesson exercise in the
   editor and on the visible machine only: Assemble & run tells the worker the program's source

@@ -22,6 +22,7 @@ import {
   type Flag,
 } from '../checks';
 import { DIAGNOSTIC_CODES, MNEMONICS, type Mnemonic } from '../assembler';
+import { FILE_NAME_RULE, isFileName } from './files';
 import { parseQuestions, type Question } from './questions';
 import {
   EXERCISE_STEPS,
@@ -173,7 +174,17 @@ function parseExercise(
   files: Record<string, string>,
   runStarter: string | null,
 ): Exercise | null {
-  const keys = ['checks', 'hints', 'entry', 'frames', 'stop', 'runs'];
+  const keys = [
+    'checks',
+    'hints',
+    'entry',
+    'frames',
+    'stop',
+    'runs',
+    'files',
+    'library',
+    ...(step === 'run' ? [] : ['solutionFiles']),
+  ];
   // T-070: with scripted runs, the exercise's own checks are optional.
   const scripted = isRecord(v) && v.runs !== undefined;
   const checksKey = scripted ? [] : ['checks'];
@@ -201,6 +212,7 @@ function parseExercise(
   if (step !== 'run' && starter !== null && starter === solution) {
     issues.add(join(path, 'solution'), 'must be a different file from the starter');
   }
+  const more = parseFileSet(r, path, issues, files, starter, solution);
   const run = parseRunOptions(r, path, issues);
   const checks =
     scripted && r.checks === undefined
@@ -213,7 +225,78 @@ function parseExercise(
   const hints =
     r.hints === undefined ? [] : parseHints(r.hints, join(path, 'hints'), issues, [...ids]);
   if (issues.list.length > before || starter === null || solution === null) return null;
-  return { step, starter, solution, checks, hints, run, ...(scripted ? { runs } : {}) };
+  return {
+    step,
+    starter,
+    solution,
+    ...more,
+    checks,
+    hints,
+    run,
+    ...(scripted ? { runs } : {}),
+  };
+}
+
+/** A list of lesson file names, each a valid name for the learner's tabs (T-071). */
+function fileList(
+  v: unknown,
+  path: string,
+  issues: Issues,
+  files: Record<string, string>,
+): string[] {
+  const out: string[] = [];
+  (list(v, path, issues) ?? []).forEach((f, i) => {
+    const name = file(f, join(path, i), issues, files);
+    if (name === null) return;
+    if (!isFileName(name)) issues.add(join(path, i), FILE_NAME_RULE);
+    else if (out.includes(name)) issues.add(join(path, i), `"${name}" is listed twice`);
+    else out.push(name);
+  });
+  return out;
+}
+
+/** `files`, `library` and `solutionFiles` of an exercise (T-071, ADR-0019). */
+function parseFileSet(
+  r: Record<string, unknown>,
+  path: string,
+  issues: Issues,
+  files: Record<string, string>,
+  starter: string | null,
+  solution: string | null,
+): Pick<Exercise, 'files' | 'library' | 'solutionFiles'> {
+  const out: Pick<Exercise, 'files' | 'library' | 'solutionFiles'> = {};
+  const more = r.files === undefined ? [] : fileList(r.files, join(path, 'files'), issues, files);
+  const library =
+    r.library === undefined ? [] : fileList(r.library, join(path, 'library'), issues, files);
+  const used = (name: string) => name === starter || name === solution;
+  more.forEach((f, i) => {
+    if (used(f)) issues.add(join(join(path, 'files'), i), 'is already the starter or the solution');
+  });
+  library.forEach((f, i) => {
+    if (used(f) || more.includes(f))
+      issues.add(join(join(path, 'library'), i), "is already one of the learner's files");
+  });
+  if (starter !== null && !isFileName(starter) && (more.length || library.length)) {
+    issues.add(join(path, 'starter'), FILE_NAME_RULE);
+  }
+  if (r.files !== undefined) out.files = more;
+  if (r.library !== undefined) out.library = library;
+  if (r.solutionFiles !== undefined) {
+    const p = join(path, 'solutionFiles');
+    const map: Record<string, string> = {};
+    if (!isRecord(r.solutionFiles)) issues.add(p, 'must be a map from file name to lesson file');
+    else {
+      for (const [name, v] of Object.entries(r.solutionFiles)) {
+        const target = file(v, join(p, name), issues, files);
+        if (!isFileName(name)) issues.add(join(p, name), FILE_NAME_RULE);
+        else if (used(name) || library.includes(name))
+          issues.add(join(p, name), 'is the starter or a library file, not one of the other files');
+        else if (target !== null) map[name] = target;
+      }
+    }
+    out.solutionFiles = map;
+  }
+  return out;
 }
 
 function parseMeasure(v: unknown, path: string, issues: Issues): Measure | null {
@@ -418,7 +501,13 @@ function parseFront(
     for (const step of EXERCISE_STEPS) {
       if (ex[step] === undefined) continue;
       const e = parseExercise(step, ex[step], join('exercises', step), issues, files, runStarter);
-      if (e) exercises[step] = e;
+      if (!e) continue;
+      // A Modify exercise that takes Run's starter also takes its other files (T-071).
+      const run = exercises.run;
+      const inherits = step === 'modify' && isRecord(ex.modify) && ex.modify.starter === undefined;
+      if (inherits && run?.files && !e.files) e.files = run.files;
+      if (inherits && run?.library && !e.library) e.library = run.library;
+      exercises[step] = e;
     }
     if (Object.keys(ex).length === 0)
       issues.add('exercises', 'needs at least one of run, modify, make');

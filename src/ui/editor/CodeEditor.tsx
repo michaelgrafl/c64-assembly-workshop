@@ -1,7 +1,7 @@
 // CodeMirror 6 editor for one project: one EditorState per file, so each tab keeps its own undo history.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { setDiagnostics } from '@codemirror/lint';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   drawSelection,
   EditorView,
@@ -45,7 +45,16 @@ interface Props {
   codeLines?: ReadonlySet<number> | null;
   /** The paused line, its note and the cycle counts. */
   debugView?: DebugView;
+  /** A provided file the learner can read but not change (T-071). Breakpoints still work. */
+  readOnly?: boolean;
 }
+
+/** Per editor view: whether the file shown is read-only. */
+const readOnlyConf = new Compartment();
+const readOnlyExt = (on: boolean): Extension => [
+  EditorState.readOnly.of(on),
+  EditorView.contentAttributes.of({ 'aria-readonly': String(on) }),
+];
 
 const NO_BREAKPOINTS: readonly number[] = [];
 const NO_DEBUG_VIEW: DebugView = { line: null, note: null, cycles: new Map() };
@@ -124,12 +133,13 @@ function editorExtensions(cb: { current: Callbacks }): Extension[] {
       if (u.docChanged) cb.current.onChange(cb.current.file, u.state.doc.toString());
     }),
     gutterWidth,
+    readOnlyConf.of(readOnlyExt(false)),
     theme,
   ];
 }
 
 export function CodeEditor(props: Props) {
-  const { file, text, onChange, listing, diagnostics, onRun } = props;
+  const { file, text, onChange, listing, diagnostics, onRun, readOnly = false } = props;
   const { onBreakpoints = ignore, breakpoints = NO_BREAKPOINTS, codeLines = null } = props;
   const debugView = props.debugView ?? NO_DEBUG_VIEW;
   const host = useRef<HTMLDivElement>(null);
@@ -166,6 +176,13 @@ export function CodeEditor(props: Props) {
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
     }
   }, [file, text]);
+
+  // Read-only follows the file shown (its saved state may have been made for another setting).
+  useEffect(() => {
+    const v = view.current;
+    if (!v || v.state.readOnly === readOnly) return;
+    v.dispatch({ effects: readOnlyConf.reconfigure(readOnlyExt(readOnly)) });
+  }, [readOnly, file]);
 
   useEffect(
     () => () => {

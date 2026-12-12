@@ -6,7 +6,7 @@ import type { OffSource } from '../debugger/useDebugger';
 import { CodeEditor } from '../editor/CodeEditor';
 import { listingLabels } from '../editor/listingGutter';
 import { hex4 } from '../machine/format';
-import { entryFile, validFileName, type Project } from '../project';
+import { entryFile, removeFile, validFileName, type Project } from '../project';
 
 /** Diagnostics listed under the editor; the rest are still underlined in the text. */
 const MAX_LISTED = 4;
@@ -23,12 +23,17 @@ interface Props {
   onSelect: (file: string) => void;
   onAddFile: (file: string) => void;
   onRemoveFile: (file: string) => void;
+  /** Rename a file the learner may change (T-071). */
+  onRenameFile?: (from: string, to: string) => void;
   onResetToStarter: () => void;
   onAssembleRun: () => void;
   /** Assemble, start the program and pause on its first instruction (T-041). */
   onAssembleStep?: () => void;
   canRun: boolean;
-  /** Show the "+" button that adds a file (default true). Lessons have one file per exercise. */
+  /**
+   * The learner may add, rename and delete files (default true). False for the scratchpad of a
+   * lesson with nothing to run, which is one file.
+   */
   canAddFiles?: boolean;
   /** What happened at the last Assemble & run (e.g. "SYS 2064"), or a problem starting it. */
   runNote: string | null;
@@ -187,8 +192,13 @@ export function EditorPane(props: Props) {
   }, [assembly, file]);
   const [adding, setAdding] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  /** The file being renamed and the name typed so far. */
+  const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const summary = assemblySummary(assembly);
   const entry = entryFile(project);
+  const readOnly = new Set(project.readOnly ?? []);
+  /** The learner's own files other than the entry can be renamed and deleted. */
+  const changeable = (f: string) => props.canAddFiles !== false && f !== entry && !readOnly.has(f);
 
   const commitAdd = () => {
     if (adding === null) return;
@@ -199,28 +209,99 @@ export function EditorPane(props: Props) {
     setAddError(null);
   };
 
+  const commitRename = () => {
+    if (!renaming) return;
+    const to = renaming.to.trim();
+    if (to === renaming.from) {
+      setRenaming(null);
+      return setAddError(null);
+    }
+    const err = validFileName(to, removeFile(project.files, renaming.from));
+    if (err) return setAddError(err);
+    props.onRenameFile?.(renaming.from, to);
+    setRenaming(null);
+    setAddError(null);
+  };
+  const cancelRename = () => {
+    setRenaming(null);
+    setAddError(null);
+  };
+
   return (
     <section className="pane" aria-label="Editor">
       <div className="tabs edhead" role="tablist" aria-label="Files">
         {Object.keys(project.files).map((f) => (
-          <span key={f} className={f === file ? 'on' : undefined}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={f === file}
-              className="tabbtn"
-              onClick={() => props.onSelect(f)}
-            >
-              {f}
-            </button>
-            {f !== entry && (
+          <span
+            key={f}
+            className={
+              [f === file ? 'on' : '', readOnly.has(f) ? 'ro' : ''].join(' ').trim() || undefined
+            }
+          >
+            {renaming?.from === f ? (
+              <form
+                className="newfile"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  commitRename();
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label={`New name for ${f}`}
+                  value={renaming.to}
+                  onChange={(e) => setRenaming({ from: f, to: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') cancelRename();
+                  }}
+                  onBlur={commitRename}
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={f === file}
+                className="tabbtn"
+                title={
+                  readOnly.has(f)
+                    ? `${f} is provided by the course: you can read and .include it, not change it`
+                    : changeable(f)
+                      ? `${f} (double-click to rename)`
+                      : f === entry && Object.keys(project.files).length > 1
+                        ? `${f}: the program starts here`
+                        : undefined
+                }
+                onClick={() => props.onSelect(f)}
+                onDoubleClick={() => changeable(f) && setRenaming({ from: f, to: f })}
+              >
+                {f}
+                {readOnly.has(f) && (
+                  <small className="rotag" aria-label="(read-only)">
+                    {' '}
+                    read-only
+                  </small>
+                )}
+              </button>
+            )}
+            {changeable(f) && f === file && renaming?.from !== f && props.onRenameFile && (
               <button
                 type="button"
                 className="linkbtn"
-                aria-label={`Close ${f}`}
-                title="Remove this file"
+                aria-label={`Rename ${f}`}
+                title="Rename this file (then change the .include that names it)"
+                onClick={() => setRenaming({ from: f, to: f })}
+              >
+                ✎
+              </button>
+            )}
+            {changeable(f) && renaming?.from !== f && (
+              <button
+                type="button"
+                className="linkbtn"
+                aria-label={`Delete ${f}`}
+                title="Delete this file"
                 onClick={() => {
-                  if (window.confirm(`Remove ${f}? Its text is deleted.`)) props.onRemoveFile(f);
+                  if (window.confirm(`Delete ${f}? Its text is lost.`)) props.onRemoveFile(f);
                 }}
               >
                 ×
@@ -304,6 +385,7 @@ export function EditorPane(props: Props) {
       <CodeEditor
         file={file}
         text={project.files[file] ?? ''}
+        readOnly={readOnly.has(file)}
         onChange={props.onText}
         listing={listing}
         diagnostics={assembly.result.diagnostics}

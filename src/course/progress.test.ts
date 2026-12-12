@@ -22,6 +22,7 @@ import {
   exerciseProgress,
   exerciseStepFor,
   exportProgress,
+  filesFor,
   importProgress,
   lessonComplete,
   lessonProgress,
@@ -40,12 +41,14 @@ import {
   setGuess,
   setNotes,
   setQuizInput,
+  setFiles,
   setScratch,
   solutionUnlocked,
   updateLesson,
   type LessonUpdate,
   type Progress,
 } from './progress';
+import { loadFixtures } from './fixtures';
 import { DAMAGED_KEY, PROGRESS_KEY, ProgressStore, memoryStorage } from './store';
 
 const lessons = loadCourse();
@@ -433,5 +436,92 @@ describe('hint order', () => {
     expect(nextHint(e, ep(), results, [])).toBe(1);
     lp = revealHint('make', 1)(revealHint('make', 2)(lp));
     expect(nextHint(e, ep(), results, [])).toBeNull();
+  });
+});
+
+describe('several files per exercise (T-071, ADR-0019)', () => {
+  const l290 = loadFixtures().find((l) => l.id === '2.90')!;
+
+  it('loads a version 1 document as the app before T-071 wrote it, with the same meaning', () => {
+    // Saved by the app as it was for modules 0 to 2: code is the starter file's text.
+    const stored = {
+      version: 1,
+      current: '2.3',
+      lessons: {
+        '2.3': {
+          step: 'make',
+          done: ['recall', 'learn', 'predict', 'run', 'modify'],
+          code: { make: '; my hearts\n        * = $0810\n        rts\n' },
+          predictions: { 'x-after': { guess: '$28', locked: true } },
+          exercises: { run: { attempts: 1, passed: true, hints: [], solutionSeen: false } },
+          quiz: {},
+          notes: 'X counts from 0',
+          updated: 1765500000000,
+        },
+      },
+      review: { cards: {} },
+    };
+    const p = parseProgress(JSON.parse(JSON.stringify(stored)));
+    const lp = p.lessons['2.3']!;
+    expect(lp.files).toBeUndefined();
+    expect(codeFor(l23, lp, 'make')).toBe(stored.lessons['2.3'].code.make);
+    const make = l23.exercises.make!;
+    expect(filesFor(l23, lp, 'make')).toEqual({ [make.starter]: stored.lessons['2.3'].code.make });
+    expect(filesFor(l23, lp, 'run')).toEqual({
+      [l23.exercises.run!.starter]: codeFor(l23, lp, 'run'),
+    });
+    // And it is saved back without new fields.
+    expect(importProgress(exportProgress(p)).lessons['2.3']).toEqual(lp);
+  });
+
+  it('stores the other files only when they differ from the starters', () => {
+    let p = emptyProgress();
+    const start = filesFor(l290, lessonProgress(p, l290), 'run');
+    p = updateLesson(p, l290, setFiles(l290, 'run', { ...start, 'colours.asm': '; changed\n' }));
+    expect(p.lessons['2.90']!.files).toEqual({ run: { 'colours.asm': '; changed\n' } });
+    expect(p.lessons['2.90']!.code).toEqual({});
+    p = updateLesson(p, l290, setFiles(l290, 'run', start));
+    expect(p.lessons['2.90']!.files).toBeUndefined();
+    // Deleting every other file is a change; library files are never stored.
+    p = updateLesson(
+      p,
+      l290,
+      setFiles(l290, 'run', { 'main.asm': '; one\n', 'names.asm': 'x = 1\n' }),
+    );
+    expect(p.lessons['2.90']!.files).toEqual({ run: {} });
+    expect(p.lessons['2.90']!.code).toEqual({ run: '; one\n' });
+    expect(filesFor(l290, p.lessons['2.90']!, 'run')).toEqual({ 'main.asm': '; one\n' });
+  });
+
+  it('keeps the files and their tab order through export, import and a reload', () => {
+    let p = emptyProgress();
+    p = updateLesson(
+      p,
+      l290,
+      setFiles(l290, 'make', {
+        'rows.asm': '; entry\n',
+        'zz.asm': '; added first\n',
+        'fill.asm': '; fill\n',
+      }),
+    );
+    const back = importProgress(exportProgress(p));
+    expect(back).toEqual(p);
+    expect(Object.keys(filesFor(l290, back.lessons['2.90']!, 'make'))).toEqual([
+      'rows.asm',
+      'zz.asm',
+      'fill.asm',
+    ]);
+    const storage = memoryStorage();
+    new ProgressStore(storage).set(p);
+    expect(new ProgressStore(storage).get()).toEqual(p);
+  });
+
+  it('drops malformed file entries', () => {
+    const p = parseProgress({
+      version: 1,
+      current: null,
+      lessons: { x: { files: { run: { 'a.asm': 'ok', 'b.asm': 5 }, nope: {}, make: 'bad' } } },
+    });
+    expect(p.lessons.x!.files).toEqual({ run: { 'a.asm': 'ok' } });
   });
 });

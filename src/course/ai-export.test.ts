@@ -1,3 +1,4 @@
+import { loadFixtures } from './fixtures';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { assemble } from '../assembler';
 import type { CheckResult, CheckSpec, ProgramRunner } from '../checks';
@@ -249,5 +250,25 @@ describe('aiChatExport content rules', () => {
     expect(text).toContain('`consts.asm`:');
     expect(text).toContain('(main file)');
     expect(text).not.toContain('countdown.asm');
+  });
+
+  it('lists every file of a multi-file exercise, the library marked read-only (T-071)', () => {
+    const l290 = loadFixtures().find((l) => l.id === '2.90')!;
+    const text = aiChatExport(
+      exerciseExportInput({
+        mode: 'hints',
+        lesson: l290,
+        step: 'make',
+        code: { 'rows.asm': l290.files['rows.asm']!, 'fill.asm': '; mine\n', 'spare.asm': '; x\n' },
+        ep: emptyExerciseProgress(),
+        response: null,
+      }),
+    );
+    expect(text).toContain('## My code (4 files)');
+    expect(text).toContain('`rows.asm` (main file):');
+    expect(text).toContain('`spare.asm`:');
+    expect(text).toContain('`names.asm` (provided by the course, read-only):');
+    expect(text).not.toContain('fill-solution');
+    expect(text.indexOf('`fill.asm`')).toBeLessThan(text.indexOf('`spare.asm`'));
   });
 });

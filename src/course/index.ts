@@ -8,9 +8,11 @@ export {
   checkSolution,
   formatAnswer,
   hintsFor,
+  learnerProgramFiles,
   measurePredictions,
   type Measured,
 } from './exercise';
+export * from './files';
 export * from './progress';
 export {
   ProgressStore,

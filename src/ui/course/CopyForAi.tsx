@@ -20,7 +20,8 @@ import { useMachine } from '../machine/useMachine';
 interface Props {
   lesson: Lesson;
   step: ExerciseStep;
-  code: string;
+  /** The learner's editable files, entry first (T-071). */
+  code: string | Record<string, string>;
   ep: ExerciseProgress;
   response: CheckResponse | null;
   /** The debugger's recent execution trace (T-006), when there is one. */

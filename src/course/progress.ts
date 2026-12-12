@@ -9,6 +9,7 @@
 import type { Diagnostic } from '../assembler';
 import type { CheckResult } from '../checks';
 import { hintsFor } from './exercise';
+import { libraryFiles, starterFiles, withoutFile, type ExerciseFile } from './files';
 import { checkAnswer, type Question } from './questions';
 import {
   EXERCISE_STEPS,
@@ -65,8 +66,17 @@ export interface LessonProgress {
   step: Step;
   /** Steps completed, in lesson-loop order. */
   done: Step[];
-  /** The learner's code per exercise; missing means the exercise's starter, unchanged. */
+  /**
+   * The learner's code per exercise: the text of its entry file (the starter); missing means the
+   * starter, unchanged.
+   */
   code: Partial<Record<ExerciseStep, string>>;
+  /**
+   * T-071 (ADR-0019): the learner's other editable files per exercise, every file but the entry,
+   * in tab order (file name → text). Missing means the exercise's other starter files, unchanged.
+   * Read-only library files are never stored. Missing in older data.
+   */
+  files?: Partial<Record<ExerciseStep, Record<string, string>>>;
   /** By prediction id. */
   predictions: Record<string, PredictionAnswer>;
   exercises: Partial<Record<ExerciseStep, ExerciseProgress>>;
@@ -189,6 +199,41 @@ export function codeFor(lesson: Lesson, lp: LessonProgress, step: ExerciseStep):
   const e = lesson.exercises[step];
   if (!e) throw new Error(`lesson ${lesson.id} has no ${step} exercise`);
   return lesson.files[e.starter] ?? '';
+}
+
+/**
+ * The learner's editable files of an exercise, in tab order with the entry (the starter) first:
+ * what they changed, else the lesson's starter files (T-071).
+ */
+export function filesFor(
+  lesson: Lesson,
+  lp: LessonProgress,
+  step: ExerciseStep,
+): Record<string, string> {
+  const e = lesson.exercises[step];
+  if (!e) throw new Error(`lesson ${lesson.id} has no ${step} exercise`);
+  const others = withoutFile(starterFiles(lesson, e), e.starter);
+  return { [e.starter]: codeFor(lesson, lp, step), ...(lp.files?.[step] ?? others) };
+}
+
+/** Every file of the exercise as the editor shows it: the learner's, then the library's. */
+export function exerciseFiles(
+  lesson: Lesson,
+  lp: LessonProgress,
+  step: ExerciseStep,
+): ExerciseFile[] {
+  const e = lesson.exercises[step]!;
+  const own = Object.entries(filesFor(lesson, lp, step)).map(([name, text]) => ({
+    name,
+    text,
+    readOnly: false,
+  }));
+  const lib = Object.entries(libraryFiles(lesson, e)).map(([name, text]) => ({
+    name,
+    text,
+    readOnly: true,
+  }));
+  return [...own, ...lib];
 }
 
 export function nextStep(lesson: Lesson, step: Step): Step | null {
@@ -328,6 +373,37 @@ export const setCode =
     if (code === starter) delete next[step];
     else next[step] = code;
     return { ...lp, code: next };
+  };
+
+const sameRecord = (a: Record<string, string>, b: Record<string, string>) => {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+};
+
+/**
+ * Set all the learner's editable files of an exercise (entry first or anywhere, under the
+ * starter's name; library files are ignored). Stored as `code` (the entry) and `files` (the rest,
+ * in the given order), each left out when it equals the starter (ADR-0019).
+ */
+export const setFiles =
+  (lesson: Lesson, step: ExerciseStep, files: Record<string, string>): LessonUpdate =>
+  (lp) => {
+    const e = lesson.exercises[step];
+    if (!e) return lp;
+    const library = new Set(e.library ?? []);
+    const entry = files[e.starter];
+    const others: Record<string, string> = {};
+    for (const [name, text] of Object.entries(files))
+      if (name !== e.starter && !library.has(name)) others[name] = text;
+    const starterOthers = withoutFile(starterFiles(lesson, e), e.starter);
+    const next = setCode(lesson, step, entry ?? lesson.files[e.starter] ?? '')(lp);
+    const stored = { ...next.files };
+    if (sameRecord(others, starterOthers)) delete stored[step];
+    else stored[step] = others;
+    const out: LessonProgress = { ...next, files: stored };
+    if (Object.keys(stored).length === 0) delete out.files;
+    return out;
   };
 
 export const setScratch =
@@ -525,6 +601,17 @@ function cleanLesson(v: unknown): LessonProgress {
       }
     }
     lp.quiz = quiz;
+  }
+  if (isObj(v.files)) {
+    const files: Partial<Record<ExerciseStep, Record<string, string>>> = {};
+    for (const [k, set] of Object.entries(v.files)) {
+      if (!isExStep(k) || !isObj(set)) continue;
+      const clean: Record<string, string> = {};
+      for (const [name, text] of Object.entries(set))
+        if (typeof text === 'string') clean[name] = text;
+      files[k] = clean;
+    }
+    if (Object.keys(files).length) lp.files = files;
   }
   if (typeof v.scratch === 'string') lp.scratch = v.scratch;
   if (typeof v.notes === 'string') lp.notes = v.notes;

@@ -488,6 +488,33 @@ const featureCases: AcceptedCase[] = [
       'lib/zp.asm': lines('ptr     = $fb', 'counter = $02'),
     },
   },
+  {
+    name: 'includes: a lesson program in several files (T-071)',
+    files: {
+      'main.asm':
+        basicStub(0x0810) +
+        lines(
+          '        .include "names.asm"     ; constants only, before any code',
+          '        * = $0810',
+          'start:  jsr paint               ; defined in a later file',
+          '        jsr ball_move',
+          '        rts',
+          '        .include "colours.asm"',
+          '        .include "game/ball.asm"',
+          'last:   .byte BALL',
+        ),
+      'names.asm': lines('; provided, read-only', 'BORDER  = $d020', 'BALL    = $51'),
+      'colours.asm': lines('paint:  lda #2', '        sta BORDER', '_done:  rts'),
+      'game/ball.asm': lines(
+        'ball_move:',
+        '        lda #BALL',
+        '        sta $0400',
+        '        lda #<start             ; a label of main.asm',
+        '        ldx #>last              ; and one defined after this file',
+        '        rts',
+      ),
+    },
+  },
 ];
 
 export const ACCEPTED: AcceptedCase[] = [...opcodeCases, ...featureCases];
@@ -752,6 +779,21 @@ export const REJECTED: RejectedCase[] = [
     },
     code: 'include-repeated',
     tass: { bytes: '01 01' },
+  },
+  {
+    name: 'an included file that does not exist',
+    files: { 'main.asm': lines('* = $1000', '.include "nope.asm"') },
+    code: 'file-not-found',
+    tass: { error: "can't open file 'nope.asm'" },
+  },
+  {
+    name: 'an included file named in other capitals',
+    files: {
+      'main.asm': lines('* = $1000', '.include "Colours.asm"'),
+      'colours.asm': lines('.byte 1'),
+    },
+    code: 'file-not-found',
+    tass: { error: "can't open file 'Colours.asm'" },
   },
   {
     name: 'a file including itself',

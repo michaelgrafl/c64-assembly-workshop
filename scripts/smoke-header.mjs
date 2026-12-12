@@ -101,7 +101,7 @@ export async function headerSmoke({ browser, url, check, screenshotDir }) {
 }
 
 /** Every control in the editor header lies inside the pane and the header, overlapping none. */
-async function headerFits(page, check, what) {
+export async function headerFits(page, check, what) {
   const r = await page.evaluate(() => {
     const pane = globalThis.document.querySelector('section.pane[aria-label="Editor"]');
     const head = pane.querySelector('.edhead');
