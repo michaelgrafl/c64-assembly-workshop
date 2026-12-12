@@ -1,7 +1,7 @@
 ---
 id: T-072
 title: Export the assembled program as a `.prg` file
-status: review
+status: done
 depends: [T-005]
 decisions: [ADR-0002, ADR-0009]
 ---
@@ -75,3 +75,9 @@ The learner can download what they wrote and run it on a real C64 or in another 
   assembles, so it follows them; if a project gets its own name, pass it instead of `prgFileName`.
 - Names are not shortened (e.g. `text-from-a-table.prg`, 17 characters). Whether that matters
   when copying the file onto a disk image (CBM file-name length) was not checked.
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts. On main: 1203 tests pass with none skipped, lint, typecheck,
+format check and build pass, `npm run test:browser` passes and the lesson walk completes all 19
+lessons with 0 notes. Done. Not tried on a real C64 or in VICE; T-088 asks for that.
