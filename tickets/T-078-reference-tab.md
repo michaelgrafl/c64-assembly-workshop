@@ -1,7 +1,7 @@
 ---
 id: T-078
 title: Reference tab in the course pane
-status: todo
+status: in-progress
 depends: [T-007]
 decisions: []
 ---
