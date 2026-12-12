@@ -1,0 +1,80 @@
+// The lesson model. The file format is documented in docs/lesson-format.md.
+import type { DiagnosticCode } from '../assembler';
+import type { CheckSpec, Flag, Register, RunOptions } from '../checks';
+
+/** The lesson loop, in order (docs/design.md, "Teaching method"). */
+export const STEPS = ['recall', 'learn', 'predict', 'run', 'modify', 'make'] as const;
+export type Step = (typeof STEPS)[number];
+export const STEP_TITLES: Record<Step, string> = {
+  recall: 'Recall',
+  learn: 'Learn',
+  predict: 'Predict',
+  run: 'Run',
+  modify: 'Modify',
+  make: 'Make',
+};
+
+/** Steps that have code to run and checks to pass. */
+export const EXERCISE_STEPS = ['run', 'modify', 'make'] as const;
+export type ExerciseStep = (typeof EXERCISE_STEPS)[number];
+
+export interface Hint {
+  /** Markdown. */
+  text: string;
+  /** Show this hint only while this check (an id in the same exercise) fails. */
+  check?: string;
+  /** Show this hint only while the assembler reports this diagnostic code. */
+  diagnostic?: DiagnosticCode;
+}
+
+export interface Exercise {
+  step: ExerciseStep;
+  /** File the learner starts from and edits (a key of `Lesson.files`). */
+  starter: string;
+  /** Reference solution (a key of `Lesson.files`). For `run` it is the starter itself. */
+  solution: string;
+  /** In order; the first is always an `assembles` check. */
+  checks: CheckSpec[];
+  /** In the order they are revealed. */
+  hints: Hint[];
+  run: RunOptions;
+}
+
+/** A machine value a prediction is compared with, measured by running the Run exercise's starter. */
+export type Measure =
+  | { kind: 'register'; register: Register }
+  | { kind: 'flag'; flag: Flag }
+  | { kind: 'memory'; address: number }
+  | { kind: 'executions'; label: string }
+  | { kind: 'executions'; line: number };
+
+export interface Prediction {
+  id: string;
+  /** Markdown. */
+  question: string;
+  /** The right answer. The content tests check it against the machine. */
+  answer: number;
+  /** How the lesson wrote the answer ("$28" → hex, 40 → decimal); show values the same way. */
+  format: 'hex' | 'decimal';
+  measure: Measure;
+  /** Markdown shown after the learner compares their guess with the machine. */
+  explain?: string;
+}
+
+export interface Lesson {
+  /** "2.3": module 2, lesson 3. From the lesson's directory name. */
+  id: string;
+  module: number;
+  number: number;
+  /** URL-friendly id from the directory name, e.g. "2.3-indexing-with-x". */
+  slug: string;
+  title: string;
+  /** Directory of the lesson, relative to the repository root, e.g. "content/module-2/2.3-indexing-with-x". */
+  dir: string;
+  /** Markdown of each step present, in lesson-loop order. */
+  sections: { step: Step; markdown: string }[];
+  exercises: Partial<Record<ExerciseStep, Exercise>>;
+  predictions: Prediction[];
+  /** Every `.asm` file in the lesson directory, by name relative to it. */
+  files: Record<string, string>;
+}

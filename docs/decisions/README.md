@@ -35,3 +35,4 @@ Rules:
 | 0006 | Own assembler with a 64tass-compatible syntax subset | accepted |
 | 0007 | Original C64 ROMs, supplied locally, never committed | accepted |
 | 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | accepted |
+| 0009 | Lessons are directories of Markdown with YAML front matter plus .asm files; checks run from a boot snapshot | proposed |
