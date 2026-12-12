@@ -64,15 +64,18 @@ platform tickets run beside them when their files are disjoint.
 | 6    | T-085, T-086, T-087 (modules 7 to 9), one after the other                                              |
 | 7    | T-088 (Breakout), then T-089 (final pass)                                                              |
 
-**Done since the plan was written (2026-12-12):** T-061, T-024, T-070 (ADR-0018 accepted), T-079,
-T-060. Follow-ups filed: T-064 (narrow editor gutters), T-066 (an exercise can switch the keys to
-the joystick; needed by module 5), T-095 (room for the open tool; before the tool tickets).
+**Done since the plan was written (2026-12-12):** T-061, T-024, T-070 (ADR-0018), T-079, T-060,
+T-080 (module 3: six lessons, 3.1 to 3.6), T-072, T-095, T-071 (ADR-0019). Open follow-ups: T-064
+(narrow editor gutters, low priority).
 
-**In flight:** T-080 (module 3), T-071 (multi-file, may propose ADR-0019), T-095, T-072. Next when
-they land: T-081 (module 4) after T-080; T-066 after T-095; T-073 after T-071; then the tools.
+**In flight:** T-081 (module 4, with T-090), T-073 (project lessons, with T-100; may propose
+ADR-0021), T-066 (joystick keys per exercise), T-074 (sprite editor; may propose ADR-0022). Next:
+T-082 (module 5) after T-081 and T-066; T-076, T-075, T-077 (tools) as slots free up; T-078, T-012.
 
 Every UI branch adds a line to `scripts/smoke-browser.mjs`, so each merge conflicts there: resolve
-as a union. On `main` now: 1046 tests, all checks green.
+as a union. The machine is heavily loaded with four agents (load 15 on 4 cores): the full check
+run takes more than 10 minutes, so run it in the background. On `main` now: 1235 tests, 19 lessons
+walked with 0 notes, all checks green.
 
 ## How the work is run
 
@@ -90,7 +93,7 @@ as a union. On `main` now: 1046 tests, all checks green.
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-109, ADR-0020 (reserved for T-080), then ADR-0021.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-124, ADR-0023.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run

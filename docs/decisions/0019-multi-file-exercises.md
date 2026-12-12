@@ -1,7 +1,7 @@
 ---
 id: ADR-0019
 title: An exercise is a set of files; the learner's other files are an additive field of progress version 1
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-071 (proposal)
 ---

@@ -1,7 +1,7 @@
 ---
 id: T-071
 title: Multi-file projects: file tabs in the editor and `.include`
-status: review
+status: done
 depends: [T-005, T-006]
 decisions: [ADR-0006, ADR-0011, ADR-0013, ADR-0019]
 ---
@@ -84,3 +84,11 @@ listing several files.
 - An app built before this change drops `files` from newer progress on load (ADR-0013's known cost
   of optional fields; no service worker serves an old build).
 
+
+### 2026-12-12 orchestrator
+
+Merged to main (T-095 clean; T-071 with one conflict in `scripts/smoke-browser.mjs`, resolved as a
+union). On main with both: 1235 tests pass with none skipped, lint, typecheck, format check and
+build pass, `npm run test:browser` passes and the lesson walk completes all 19 lessons with 0
+notes. Done.
+ADR-0019 read and accepted. Follow-up: T-100, given to the T-073 agent.

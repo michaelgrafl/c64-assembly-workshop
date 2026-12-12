@@ -1,7 +1,7 @@
 ---
 id: T-095
 title: More room for the open tool in the C64 pane
-status: review
+status: done
 depends: [T-079]
 decisions: []
 ---
@@ -73,3 +73,10 @@ tooltip. The screen, transport, registers and flags must stay visible (T-079).
     shows a long last-move text, the paused note gets short ("Paused with…"). The full note is
     one click or a hover away. At a device pixel ratio between 1 and 2, for example 1.25 or 1.5,
     the default is not integer-scaled in device pixels; it is still nearest-neighbour, as before.
+
+### 2026-12-12 orchestrator
+
+Merged to main (T-095 clean; T-071 with one conflict in `scripts/smoke-browser.mjs`, resolved as a
+union). On main with both: 1235 tests pass with none skipped, lint, typecheck, format check and
+build pass, `npm run test:browser` passes and the lesson walk completes all 19 lessons with 0
+notes. Done.

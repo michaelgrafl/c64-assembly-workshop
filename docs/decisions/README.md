@@ -45,4 +45,4 @@ Rules:
 | 0016 | Debugger moves, step back and trace live in the worker; history is reverse snapshot diffs | accepted |
 | 0017 | A late pass of a loop is reached with one register condition for all breakpoints | accepted |
 | 0018 | Exercises have scripted runs with joystick and key input, and state checks can be judged at a frame | accepted |
-| 0019 | An exercise is a set of files; the learner's other files are an additive field of progress version 1 | proposed |
+| 0019 | An exercise is a set of files; the learner's other files are an additive field of progress version 1 | accepted |
