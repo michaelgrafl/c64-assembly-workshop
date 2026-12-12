@@ -1854,3 +1854,177 @@ textarea.copy-text {
 .livetext .warn {
   color: var(--warn);
 }
+
+/* ---- Character-set editor (T-075), src/ui/tools/charset/ ---- */
+.charset {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.charhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.charset .btn {
+  padding: 4px 8px;
+}
+.chardraw,
+.charadd,
+.charlivebody {
+  display: flex;
+  gap: 12px;
+}
+.charleft {
+  flex: none;
+}
+.chargrid {
+  grid-template-columns: repeat(8, 20px);
+  grid-auto-rows: 20px;
+}
+.chargrid.mc {
+  grid-template-columns: repeat(4, 40px);
+}
+.charedits {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+}
+.charset .charedits .btn {
+  padding: 3px 4px;
+}
+.charside,
+.charaddside,
+.charliveside {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.charaddside {
+  align-items: flex-start;
+}
+.charstrip {
+  flex: none;
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+}
+.stripchar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: none;
+  color: var(--dim);
+  font: 9px/1 var(--mono);
+  cursor: pointer;
+}
+.stripchar[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text);
+}
+.stripchar svg {
+  display: block;
+}
+.charset .stripadd {
+  flex: none;
+  padding: 2px 8px;
+}
+.charmode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.charout {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.charmsg,
+.charnote {
+  margin: 0;
+  color: var(--dim);
+}
+.charmsg {
+  min-height: 1.5em;
+}
+.charbytes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.charbytes textarea {
+  flex: 1;
+  min-height: 120px;
+  font: 11.5px/1.45 var(--mono);
+  background: var(--ed-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 8px;
+  resize: none;
+}
+/* 128 characters, 16 to a row: an 18 px tile around each 16 px picture */
+.chartable {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(16, 18px);
+  grid-auto-rows: 18px;
+  align-content: start;
+}
+.chartile {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chartile svg {
+  display: block;
+}
+.chartile.inset {
+  background: var(--accent);
+}
+.chartile[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  position: relative;
+  z-index: 1;
+}
+.chartile:hover {
+  outline: 1px solid var(--text);
+  position: relative;
+  z-index: 2;
+}
+.charpick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-family: var(--mono);
+}
+.charpick svg {
+  border: 1px solid var(--line);
+  flex: none;
+}

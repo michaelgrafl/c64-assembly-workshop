@@ -1,5 +1,6 @@
 // The tools in the C64 pane, in tab order (T-079). A new tool is one file in this directory and
 // one line here; docs/architecture.md, "Tools in the C64 pane", says how.
+import { CharsetTool } from './charset/CharsetTool';
 import type { MachineTool } from './kit';
 import { MemoryTool } from './MemoryTool';
 import { SpriteTool } from './sprites/SpriteTool';
@@ -13,6 +14,7 @@ export const TOOLS: readonly MachineTool[] = [
   { id: 'stack', title: 'Stack', Component: StackTool, needs: { memory: [STACK] } },
   { id: 'trace', title: 'Trace', Component: TraceTool, needs: { debugger: true } },
   { id: 'sprites', title: 'Sprites', Component: SpriteTool },
+  { id: 'charset', title: 'Characters', Component: CharsetTool },
 ];
 
 export type { MachineTool, ToolProps } from './kit';
