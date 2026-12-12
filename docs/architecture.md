@@ -180,7 +180,6 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 
 // debug.ts: the debugger's machine side, owned by MachineHost (ADR-0016, docs/debugger.md)
 export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }
-export function stepInstruction(m: Machine): 'step' | 'jam';    // one instruction, skips VIC stalls
 export function isInterruptEntry(before, after, stack): boolean; // IRQ/NMI taken in that step
 ```
 

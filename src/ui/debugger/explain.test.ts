@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { assemble } from '../../assembler';
 import { createMachine, type Machine } from '../../emulator';
 import { loadRoms } from '../../emulator/roms-node';
-import { stepInstruction } from '../../runtime/debug';
 import { bootToReady, launch, launchPlan } from '../../runtime/launch';
 import { decode, labelLookup } from './disasm';
 import { changes, explain, flag, KNOWN_ROUTINES, predict, whereIs, type Flag } from './explain';
@@ -187,7 +186,7 @@ describe('predict', () => {
       // The sentence must not throw, and must not leave holes.
       const said = explain(d, c0, peek, labelLookup(r.labels));
       expect(said).not.toMatch(/undefined|NaN|null|\$\s|from \./);
-      stepInstruction(m);
+      m.step();
       const c1 = m.cpu();
       const at = `$${c0.pc.toString(16)} ${d.mnemonic}`;
       if (p.next !== undefined && c1.pc !== p.next)

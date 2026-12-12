@@ -8,7 +8,7 @@ import {
   type Machine,
   type StopReason,
 } from '../emulator';
-import { Debugger, stepInstruction, type MoveInfo } from './debug';
+import { Debugger, type MoveInfo } from './debug';
 import { bootToReady, launch } from './launch';
 import {
   MEM_CHANGED,
@@ -137,8 +137,7 @@ export class MachineHost {
       case 'step': {
         this.halt('pause');
         this.rebase();
-        // stepInstruction: never a 1-cycle stop without an instruction (VIC-II stall, T-016).
-        const r = this.dbg.record('step', () => stepInstruction(m));
+        const r = this.dbg.record('step', () => m.step());
         this.stop = r;
         this.publish();
         return r;
@@ -347,15 +346,8 @@ export class MachineHost {
 
   private start(): void {
     this.rebase();
-    // Resuming at a breakpoint: execute that instruction first. Otherwise a VIC-II stall on its
-    // opcode fetch would stop the run at the same breakpoint again (stepInstruction in debug.ts).
-    if (this.dbg.isBreakpoint(this.machine.cpu().pc)) {
-      const r = stepInstruction(this.machine);
-      if (r === 'jam' || this.dbg.isBreakpoint(this.machine.cpu().pc)) {
-        this.stop = r === 'jam' ? 'jam' : 'breakpoint';
-        return this.publish();
-      }
-    }
+    // Resuming at a breakpoint needs nothing special: the core fires a breakpoint only at the first
+    // cycle of an opcode fetch, never again while the VIC-II stalls it (T-016, stall.test.ts).
     this.running = true;
     this.stop = null;
     this.lastTime = this.now();

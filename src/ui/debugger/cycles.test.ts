@@ -4,7 +4,6 @@ import { assemble, OPCODES, type Mnemonic, type Mode } from '../../assembler';
 import { BRANCHES } from '../../assembler/opcodes';
 import { createMachine, type Machine } from '../../emulator';
 import { loadRoms } from '../../emulator/roms-node';
-import { stepInstruction } from '../../runtime/debug';
 import { bootToReady, launch, launchPlan } from '../../runtime/launch';
 import { branchTakenCycles, cycleLabel, timing } from './cycles';
 import { decode } from './disasm';
@@ -159,7 +158,7 @@ describe('cycle table', () => {
     const measured = new Map<string, number[]>();
     for (let i = 0; i < 100000 && m.cpu().pc !== r.labels.done; i++) {
       const c0 = m.cpu();
-      stepInstruction(m);
+      m.step();
       const c = byAddr.get(c0.pc);
       if (c) measured.set(c.label, [...(measured.get(c.label) ?? []), m.cpu().cycles - c0.cycles]);
     }

@@ -74,10 +74,10 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
 - An interrupt is recognised after a `step()` when SP dropped by 3 and the address on the stack is
   the PC before the step (IRQ and NMI push the interrupted address itself; `jsr` and `brk` push
   other values). The entry takes 7 cycles and lands at the vector's address.
-- When the VIC-II stalls the CPU during an opcode fetch, `Machine.step()` can return after one
-  cycle at the same PC without executing anything, and a breakpoint can fire again at the same
-  address. `stepInstruction()` skips such stops; the host executes the instruction at a breakpoint
-  before resuming a run. The core-level fix is T-016.
+- When the VIC-II stalls the CPU during an opcode fetch, `Machine.step()` still executes exactly
+  one instruction and a breakpoint fires once per execution (fixed in the core by T-016,
+  `stall.test.ts`). The debugger therefore steps with `Machine.step()` itself, and Run from a
+  breakpoint needs no special case (`debug.test.ts`: each Run goes once round a loop).
 
 ## Step back: limits
 
