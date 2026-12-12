@@ -584,6 +584,7 @@ class Parser {
     const lastTok = ts.tokens[ts.tokens.length - 1] as Token;
     const col = first.col;
     const end = lastTok.end;
+    this.checkDoubleBrackets(ts);
 
     if (
       first.kind === 'ident' &&
@@ -639,7 +640,6 @@ class Parser {
         comma.kind === 'op' &&
         comma.text === ','
       ) {
-        this.checkIndexSpacing(comma, before);
         const inner = new TokenStream(ts.tokens.slice(ts.pos + 1, close - 2), comma.col);
         const e = this.wholeExpr(inner);
         ts.pos = close + 1;
@@ -659,7 +659,6 @@ class Parser {
       if (c && c.kind === 'op' && c.text === ',' && r && r.kind === 'ident' && rest.length === 2) {
         const reg = r.text.toLowerCase();
         if (reg === 'y') {
-          this.checkIndexSpacing(c, r);
           const e = this.wholeExpr(inner);
           return { k: 'indy', e, col, end };
         }
@@ -675,10 +674,10 @@ class Parser {
       }
       throw new SourceError(
         'unsupported-syntax',
-        'An operand that starts with `(` means indirect addressing.',
+        'An operand that starts with `(` means indirect addressing here.',
         first.col,
         end,
-        "To calculate an address, don't start with a bracket: write `2*(a+b)`, not `(a+b)*2`.",
+        "64tass would read this as a plain address, which is easy to mistake for indirect addressing. To calculate an address, don't start with a bracket: write `2*(a+b)`, not `(a+b)*2`.",
       );
     }
 
@@ -693,7 +692,6 @@ class Parser {
         (r.text.toLowerCase() === 'x' || r.text.toLowerCase() === 'y') &&
         ts.tokens.length - ts.pos === 2
       ) {
-        this.checkIndexSpacing(c, r);
         return { k: r.text.toLowerCase() === 'x' ? 'x' : 'y', e, col, end };
       }
       throw new SourceError(
@@ -708,14 +706,37 @@ class Parser {
     return { k: 'dir', e, col, end };
   }
 
-  private checkIndexSpacing(comma: Token, reg: Token): void {
-    if (comma.spaceBefore || reg.spaceBefore) {
+  /**
+   * Rejects `((...))` anywhere in an instruction's operand. In an operand, 64tass reads the inner
+   * brackets of a doubled pair as indirect addressing: `jmp ((v))` and `lda #((2))` are errors
+   * there and `lda 1+((2))` fails with "add of int and address not possible" (checked with
+   * 64tass 1.60.3243, see docs/assembler.md). In data (`.byte ((2))`) the brackets are harmless.
+   */
+  private checkDoubleBrackets(ts: TokenStream): void {
+    const toks = ts.tokens;
+    const isOp = (t: Token | undefined, text: string): boolean =>
+      !!t && t.kind === 'op' && t.text === text;
+    const match = (open: number): number => {
+      let depth = 0;
+      for (let i = open; i < toks.length; i++) {
+        const t = toks[i] as Token;
+        if (isOp(t, '(')) depth++;
+        else if (isOp(t, ')') && --depth === 0) return i;
+      }
+      return -1;
+    };
+    for (let i = ts.pos; i < toks.length - 1; i++) {
+      if (!isOp(toks[i], '(') || !isOp(toks[i + 1], '(')) continue;
+      const inner = match(i + 1);
+      if (inner < 0 || !isOp(toks[inner + 1], ')') || match(i) !== inner + 1) continue;
+      const open = toks[i] as Token;
+      const close = toks[inner + 1] as Token;
       throw new SourceError(
-        'space-in-index',
-        `Write \`,${reg.text}\` without spaces around the comma.`,
-        comma.col,
-        reg.end,
-        `64tass only recognises the index register when it follows the comma directly, e.g. \`$0400,${reg.text}\`.`,
+        'unsupported-syntax',
+        'Double brackets `((...))` are not allowed in an instruction.',
+        open.col,
+        close.end,
+        '64tass reads the inner pair as indirect addressing here. Remove one pair of brackets.',
       );
     }
   }
@@ -948,8 +969,8 @@ interface PassResult {
   diags: RawDiagnostic[];
 }
 
-const MAX_PASSES = 24;
-const STICKY_AFTER = 8;
+// 64tass gives up after 20 passes as well (MAX_PASS in its 64tass.h, v1.60.3243).
+const MAX_PASSES = 20;
 
 class Assembler {
   readonly defs = new Map<string, SymbolDef>();
@@ -957,7 +978,6 @@ class Assembler {
   readonly lowerKeys = new Map<string, string>();
   readonly diags: RawDiagnostic[] = [];
   private prevValues = new Map<string, number | null>();
-  private prevModes: (Mode | undefined)[] = [];
   private passNo = 0;
 
   constructor(readonly lines: Line[]) {}
@@ -1020,7 +1040,6 @@ class Assembler {
       const stable = this.passNo > 1 && sameValues(result.values, this.prevValues);
       before = this.prevValues;
       this.prevValues = result.values;
-      this.prevModes = result.results.map((r) => r.mode);
       if (stable) return result;
     }
     const r = result as PassResult;
@@ -1043,7 +1062,7 @@ class Assembler {
       end: at?.end ?? 2,
       message:
         'The addresses of the labels keep changing between passes, so the program could not be laid out.',
-      hint: 'Some value depends on itself through the label addresses, for example a `.fill` whose size depends on a label after it.',
+      hint: 'Some value depends on itself through the label addresses, for example a `.fill` whose size depends on a label after it, or an address that is zero page only when the instruction using it is 3 bytes long.',
     });
     return r;
   }
@@ -1473,9 +1492,8 @@ class Assembler {
         const v = evaluate(op.e, ctx);
         if (v !== null && !checkAddress(v, op.e, report))
           return emit(has(absMode) ? absMode : zpMode, 0);
-        const sticky = this.passNo > STICKY_AFTER && this.prevModes[line.index] === absMode;
         let mode: Mode;
-        if (has(zpMode) && v !== null && v <= 0xff && !sticky) mode = zpMode;
+        if (has(zpMode) && v !== null && v <= 0xff) mode = zpMode;
         else if (has(absMode)) mode = absMode;
         else {
           mode = zpMode;

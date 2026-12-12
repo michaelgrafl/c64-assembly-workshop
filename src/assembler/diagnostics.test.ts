@@ -138,19 +138,17 @@ const CASES: Record<DiagnosticCode, Case[]> = {
     { src: '* = $1000\n- dex\n bne -', line: 2, message: 'Anonymous labels' },
     { src: '* = $1000\nv := 1', line: 2, message: 'Variables (`:=`)', hint: '`v = value`' },
     { src: '* = $1000\n lda ($10)+2', line: 2, message: 'starts with `(` means indirect' },
+    {
+      src: '* = $1000\n jmp (($0314))',
+      line: 2,
+      column: 6,
+      endColumn: 15,
+      message: 'Double brackets',
+      hint: 'inner pair as indirect',
+    },
+    { src: '* = $1000\n lda #1+((2))', line: 2, column: 9, message: 'Double brackets' },
     { src: '* = $1000\n lda @w $12', line: 2, message: 'Address size forcing' },
     { src: '* = $1000\n lda #+5', line: 2, message: 'leading `+`' },
-  ],
-  'space-in-index': [
-    {
-      src: '* = $1000\n sta $0400, x',
-      line: 2,
-      column: 11,
-      endColumn: 14,
-      message: 'without spaces',
-      hint: '`$0400,x`',
-    },
-    { src: '* = $1000\n lda ($fb), y', line: 2, message: 'without spaces' },
   ],
   'undefined-symbol': [
     {
@@ -297,6 +295,9 @@ const CASES: Record<DiagnosticCode, Case[]> = {
       endColumn: 4,
       message: 'keep changing',
     },
+    // At $fd, `lda` is 2 bytes if its operand is <= $ff, and the operand $1ff - end is <= $ff
+    // exactly when `lda` is 3 bytes. 64tass 1.60 fails here too ("can't calculate stable value").
+    { src: '* = $fd\n lda $1ff - end\nend: rts', line: 3, message: 'keep changing' },
   ],
   'missing-hash': [
     {

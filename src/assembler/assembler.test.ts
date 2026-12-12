@@ -155,13 +155,20 @@ describe('zero-page selection', () => {
     expect(hex(r.prg)).toBe('00 10 e6 02 b5 02');
   });
 
-  test('code whose zero-page choice would flip back and forth settles on absolute', () => {
+  test('code whose zero-page choice would flip back and forth is an error, as in 64tass', () => {
     // At $fd, `lda` is 2 bytes (zero page) if the operand is <= $ff and 3 bytes otherwise; the
-    // operand $1ff - end is <= $ff exactly when the instruction is 3 bytes long. After a few
-    // passes the assembler stops shrinking instructions, so this settles on absolute.
+    // operand $1ff - end is <= $ff exactly when the instruction is 3 bytes long. 64tass 1.60
+    // reports "can't calculate stable value" for this; so do we.
     const r = asm('* = $fd\n lda $1ff - end\nend: rts');
-    expect(r.ok).toBe(true);
-    expect(hex(r.prg)).toBe('fd 00 ad ff 00 60');
+    expect(r.ok).toBe(false);
+    expect(errors(r).map((d) => d.code)).toEqual(['unstable']);
+  });
+
+  test('code with two stable layouts takes the absolute one, as 64tass does', () => {
+    // Both `lda $ff` (zero page, end = $ff) and `lda $0100` (absolute, end = $100) would be
+    // consistent. The first pass does not know `end` yet and assumes absolute, which then holds.
+    const r = asm('* = $fd\n lda end\nend: rts');
+    expect(hex(r.prg)).toBe('fd 00 ad 00 01 60');
   });
 
   test('modes without a zero-page form use absolute', () => {
@@ -170,6 +177,25 @@ describe('zero-page selection', () => {
     expect(bytes('jsr $12')).toEqual([0x20, 0x12, 0x00]);
     expect(bytes('ldx $12,y')).toEqual([0xb6, 0x12]);
     expect(bytes('ldx $1234,y')).toEqual([0xbe, 0x34, 0x12]);
+  });
+});
+
+describe('operand spacing and brackets', () => {
+  test('spaces around the index comma are allowed, as in 64tass', () => {
+    expect(bytes('sta $0400, x', 'lda $0400 ,y', 'lda ($fb), y', 'lda ( $fb , x )')).toEqual([
+      0x9d, 0x00, 0x04, 0xb9, 0x00, 0x04, 0xb1, 0xfb, 0xa1, 0xfb,
+    ]);
+  });
+
+  test('brackets inside an operand group, unless doubled', () => {
+    expect(bytes('lda #(2)*(3)', 'lda 2*(1+(2)),x', 'lda ((2)+1),y', 'jmp ((2)+1)')).toEqual([
+      0xa9, 0x06, 0xb5, 0x06, 0xb1, 0x03, 0x6c, 0x03, 0x00,
+    ]);
+    expect(errors(asm('* = $1000\n lda (($fb)),y')).map((d) => d.code)).toEqual([
+      'unsupported-syntax',
+    ]);
+    // In data, doubled brackets are plain grouping (64tass agrees).
+    expect(bytes('.byte ((2)), 1+((2))')).toEqual([2, 3]);
   });
 });
 
