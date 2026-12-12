@@ -544,6 +544,29 @@ p {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+.trans.when {
+  padding-top: 0;
+}
+.trans.when input {
+  font: 12px var(--mono);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 7px;
+  width: 110px;
+}
+.trans.when input.on {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+.trans.when input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.trans.when .bad {
+  color: var(--bad);
+  flex-basis: 100%;
+}
 .trans.status {
   padding-top: 0;
   font-family: var(--mono);

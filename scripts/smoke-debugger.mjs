@@ -8,6 +8,10 @@
 // T-041: from the fresh lesson, one press of Assemble & step starts the program paused on its first
 // line; To rts runs it to its last rts; after the program has returned, "Run to my code" is not
 // offered, and the bar's Assemble & step starts it paused again.
+//
+// T-040 (lastPassSmoke): in lesson 2.3's Run step, with a breakpoint on `sta $0400,x`, three actions
+// (click the "Stop at breakpoints only when" field, type `x = $27`, press Assemble & run) stop the
+// C64 on the loop's last pass.
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 
@@ -282,6 +286,96 @@ export async function debuggerSmoke({ browser, url, check, screenshot, pictureSc
   check(
     (await page.locator('.cm-paused-line').textContent()).includes('start:'),
     "the bar's Assemble & step starts the program paused on its first line again",
+  );
+
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await page.close();
+}
+
+/**
+ * T-040 acceptance: lesson 2.3's Run step, breakpoint on line 6 (`sta $0400,x`), then at most
+ * three actions to stop there with X = $27. The actions are counted in `actions`.
+ * @param {{ browser: import('playwright').Browser, url: string,
+ *           check: (ok: boolean, what: string) => void }} o
+ */
+export async function lastPassSmoke({ browser, url, check }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.addInitScript(() => {
+    const s = globalThis.localStorage;
+    if (globalThis.sessionStorage.getItem('smoke-last-pass')) return;
+    globalThis.sessionStorage.setItem('smoke-last-pass', '1');
+    for (const k of Object.keys(s)) s.removeItem(k);
+    const lesson = {
+      step: 'run',
+      done: [],
+      code: {},
+      predictions: {},
+      exercises: {},
+      notes: '',
+      updated: 1,
+    };
+    s.setItem(
+      'c64-workshop.progress',
+      JSON.stringify({ version: 1, current: '2.3', lessons: { 2.3: lesson } }),
+    );
+  });
+  await page.goto(url + '#/lesson/2.3');
+  await page.getByRole('heading', { name: 'Indexing with X' }).waitFor();
+  const step = await page.locator('nav.steps [aria-current=step]').textContent();
+  check(step === 'Run', `lesson 2.3 opens at its Run step (${step})`);
+  await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
+  const summary = page.getByTestId('machine-summary');
+  await summary.filter({ hasText: 'running' }).waitFor();
+  const reg = async (r) => (await page.locator(`[data-reg="${r}"] b`).textContent()).trim();
+
+  // The breakpoint on line 6, sta $0400,x.
+  await page.locator('.cm-lineNumbers .cm-gutterElement', { hasText: /^6$/ }).click();
+  const field = page.getByLabel('Stop at breakpoints only when');
+  // A typo says what is wrong and changes nothing.
+  await field.fill('x = 27h');
+  const err = await page.locator('#bp-when-error').textContent();
+  check(/27h is not a number/.test(err), `a wrong condition is explained: "${err}"`);
+  await field.fill('');
+
+  let actions = 0;
+  await field.click();
+  actions++;
+  await page.keyboard.type('x = $27');
+  actions++;
+  await page.getByRole('button', { name: /Assemble & run/ }).click();
+  actions++;
+  await summary.filter({ hasText: 'breakpoint at' }).waitFor();
+  const cpu = await page.evaluate(() => globalThis.__c64.call({ op: 'cpu' }));
+  const line = await page.locator('.cm-paused-line').textContent();
+  check(
+    actions <= 3 && line.includes('sta $0400,x') && cpu.x === 0x27 && (await reg('X')) === '$27',
+    `${actions} actions after the breakpoint stop on "${line.trim()}" with X = ${await reg('X')}`,
+  );
+  const note = await page.getByTestId('paused-note').textContent();
+  check(note.startsWith('Breakpoint, X = $27.') && note.includes('$0427'), `the note: "${note}"`);
+  const row = await page.evaluate(async () => [...(await globalThis.__c64.read(0x0400, 40))]);
+  check(
+    row.slice(0, 39).every((b) => b === 0x51) && row[39] === 0x20,
+    'the first 39 cells hold balls; the 40th is what this sta writes',
+  );
+  // Run on: the condition does not hold again, so the program finishes.
+  await page
+    .getByRole('region', { name: 'C64' })
+    .getByRole('button', { name: 'Run', exact: true })
+    .click();
+  await summary.filter({ hasText: 'running' }).waitFor();
+  await page.waitForFunction(() => globalThis.__c64.lastStatus.program?.returned === true);
+  check(true, 'Run from there lets the program finish');
+  // Emptying the field: the breakpoint stops on the first pass again.
+  await field.fill('');
+  await page.getByRole('button', { name: /Assemble & run/ }).click();
+  await summary.filter({ hasText: 'breakpoint at' }).waitFor();
+  check(
+    (await reg('X')) === '$00',
+    `with the field empty it stops on the first pass (X = ${await reg('X')})`,
   );
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

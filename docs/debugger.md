@@ -20,6 +20,12 @@ code, an execution trace and cycle counts per line.
   A breakpoint on a line without an instruction (comment, blank, data) is drawn faded and never
   stops. Breakpoints move with the text and are kept in localStorage (`debugger.breakpoints`), per
   lesson exercise ("2.4/make"), since lessons reuse file names.
+- **Stop at breakpoints only when** (T-040, ADR-0017): a field under the C64's buttons. With
+  `x = $27` in it, breakpoints stop only when X is `$27` (a register A, X or Y; `=`, `<>`, `<`, `>`,
+  `<=`, `>=`; a number that fits in a byte), so a loop's last pass is one Assemble & run away.
+  It applies to every breakpoint, in free running and in moves; empty means every time. A wrong
+  entry is explained under it and not applied. It is emptied on another exercise and not stored.
+  The paused note then says "Breakpoint, X = $27."
 - **Paused line**: when the C64 is paused and the PC is the address of a line of the program in the
   C64, that line is highlighted and a note under it says what changed in the last move and what the
   instruction will do ("Z = 1 → the branch is not taken: the CPU goes on at $0826."). The editor
@@ -115,7 +121,8 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
 `setSource { addrs }`, `stepInto`, `stepOver`, `runToSource`, `runToReturn` (resolve to `MoveInfo`, or `null`
 while the move goes on in real time), `stepBack` (boolean), `trace` (the entries). Every status
 carries `debug: { next, back, goal, traceVersion, lastMove }`. `setBreakpoints` also sets the
-debugger's breakpoints. See `src/runtime/protocol.ts`.
+debugger's breakpoints, and its optional `when` (a `BreakCondition`, `src/runtime/condition.ts`) the
+condition they stop on. See `src/runtime/protocol.ts`.
 
 New commands added to the host clear the step-back history unless they are added to
 `KEEPS_HISTORY` in `host.ts` (only commands that do not change the machine belong there).

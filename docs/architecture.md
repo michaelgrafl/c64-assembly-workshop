@@ -178,6 +178,7 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
 // stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041).
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
+// setBreakpoints { addrs, when? }: when = { register, op, value } (condition.ts, T-040, ADR-0017).
 
 // debug.ts: the debugger's machine side, owned by MachineHost (ADR-0016, docs/debugger.md)
 export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }

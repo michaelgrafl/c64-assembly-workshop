@@ -159,6 +159,10 @@ To check your predictions for X and Z in the register boxes, put a breakpoint on
 press **Assemble & run** again: the C64 stops before `rts`, with X and the flags as the loop left
 them.
 
+To watch the last pass happen, put the breakpoint on `dex` (line 7) instead, type `x = 1` into
+**Stop at breakpoints only when**, under the C64's buttons, and press **Assemble & run**. The C64
+stops before the `dex` that turns 1 into 0. Step once and look at X and Z.
+
 ## Modify
 
 Change one number so only the left half of the top row (20 cells) is filled.
@@ -172,4 +176,6 @@ is colour `$01`.
 You will see only one of the two on the screen: the other is in a cell that holds a space, and a
 space looks the same in every colour. To find both, put a breakpoint on `rts`, press **Assemble &
 run**, and look at `$D800` in the memory view: the bytes the program stored to are highlighted.
-The check messages also name the cells that are wrong.
+The check messages also name the cells that are wrong. To look at one pass of the colour loop, put
+a breakpoint on `sta $d800,x` and type the X you want into **Stop at breakpoints only when**:
+`x = 40` for the first pass, `x = 1` for the last. The note says which address it stores to.

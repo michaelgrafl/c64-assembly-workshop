@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AssembleResult, ListingLine } from '../../assembler';
 import type { MachineClient } from '../../runtime/client';
+import { formatCondition, parseCondition, type BreakCondition } from '../../runtime/condition';
 import type { TraceEntry as AiTraceEntry } from '../../course';
 import type { TraceEntry } from '../../runtime/debug';
 import type { MachineStatus, MemoryRange } from '../../runtime/protocol';
@@ -141,12 +142,13 @@ export function aiTraceEntries(
   return out;
 }
 
-/** The paused note for the instruction at the PC. */
+/** The paused note for the instruction at the PC. `when`: the breakpoints' condition (T-040). */
 export function pausedNote(
   status: MachineStatus,
   peek: Peek,
   labelOf: LabelOf,
   atStart: boolean,
+  when: BreakCondition | null = null,
 ): PausedNote {
   const cpu = status.cpu;
   const d = decode(cpu.pc, status.debug.next);
@@ -161,7 +163,9 @@ export function pausedNote(
   parts.push(`Next: ${explain(d, cpu, peek, labelOf)}`);
   const title =
     status.stop === 'breakpoint'
-      ? 'Breakpoint.'
+      ? when
+        ? `Breakpoint, ${formatCondition(when)}.`
+        : 'Breakpoint.'
       : status.stop === 'entry'
         ? 'Your program starts here.'
         : status.stop === 'jam'
@@ -189,11 +193,22 @@ export function useDebugger(opts: Options) {
   const [breakpoints, setAllBreakpoints] = useState<Breakpoints>(() => loadBreakpoints(scope));
   const [launched, setLaunched] = useState<Launched | null>(null);
 
+  /**
+   * "Stop at breakpoints only when", as typed (T-040, ADR-0017). Applies to every breakpoint of
+   * the exercise; not kept across exercises or reloads, so a forgotten condition cannot silently
+   * keep breakpoints from stopping later.
+   */
+  const [whenText, setWhenText] = useState('');
+  const whenParsed = useMemo(() => parseCondition(whenText), [whenText]);
+  const when = whenParsed.ok ? whenParsed.condition : null;
+  const whenError = whenParsed.ok ? null : whenParsed.error;
+
   // Another exercise: its own breakpoints. (State adjusted while rendering, not in an effect.)
   const [shownScope, setShownScope] = useState(scope);
   if (shownScope !== scope) {
     setShownScope(scope);
     setAllBreakpoints(loadBreakpoints(scope));
+    setWhenText('');
   }
 
   useEffect(() => saveBreakpoints(shownScope, breakpoints), [shownScope, breakpoints]);
@@ -211,10 +226,11 @@ export function useDebugger(opts: Options) {
   const mapping = launched && !stale ? launched.result : assembly.ok ? assembly : null;
   const addrs = useMemo(() => breakpointAddresses(breakpoints, mapping), [breakpoints, mapping]);
   const addrsKey = addrs.join(',');
+  const whenKey = when ? formatCondition(when) : '';
   useEffect(() => {
-    if (client && ready) void client.call({ op: 'setBreakpoints', addrs }).catch(() => {});
+    if (client && ready) void client.call({ op: 'setBreakpoints', addrs, when }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, ready, addrsKey]);
+  }, [client, ready, addrsKey, whenKey]);
 
   /** Call right before `launch`: the worker learns the new program's lines and breakpoints. */
   const prepareLaunch = useCallback(
@@ -222,9 +238,13 @@ export function useDebugger(opts: Options) {
       setLaunched({ result, files: launchedFiles });
       if (!client) return;
       void client.call({ op: 'setSource', addrs: instructionAddresses(result.listing) });
-      void client.call({ op: 'setBreakpoints', addrs: breakpointAddresses(breakpoints, result) });
+      void client.call({
+        op: 'setBreakpoints',
+        addrs: breakpointAddresses(breakpoints, result),
+        when,
+      });
     },
-    [client, breakpoints],
+    [client, breakpoints, when],
   );
 
   const program = launched && !stale ? launched.result : null;
@@ -256,8 +276,8 @@ export function useDebugger(opts: Options) {
   }, [program, loc, pc]);
 
   const note = useMemo(
-    () => (paused && lineInfo ? pausedNote(paused, peek, labelOf, lineInfo.atStart) : null),
-    [paused, lineInfo, peek, labelOf],
+    () => (paused && lineInfo ? pausedNote(paused, peek, labelOf, lineInfo.atStart, when) : null),
+    [paused, lineInfo, peek, labelOf, when],
   );
 
   // Cycle counts per line of each file, from the editor's live assembly (they describe the text).
@@ -354,6 +374,10 @@ export function useDebugger(opts: Options) {
   return {
     breakpoints,
     setBreakpoints,
+    whenText,
+    setWhenText,
+    when,
+    whenError,
     prepareLaunch,
     launched,
     stale,

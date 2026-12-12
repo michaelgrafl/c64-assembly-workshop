@@ -82,7 +82,7 @@ types):
 | `setSpeed { speed }` | 1 = PAL speed (50.12 frames/s). Sound only plays at 1. |
 | `cpu`, `read`, `readRam`, `readColorRam`, `write` | As on `Machine`. |
 | `snapshot`, `restore` | As on `Machine` (about 256 KB each; transferred, not copied). |
-| `setBreakpoints`, `typeText`, `setJoystick` | As on `Machine`. |
+| `setBreakpoints`, `typeText`, `setJoystick` | As on `Machine`. `setBreakpoints` takes an optional `when` condition (T-040): a learner's breakpoint whose condition does not hold does not stop free running or a debugger move. |
 | `keyDown { key }`, `keyUp { key }`, `releaseKeys` | Hold and release physical C64 keys (`Machine.keyDown` etc.). |
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
