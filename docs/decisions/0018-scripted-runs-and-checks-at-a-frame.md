@@ -1,7 +1,7 @@
 ---
 id: ADR-0018
 title: Exercises have scripted runs with joystick and key input, and state checks can be judged at a frame
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-070 (proposal)
 ---

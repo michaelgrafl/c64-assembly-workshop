@@ -1,7 +1,7 @@
 ---
 id: T-070
 title: Lesson format: programs that keep running, scripted input, checks at a frame
-status: review
+status: done
 depends: [T-004, T-007]
 decisions: [ADR-0011, ADR-0012]
 ---
@@ -91,3 +91,11 @@ Open:
 - "Copy for AI chat" shows the machine at the end of the plain run, or else of the first failing
   scripted run, and its wording ("at the end of the check run") does not name that run.
 - `src/course/fixtures/` ships in the build (a few KB), unseen without `?fixtures`.
+
+### 2026-12-12 orchestrator
+
+Read ADR-0018 and accepted it. Merged to main; one conflict in `scripts/smoke-browser.mjs` (T-024's
+header checks and this ticket's scripted checks), resolved as a union. On main: 1030 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 13 lessons with 0 notes. Done. Follow-up: T-066 (joystick mode per
+exercise, needed by module 5). The 300-frame timing was measured on a loaded machine only.
