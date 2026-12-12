@@ -40,6 +40,7 @@ const { interruptSmoke } = await import('./smoke-interrupts.mjs');
 const { exportSmoke } = await import('./smoke-export.mjs');
 const { filesSmoke } = await import('./smoke-files.mjs');
 const { stepOutSmoke } = await import('./smoke-step-out.mjs');
+const { rasterSmoke } = await import('./smoke-raster.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -118,6 +119,7 @@ try {
     // T-071: an exercise in several files, a breakpoint in the second one.
     await filesSmoke({ browser, url, check });
     await stepOutSmoke({ browser, url, check }); // T-109: Out finishes plot in lesson 4.5
+    await rasterSmoke({ browser, url, check }); // T-076: raster view and frame budget
   }
   // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
   if (!mapOnly && !debuggerOnly) {

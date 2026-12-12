@@ -103,6 +103,12 @@ these sequences, checked in the browser (T-030, T-031, T-041, T-040):
 - To see memory the program stored to, the memory view while paused: stored bytes are highlighted.
   For another address: "type `$FB` into the address field above the memory view" (3.3).
 
+The **Raster** tab under the C64 screen (T-076, docs/raster.md) shows the last frame: "open the
+**Raster** tab: the frame budget says how many of the frame's 19 656 cycles your code used". A
+wait loop that only reads (`lda $d012` / `cmp` / `bne`) shows as _waiting_, not as your code; the
+list says how often each label ran in the frame ("work 1×"). Name the tab **Raster**; quote the
+budget as "your code uses … of 19 656 cycles".
+
 Lesson 0.2 (Run) introduces Assemble & step and To rts, 1.1 (Run) teaches Step and breakpoints;
 later lessons refer to them briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on
 the exact wording of check messages.

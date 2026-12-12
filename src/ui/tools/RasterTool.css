@@ -1,0 +1,160 @@
+/* The raster view and frame budget (T-076, RasterTool.tsx). Fits the open tool's ~496 x 280 px:
+   the frame map on the left at the tool's full height, budget and events on the right. */
+.raster {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  padding: 8px 18px 8px 8px;
+  font-size: 12px;
+}
+.raster .rmap {
+  flex: none;
+  display: flex;
+  min-height: 200px;
+  max-height: 340px;
+}
+.raster .raxis {
+  position: relative;
+  width: 34px;
+  font: 10px var(--mono);
+  color: var(--dim);
+}
+.raster .raxis span {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  line-height: 1;
+}
+.raster .raxis .band {
+  position: absolute;
+  right: 0;
+  width: 2px;
+  border-radius: 1px;
+}
+.raster .raxis .band.picture {
+  right: 4px;
+  background: var(--line);
+}
+.raster .raxis .band.text {
+  background: var(--accent);
+}
+.raster .rcanvas {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  cursor: crosshair;
+}
+.raster canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.raster .rline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  pointer-events: none;
+}
+.raster .rline.irqline {
+  border-top: 1px dashed var(--warn);
+}
+.raster .rline.beam {
+  border-top: 1px solid var(--text);
+}
+.raster .rmark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.raster .rmark.write {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--bg);
+}
+.raster .rmark.irq {
+  left: 0;
+  width: 0;
+  height: 0;
+  transform: translateY(-50%);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid var(--warn);
+}
+.raster .rside {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.raster .rhead {
+  color: var(--dim);
+}
+.raster .rhead b {
+  color: var(--text);
+  font-weight: 600;
+}
+.raster .rbar {
+  display: flex;
+  height: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--panel2);
+}
+.raster .rbar span {
+  min-width: 1px;
+}
+.raster .hatched {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 2px,
+    rgb(0 0 0 / 35%) 2px 4px
+  ) !important;
+}
+.raster .rlegend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11px;
+}
+.raster .rlegend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.raster .rlegend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.raster .dim {
+  color: var(--dim);
+}
+.raster .rnote {
+  color: var(--dim);
+}
+.raster .rlist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font: 11px/1.5 var(--mono);
+  color: var(--text-soft);
+}
+.raster .rlist .ev span {
+  color: var(--dim);
+  display: inline-block;
+  min-width: 62px;
+}
+.raster .rlist .ev.irq,
+.raster .rlist .irqtext {
+  color: var(--warn);
+}
+.raster .rhover {
+  color: var(--text);
+}

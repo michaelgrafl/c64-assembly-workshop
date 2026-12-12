@@ -435,6 +435,11 @@ How a tool gets machine data, and why a closed tool costs the worker nothing:
 
 Four tools added in parallel touch disjoint files apart from one line each in `TOOLS`.
 
+The Raster tool (T-076, docs/raster.md) is the first that needs per-frame data: `recordFrames`
+turns the core's per-cycle recording on with a map of the program while its tab is open, the
+status carries `frameSerial`, and the tool fetches each new frame with `lastFrame`. Its styles
+are in its own `RasterTool.css`, imported by the component.
+
 ### Copy for AI chat (T-008)
 
 ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the

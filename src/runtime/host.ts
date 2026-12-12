@@ -50,6 +50,8 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'stepOut',
   'stepBack',
   'trace',
+  'recordFrames',
+  'lastFrame',
 ]);
 /** Commands that start the machine afresh: the trace goes too. */
 const CLEARS_TRACE = new Set<Command['op']>(['boot', 'reset', 'launch', 'restore']);
@@ -302,6 +304,11 @@ export class MachineHost {
       }
       case 'trace':
         return this.dbg.getTrace();
+      case 'recordFrames':
+        m.recordFrames(cmd.map);
+        return this.publishStatus();
+      case 'lastFrame':
+        return m.lastFrame();
     }
   }
 
@@ -389,6 +396,7 @@ export class MachineHost {
       debug: this.dbg.status(),
       program: this.programState(),
       raster: m.raster(),
+      frameSerial: m.lastFrameSerial(),
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
         const changed = m.written(addr, length); // 1 = MEM_WRITTEN
