@@ -264,7 +264,8 @@ export class ProgressStore { constructor(storage: KeyValueStorage | null); get()
 // check-service.ts: what the check machine (a second web worker) answers
 export function runCheckRequest(runner, lessons, req: CheckRequest): CheckResponse;
 export interface CheckRequest { lesson: string; step: ExerciseStep; code: string; measure: boolean }
-export interface CheckResponse { passed; results: CheckResult[]; diagnostics; prg; outcome; cycles; measured; ms; ... }
+export interface CheckResponse { passed; results: CheckResult[]; diagnostics; prg; outcome; cycles; measured; ms;
+                                 end: { memory; cpu; start } | null }   // end state of the check run (T-008)
 export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches
 ```
 
@@ -278,5 +279,32 @@ export function assembleExercise(lesson, step, code): AssembleResult;  // what t
   check machine (`src/ui/course/checker.ts`, ADR-0012); the result updates the course pane and is
   recorded as an attempt.
 - The course pane (`src/ui/panes/CoursePane.tsx`) has the tabs Lesson (step bar, text,
-  predictions, checks, hint ladder, Continue), Hints (all hints, the reference solution, a slot for
-  T-008's "Copy for AI chat") and Notes.
+  predictions, checks, hint ladder, Continue), Hints (all hints, the reference solution, "Copy for
+  AI chat") and Notes.
+
+### Copy for AI chat (T-008)
+
+ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the
+button in the Hints tab (options "Hints only" / "Just tell me", a trace checkbox shown only when a
+trace is passed in) and puts it on the clipboard, or shows it for copying by hand when the browser
+refuses. Snapshots of the text: `src/course/__snapshots__/ai-export/`.
+
+```ts
+export function aiChatExport(input: AiExportInput): string;     // pure, no DOM
+export interface AiExportInput {
+  mode: 'hints' | 'answer';
+  lesson?: { id; title; stepTitle; task; checks: CheckSpec[]; revealedHints: string[] } | null; // null: free workbench
+  files: Record<string, string>; main: string; program: AssembleResult; startedWith: string; // 'RUN' | 'SYS 49152'
+  results?: { results: CheckResult[]; outcome?; cycles?; stale?: 'changed' | 'unknown' | null } | null;
+  machine?: { when: string; cpu: CpuState; memory: Uint8Array /* 64 KB */; start?: Uint8Array | null } | null;
+  trace?: TraceEntry[] | null;      // the debugger's (T-006): { pc, instruction, a, x, y, flags, source? }, oldest first
+}
+export function exerciseExportInput(args: ExerciseExportArgs): AiExportInput;  // from lesson, step, code, progress, CheckResponse
+```
+
+What goes in: the task text of the current step, every file the program is assembled from (never
+the reference solution), assembler messages with the source line, each check with its pass/fail
+message, the hints already revealed (never the others), registers and flags, and only the memory
+the failing `memory`/`unchanged` checks look at (at most 3 rows per check, 9 in all). The machine
+state is the check run's end state, or the visible C64's when the learner paused it inside their
+program. Results of code that has changed since are marked, and their machine state left out.

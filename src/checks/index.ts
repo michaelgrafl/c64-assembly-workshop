@@ -48,6 +48,7 @@ export {
   hex2,
   hex4,
   parseNumber,
+  plural,
   rangeText,
   screenCodeText,
 } from './format';

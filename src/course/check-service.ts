@@ -8,6 +8,7 @@ import {
   type CheckResult,
   type Outcome,
   type ProgramRunner,
+  type State,
 } from '../checks';
 import { checkExercise, measurePredictions, type Measured } from './exercise';
 import type { ExerciseStep, Lesson } from './lesson';
@@ -37,6 +38,11 @@ export interface CheckResponse {
   measured: Measured[] | null;
   /** Time spent in the check service, assembling included. */
   ms: number;
+  /**
+   * The machine when the check run ended (64 KB CPU view and registers) and memory when the
+   * program started, for "Copy for AI chat". Null when the program did not run.
+   */
+  end: (State & { start: Uint8Array | null }) | null;
 }
 
 export function runCheckRequest(
@@ -61,6 +67,7 @@ export function runCheckRequest(
     cycles: report.run?.cycles ?? null,
     measured,
     ms: now() - t0,
+    end: report.run ? { ...report.run.end, start: report.run.start } : null,
   };
 }
 

@@ -763,3 +763,11 @@ a.btn {
 .lessons li.ok .dim {
   color: var(--ok);
 }
+.copy-ai label {
+  font-size: 13px;
+  cursor: pointer;
+}
+textarea.copy-text {
+  min-height: 200px;
+  font: 12px/1.45 var(--mono);
+}

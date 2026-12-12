@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   emptyProgress,
   lessonProgress,
@@ -121,5 +121,79 @@ describe('CoursePane', () => {
       fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'dex sets Z' } });
     });
     expect(progressStore.get().lessons['2.4']!.notes).toBe('dex sets Z');
+  });
+
+  describe('Copy for AI chat', () => {
+    const openHints = () => {
+      progressStore.update((p) =>
+        updateLesson(
+          openLesson(p, l24, 'make'),
+          l24,
+          recordCheckRun(l24, 'make', {
+            passed: false,
+            results: [fail('white')],
+            diagnostics: [],
+          }),
+        ),
+      );
+      show();
+      fireEvent.click(screen.getByRole('tab', { name: 'Hints' }));
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('copies the export, asking for hints by default', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      openHints();
+      expect(screen.queryByLabelText(/recent trace/)).toBeNull(); // no trace yet
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy for AI chat' }));
+      });
+      expect(screen.getByText(/Copied\. Paste it into your AI chat/)).toBeTruthy();
+      const text = (writeText.mock.calls[0] as unknown as [string])[0];
+      expect(text).toMatch(/^I'm learning Commodore 64 6502 assembly.*give me hints/);
+      expect(text).toContain('## Lesson 2.4: Counting down (Make step)');
+      expect(text).toContain('- FAIL: white');
+      expect(text).toContain(l24.files['colour.asm']!.trim());
+    });
+
+    it('"Just tell me" asks for the answer', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      openHints();
+      fireEvent.click(screen.getByLabelText('Just tell me'));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy for AI chat' }));
+      });
+      const text = (writeText.mock.calls[0] as unknown as [string])[0];
+      expect(text).toMatch(/show me the corrected code/);
+    });
+
+    it('shows the text for copying by hand when the clipboard refuses', async () => {
+      vi.stubGlobal('navigator', {
+        clipboard: { writeText: () => Promise.reject(new Error('Write permission denied.')) },
+      });
+      openHints();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy for AI chat' }));
+      });
+      expect(
+        screen.getByText(/Could not copy automatically \(Write permission denied\.\)/),
+      ).toBeTruthy();
+      const area = screen.getByLabelText('Text for AI chat') as HTMLTextAreaElement;
+      expect(area.value).toContain('## My question');
+    });
+
+    it('falls back as well where there is no clipboard API (insecure context)', async () => {
+      vi.stubGlobal('navigator', {});
+      openHints();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy for AI chat' }));
+      });
+      expect(screen.getByText(/this page cannot use the clipboard/)).toBeTruthy();
+      expect((screen.getByLabelText('Text for AI chat') as HTMLTextAreaElement).value).toContain(
+        '## My code',
+      );
+    });
   });
 });

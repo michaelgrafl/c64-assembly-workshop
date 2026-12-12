@@ -8,3 +8,4 @@ docs
 tickets
 # predates the scaffold; reformat it in its own change if wanted
 scripts/board.mjs
+**/__snapshots__
