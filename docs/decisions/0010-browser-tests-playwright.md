@@ -1,7 +1,7 @@
 ---
 id: ADR-0010
 title: Browser smoke tests with Playwright and a project-local headless Chromium
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-005 (proposal)
 ---

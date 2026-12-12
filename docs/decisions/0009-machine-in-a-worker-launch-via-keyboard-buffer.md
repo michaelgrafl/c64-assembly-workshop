@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: One C64 in a web worker behind a message protocol; programs start from a boot snapshot via the keyboard buffer
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-005 (proposal)
 ---

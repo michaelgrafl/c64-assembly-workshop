@@ -1,7 +1,7 @@
 ---
 id: T-005
 title: Build the workbench: editor, assemble and run, live machine view
-status: review
+status: done
 depends: [T-001, T-002, T-003]
 decisions: [ADR-0005]
 ---
@@ -74,3 +74,6 @@ Open:
 - 400% speed is above what the dev machine reaches; the status line shows the real fps.
 - Sound was verified as samples reaching the page; I could not listen to it.
 - The main JS chunk is 609 kB (CodeMirror + React); Vite warns, the build passes.
+
+### 2026-12-12 orchestrator
+Merged to main after T-013. On main: `npm test` 609 passed, none skipped; lint, typecheck, format check pass. Looked at `docs/progress/T-005-workbench.png`: program assembled, top row filled, registers and memory shown. I did not re-run the Playwright smoke test on main (needs `npm run browser:install`, about 300 MB). ADR-0009 and ADR-0010 accepted. Done.
