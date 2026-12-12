@@ -203,19 +203,27 @@ body.resizing {
   gap: 4px;
   margin-bottom: 14px;
 }
-.steps span {
+.steps span,
+.steps button {
   flex: 1;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--sans);
+  cursor: pointer;
   text-align: center;
   font-size: 11px;
   color: var(--dim);
   padding-top: 8px;
   border-top: 3px solid var(--line);
 }
-.steps span.done {
+.steps span.done,
+.steps button.done {
   border-color: var(--ok);
   color: var(--ok);
 }
-.steps span.on {
+.steps span.on,
+.steps button.on {
   border-color: var(--accent);
   color: var(--text);
   font-weight: 600;
@@ -526,4 +534,226 @@ p {
   min-height: 0;
   overflow: auto;
   padding: 20px 24px;
+}
+
+/* course pane (T-007) */
+.course h3 {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+.steptitle {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.md p,
+.md li {
+  color: var(--text-soft);
+}
+.md ul,
+.md ol {
+  margin: 0 0 9px 20px;
+}
+.md code,
+.course code {
+  font: 12.5px var(--mono);
+  background: var(--panel2);
+  color: var(--code-text);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.md pre {
+  font: 12.5px/1.5 var(--mono);
+  background: var(--ed-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+  overflow: auto;
+}
+.md pre code {
+  background: none;
+  padding: 0;
+}
+.md p:last-child {
+  margin-bottom: 0;
+}
+.dim {
+  color: var(--dim);
+}
+.small {
+  font-size: 12px;
+}
+.ok {
+  color: var(--ok);
+}
+.err {
+  color: var(--bad);
+}
+.banner {
+  padding: 8px 16px;
+  background: var(--bad-bg);
+  border-bottom: 1px solid var(--line);
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+h2 .count {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.call {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+.call.q {
+  border-left-color: var(--warn);
+}
+.call h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+.pred {
+  margin-bottom: 8px;
+  font-size: 13.5px;
+}
+.pred label {
+  color: var(--text);
+}
+.inp {
+  display: inline-block;
+  font: 13px var(--mono);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 9px;
+  min-width: 54px;
+  width: 70px;
+}
+span.inp {
+  width: auto;
+}
+.inp:disabled {
+  opacity: 1;
+}
+.inp.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.inp.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.explain {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.explain p {
+  color: var(--dim);
+}
+.ladder {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+.ladder.continue {
+  margin-top: 16px;
+}
+.chip {
+  font: 11.5px var(--sans);
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  background: var(--panel);
+  cursor: pointer;
+}
+span.chip {
+  cursor: default;
+}
+.chip.lock {
+  opacity: 0.6;
+}
+.hints {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hints .ladder {
+  margin-top: 0;
+}
+.msg {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.2px;
+}
+.msg.t {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.msg.stale {
+  opacity: 0.6;
+}
+.msg small {
+  display: block;
+  color: var(--dim);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+pre.solution {
+  font: 12.5px/1.5 var(--mono);
+  background: var(--ed-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow: auto;
+}
+textarea.notes {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+  font: 13px/1.5 var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.top .crumb a:hover {
+  color: var(--text);
+}
+a.btn {
+  text-decoration: none;
+}
+
+/* lesson list on the course map page (until T-009) */
+.lessons {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 640px;
+}
+.lessons li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.lessons li.ok .dim {
+  color: var(--ok);
 }

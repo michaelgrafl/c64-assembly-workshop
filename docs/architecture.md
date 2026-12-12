@@ -8,8 +8,8 @@ A static single-page app (ADR-0002, ADR-0005). No backend.
 |---|---|---|
 | `src/assembler/` | 6502 assembler: source text → bytes, listing, source map, diagnostics. Pure TS, no DOM. | nothing |
 | `src/emulator/` | The C64 core (WebAssembly) behind the `Machine` interface. Runs in Node and in a web worker. | nothing |
-| `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface |
-| `src/course/` | Lesson format, loader, progress, review queue. | checks |
+| `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface, `runtime/launch.ts` (boot and launch) |
+| `src/course/` | Lesson format, loader, progress and its storage, the check service, review queue. | checks |
 | `src/runtime/` | Running programs: boot snapshot and launch, the web worker that owns the `Machine`, its message protocol and the async `MachineClient`. Pure TS apart from the worker entry. | assembler (types), emulator |
 | `src/ui/` | The three panes, course map, debugger views. | everything above |
 | `content/` | Lessons: Markdown with front matter, plus reference solutions. | lesson format |
@@ -218,3 +218,42 @@ export function measurePredictions(runner, lesson, code?: string): { id: string;
 export function formatAnswer(prediction: Prediction, value: number): string;     // "$28" or "40"
 export function hintsFor(exercise, results?, diagnostics?): Hint[];              // reveal order
 ```
+
+### Progress and the check service (T-007)
+
+Progress shape and rules: `docs/progress-format.md` (ADR-0013). Checks in the browser: ADR-0012.
+
+```ts
+// progress.ts: plain JSON, changed only by pure functions
+export interface Progress { version: 1; current: string | null; lessons: Record<string, LessonProgress> }
+export type LessonUpdate = (lp: LessonProgress) => LessonProgress;
+export function updateLesson(p: Progress, lesson: Lesson, f: LessonUpdate): Progress;
+// LessonUpdates: goToStep, completeStep, setCode, setGuess, lockPredictions, recordCheckRun,
+// revealHint, seeSolution, setNotes. Queries: lessonProgress, exerciseStepFor, codeFor,
+// canComplete, lessonComplete, solutionUnlocked, nextHint, continueLesson, parseGuess.
+export function parseProgress(data: unknown): Progress;     // validate + migrate; throws ProgressError
+export function exportProgress(p: Progress): string; export function importProgress(text: string): Progress;
+
+// store.ts
+export interface KeyValueStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
+export class ProgressStore { constructor(storage: KeyValueStorage | null); get(); update(f); set(p); subscribe(l) }
+
+// check-service.ts: what the check machine (a second web worker) answers
+export function runCheckRequest(runner, lessons, req: CheckRequest): CheckResponse;
+export interface CheckRequest { lesson: string; step: ExerciseStep; code: string; measure: boolean }
+export interface CheckResponse { passed; results: CheckResult[]; diagnostics; prg; outcome; cycles; measured; ms; ... }
+export function assembleExercise(lesson, step, code): AssembleResult;  // what the visible run launches
+```
+
+### UI wiring (T-007)
+
+- Routes: `#/` continues with the lesson opened last, `#/lesson/<id>` opens one, `#/map` is the
+  course map (for now a lesson list with export and import).
+- `src/ui/course/progressStore.ts` holds the app's `ProgressStore` (localStorage). The Workbench
+  shows the exercise of the current step: the editor edits the learner's code for it, "Assemble &
+  run" launches it on the visible machine (`MachineClient`, ADR-0009) and sends the same code to the
+  check machine (`src/ui/course/checker.ts`, ADR-0012); the result updates the course pane and is
+  recorded as an attempt.
+- The course pane (`src/ui/panes/CoursePane.tsx`) has the tabs Lesson (step bar, text,
+  predictions, checks, hint ladder, Continue), Hints (all hints, the reference solution, a slot for
+  T-008's "Copy for AI chat") and Notes.

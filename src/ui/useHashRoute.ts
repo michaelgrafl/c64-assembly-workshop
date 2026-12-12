@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
 
-export type Route = 'workbench' | 'map';
+/**
+ * `#/` continues where the learner left off, `#/lesson/2.3` opens a lesson, `#/map` is the course
+ * map (for now the lesson list). Hash routing keeps the app servable from any static host.
+ */
+export type Route = { page: 'lesson'; lesson: string | null } | { page: 'map' };
 
-/** Maps a location hash to a route. Hash routing keeps the app servable from any static host. */
 export function parseRoute(hash: string): Route {
-  return hash.replace(/^#\/?/, '') === 'map' ? 'map' : 'workbench';
+  const path = hash.replace(/^#\/?/, '');
+  if (path === 'map') return { page: 'map' };
+  const m = /^lesson\/([0-9]+\.[0-9]+)\/?$/.exec(path);
+  return { page: 'lesson', lesson: m ? m[1]! : null };
 }
 
-export const routeHref: Record<Route, string> = { workbench: '#/', map: '#/map' };
+export const routeHref = {
+  continue: '#/',
+  map: '#/map',
+  lesson: (id: string) => `#/lesson/${id}`,
+};
 
 export function useHashRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
-    const onChange = () => setRoute(parseRoute(window.location.hash));
+    const onChange = () => setHash(window.location.hash);
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return route;
+  return parseRoute(hash);
 }

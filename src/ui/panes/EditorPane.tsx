@@ -23,6 +23,8 @@ interface Props {
   onResetToStarter: () => void;
   onAssembleRun: () => void;
   canRun: boolean;
+  /** Show the "+" button that adds a file (default true). Lessons have one file per exercise. */
+  canAddFiles?: boolean;
   /** What happened at the last Assemble & run (e.g. "SYS 2064"), or a problem starting it. */
   runNote: string | null;
 }
@@ -107,7 +109,7 @@ export function EditorPane(props: Props) {
             )}
           </span>
         ))}
-        {adding === null ? (
+        {props.canAddFiles === false ? null : adding === null ? (
           <button
             type="button"
             className="linkbtn addfile"

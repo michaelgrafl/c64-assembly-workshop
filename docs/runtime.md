@@ -1,7 +1,9 @@
 # The runtime: the C64 in a web worker
 
 `src/runtime/` runs programs on a `Machine` (docs/architecture.md). In the browser the machine lives
-in one web worker; the UI, and later the check engine, drive it through `MachineClient`. Every file
+in one web worker; the UI drives it through `MachineClient`. Checks run on a second machine in a
+second worker (ADR-0012, `src/ui/course/checker.ts`) that boots and launches with the same
+`bootToReady` and `launch` from `launch.ts`. Every file
 except `client.ts`'s `createWorkerClient` and `worker.ts` is plain TypeScript that also runs under
 Node, so the whole protocol is tested there with a real machine (`client.test.ts`).
 
@@ -27,6 +29,9 @@ Node, so the whole protocol is tested there with a real machine (`client.test.ts
    KERNAL keyboard buffer (10 bytes at `$0277`, count in `$C6`; "Mapping the Commodore 64",
    S. Leemon, locations 198 and 631-640). BASIC picks the line up within a frame, echoes it on the
    screen, and executes it. Programs that end with `rts` return to `READY.`, as on a real C64.
+
+In a lesson, "Assemble & run" assembles the learner's file behind its `10 SYS <entry>` BASIC stub
+(`assembleExercise`, the same program the checks run), so the command is `RUN`.
 
 Which command (`launchPlan`): a program loaded at `$0801` starts with a BASIC line (for example
 from `basicStub`) and is started with `RUN`; any other program with `SYS` to its `start` label if it

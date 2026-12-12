@@ -231,6 +231,8 @@ per exercise check (assembling included), about 50 ms per lesson for the whole c
 a time-out costs the full `frames` (about 4.6 ms of emulation per frame here). The browser should
 see similar numbers; keep `frames` small for lessons whose programs return quickly.
 
-In the app, checks should run on their own `Machine` (the worker can hold two; the boot snapshot can
-be taken from either), never on the machine the learner is watching: the check run restores a
-snapshot and would wipe out what the learner sees.
+In the app, checks run on their own `Machine` in a second web worker (ADR-0012), never on the
+machine the learner is watching: the check run restores a snapshot and would wipe out what the
+learner sees. Both machines boot and start programs with the same code (`src/runtime/launch.ts`),
+and "Assemble & run" launches the same program the checks run. Measured in headless Chromium on the
+development laptop: median 15 ms, at most 32 ms per check run of the sample lessons.
