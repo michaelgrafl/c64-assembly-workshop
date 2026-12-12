@@ -63,7 +63,12 @@ Messages from the worker besides results:
   the watched `memory` ranges with a `changed` mask. **`cpu` and `memory` are read in the same
   instant**, so the views can never show registers from one moment and memory from another.
   `baseCpu` and `changed` compare with the moment the last run or step began; the UI highlights
-  those differences.
+  those differences. Per byte, `changed` is `MEM_WRITTEN` (1) if the CPU stored to it since then,
+  even the value it already held (`Machine.written`, cleared at every run, step, launch, boot and
+  restore), else `MEM_CHANGED` (2) if its value differs without a store (I/O registers such as
+  `$D012` or the CIA timers, or a `write` command), else 0. The memory view shows stored-to bytes
+  highlighted and changed-without-a-store bytes in the same colour with a dotted underline; the
+  tooltip says which.
 - `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status.
 - `audio`: mono float samples at the init sample rate, only at speed 1 while running.
 
@@ -123,7 +128,7 @@ Playwright's headless Chromium (`scripts/smoke-browser.mjs`; `--dev` uses the de
 `--screenshot <png>` saves a screenshot after the first pause). It checks: boot in the worker,
 Assemble & run of the lesson 2.3 program, the gutter, the filled top row, that the registers and
 the memory view after Pause equal what the machine reports, Step, canvas pixels, audio sample
-rate, 50 Hz pacing, typing on the C64 keyboard, DEL, the cursor keys and HOME, joystick port 2,
+rate, 50 Hz pacing, typing on the C64 keyboard, DEL, the cursor keys and HOME, joystick port 2, the highlight of a store that did not change the value,
 and no page errors.
 
 The browser is installed project-locally, once: `npm run browser:install` (into

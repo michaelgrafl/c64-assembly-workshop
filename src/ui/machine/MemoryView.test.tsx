@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CpuState } from '../../emulator';
-import type { MachineStatus } from '../../runtime/protocol';
+import { MEM_CHANGED, MEM_WRITTEN, type MachineStatus } from '../../runtime/protocol';
 import { machineSummary } from '../panes/MachinePane';
 import { bytesAt, parseAddress } from './format';
 import { MemoryView } from './MemoryView';
@@ -28,7 +28,21 @@ describe('MemoryView', () => {
     const cells = screen.getAllByRole('cell');
     expect(cells).toHaveLength(32);
     expect(cells.map((c) => (c.classList.contains('w') ? 1 : 0))).toEqual([...changed]);
-    expect(cells[17]!.getAttribute('title')).toBe('$0411 = $51 (81)');
+    expect(cells[17]!.getAttribute('title')).toBe('$0411 = $51 (81) · stored to');
+    expect(cells[25]!.getAttribute('title')).toBe('$0419 = $20 (32)');
+  });
+
+  it('marks stored-to bytes and bytes that changed without a store differently', () => {
+    const marks = new Uint8Array(32);
+    marks[3] = MEM_WRITTEN;
+    marks[5] = MEM_CHANGED;
+    render(<MemoryView addr={0x0400} rows={2} bytes={bytes} changed={marks} />);
+    const cells = screen.getAllByRole('cell');
+    expect(cells.map((c) => c.className)).toEqual(
+      Array.from({ length: 32 }, (_, i) => (i === 3 ? 'w' : i === 5 ? 'chg' : '')),
+    );
+    expect(cells[3]!.getAttribute('title')).toBe('$0403 = $51 (81) · stored to');
+    expect(cells[5]!.getAttribute('title')).toBe('$0405 = $51 (81) · changed without a store');
   });
 
   it('says when there is no data yet', () => {

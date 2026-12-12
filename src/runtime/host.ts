@@ -9,7 +9,15 @@ import {
   type StopReason,
 } from '../emulator';
 import { bootToReady, launch } from './launch';
-import type { Command, HostMessage, MachineStatus, MemoryRange, PauseReason } from './protocol';
+import {
+  MEM_CHANGED,
+  MEM_WRITTEN,
+  type Command,
+  type HostMessage,
+  type MachineStatus,
+  type MemoryRange,
+  type PauseReason,
+} from './protocol';
 
 /** PAL frames per second: 985248 / 19656 ≈ 50.12. */
 export const PAL_FPS = CPU_HZ / CYCLES_PER_FRAME;
@@ -221,9 +229,11 @@ export class MachineHost {
       fps: this.running ? this.fpsWindow.fps : 0,
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
-        const changed = new Uint8Array(length);
+        const changed = m.written(addr, length); // 1 = MEM_WRITTEN
         for (let i = 0; i < length; i++) {
-          changed[i] = bytes[i] !== this.baseMemory[(addr + i) & 0xffff] ? 1 : 0;
+          if (changed[i] !== MEM_WRITTEN && bytes[i] !== this.baseMemory[(addr + i) & 0xffff]) {
+            changed[i] = MEM_CHANGED;
+          }
         }
         return { addr, bytes, changed };
       }),
@@ -235,10 +245,11 @@ export class MachineHost {
     return this.bootSnapshot;
   }
 
-  /** Remember registers and memory as they are now; status highlights differences from this. */
+  /** Remember registers and memory as they are now and forget earlier stores; status highlights differences from this. */
   private rebase(): void {
     this.baseCpu = this.machine.cpu();
     this.baseMemory = this.machine.read(0, 0x10000);
+    this.machine.clearWritten();
   }
 
   private start(): void {

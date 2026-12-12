@@ -90,6 +90,8 @@ export interface Machine {
   readRam(addr: number, length: number): Uint8Array;
   readColorRam(): Uint8Array;                      // 1 KB, low nibbles meaningful
   write(addr: number, bytes: Uint8Array): void;    // like CPU stores, I/O side effects included
+  written(addr: number, length: number): Uint8Array; // 1 where the CPU stored since clearWritten (T-015)
+  clearWritten(): void;
   loadPrg(prg: Uint8Array): { start: number; end: number };  // end = first byte after the program
   setBreakpoints(addrs: number[]): void;           // stop before executing an instruction there
   typeText(text: string): void;                    // keyboard matrix, 2 frames down / 2 up per key
@@ -124,6 +126,11 @@ Notes:
   next `step()` runs the 7-cycle interrupt entry and stops at the handler.
 - `jam` means the CPU hit a JAM/KIL opcode. Only `reset()` or `restore()` gets it going again.
 - Breakpoints are debugger state and are not part of snapshots; the keyboard queue is.
+- Write tracking (`written`/`clearWritten`) is a 64 KB map in the core, set on every CPU write
+  cycle (by CPU address, whatever the banking; the dummy write of read-modify-write instructions
+  counts, `write()` and `loadPrg()` do not). Like breakpoints it is debugger state: not in
+  snapshots (it does not affect emulation, and snapshots stay byte-identical whatever it holds),
+  and cleared by `reset()` and `restore()`. The runtime clears it whenever a run or step begins.
 - Two ways to press keys, both through the CIA 1 matrix: `typeText` queues characters (each held
   2 frames, then up 2; for scripted input), `keyDown`/`keyUp` hold physical keys like a real
   keyboard (for the live keyboard and games that scan $DC00/$DC01). Held keys keep a minimum of

@@ -214,6 +214,35 @@ try {
     `joystick 2 up: $DC00 bit 0 is ${up & 1} held, ${released & 1} released`,
   );
 
+  // Write highlighting (T-015): a store of the value a cell already holds is highlighted.
+  // $C000: LDA #$20; STA $04FF; RTS. $04FF (row 6, column 15) is blank: SYS 49152 is echoed on row 6.
+  const before = await page.evaluate(async () => [...(await globalThis.__c64.read(0x04fe, 2))]);
+  await page.evaluate(() =>
+    globalThis.__c64.call({
+      op: 'launch',
+      prg: new Uint8Array([0x00, 0xc0, 0xa9, 0x20, 0x8d, 0xff, 0x04, 0x60]),
+      plan: { command: 'SYS 49152', entry: 0xc000 },
+    }),
+  );
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByTestId('machine-summary').filter({ hasText: 'paused at' }).waitFor();
+  await page.waitForTimeout(100);
+  const storeCells = await page
+    .locator('.hex [role=cell]')
+    .evaluateAll((cells) =>
+      cells.slice(254, 256).map((c) => ({ text: c.textContent.trim(), cls: c.className })),
+    );
+  check(
+    before[1] === 0x20 &&
+      storeCells[1].text === '20' &&
+      storeCells[1].cls === 'w' &&
+      storeCells[0].text === '20' &&
+      storeCells[0].cls === '',
+    `a store of $20 into $04FF (already $20) is highlighted, its unwritten neighbour is not: ${JSON.stringify(storeCells)}`,
+  );
+  await page.getByRole('button', { name: '▶ Run' }).click();
+
   // Emulator speed in this browser: 500 frames flat out.
   const { ms } = await page.evaluate(() => globalThis.__c64.call({ op: 'runFrames', n: 500 }));
   const realtime = (500 / 50.12) * 1000;

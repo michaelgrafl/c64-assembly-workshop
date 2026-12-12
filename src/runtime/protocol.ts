@@ -9,11 +9,19 @@ export interface MemoryRange {
   length: number;
 }
 
+/** `changed` value: the CPU stored to this address since the last run or step began (any value). */
+export const MEM_WRITTEN = 1;
+/** `changed` value: no CPU store, but the value differs (an I/O register such as $D012, or a host write). */
+export const MEM_CHANGED = 2;
+
 export interface WatchedBytes {
   addr: number;
   /** As the CPU sees them now (read(), banking applied). */
   bytes: Uint8Array;
-  /** 1 where the byte differs from its value when the last run or step began. */
+  /**
+   * Per byte, compared with the moment the last run or step began: MEM_WRITTEN (1) if the CPU stored
+   * to it, even the value it already held; else MEM_CHANGED (2) if its value differs; else 0.
+   */
   changed: Uint8Array;
 }
 

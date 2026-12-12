@@ -77,6 +77,10 @@ static c64_t sys;
 static c64_t snap;          // scratch for c64_save_snapshot / c64_load_snapshot
 static wrapper_state_t ws;
 static uint8_t breakpoints[1<<16];
+/* Write tracking: written[addr] = 1 after the CPU stored to addr (CPU address space, any bank;
+   dummy writes of read-modify-write instructions included) since the last c64w_clear_written().
+   Debugger state like breakpoints: not part of a snapshot, cleared by cold start and restore. */
+static uint8_t written[1<<16];
 static uint32_t num_breakpoints;
 
 static uint8_t rom_staging[0x1000 + 0x2000 + 0x2000];   // chargen, basic, kernal
@@ -111,6 +115,8 @@ EXPORT(c64w_io_buffer) uint8_t* c64w_io_buffer(void) { return io_buf; }
 EXPORT(c64w_ram) uint8_t* c64w_ram(void) { return sys.ram; }
 EXPORT(c64w_color_ram) uint8_t* c64w_color_ram(void) { return sys.color_ram; }
 EXPORT(c64w_breakpoints) uint8_t* c64w_breakpoints(void) { return breakpoints; }
+EXPORT(c64w_written) uint8_t* c64w_written(void) { return written; }
+EXPORT(c64w_clear_written) void c64w_clear_written(void) { memset(written, 0, sizeof(written)); }
 EXPORT(c64w_palette) const uint32_t* c64w_palette(void) { return (const uint32_t*)m6569_palette().ptr; }
 
 EXPORT(c64w_set_sample_rate) void c64w_set_sample_rate(int hz) { audio_sample_rate = hz; }
@@ -135,6 +141,7 @@ EXPORT(c64w_cold_start) void c64w_cold_start(void) {
     ws.version = SNAPSHOT_VERSION;
     ws.key_current = -1;
     audio_read = audio_write = 0;
+    c64w_clear_written();
 }
 
 /* Held keys are a plain 8x8 matrix (plus RESTORE) kept next to chips' kbd_t, which only has
@@ -244,6 +251,9 @@ static inline int tick(void) {
     if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
         ws.frames += 1.0;
         key_frame_tick();
+    }
+    if (!(pins & M6502_RW)) {
+        written[M6502_GET_ADDR(pins)] = 1;
     }
     ws.last_sync = (pins & M6502_SYNC) ? 1 : 0;
     if (ws.last_sync) {
@@ -454,5 +464,6 @@ EXPORT(c64w_load) int c64w_load(void) {
     if (!c64_load_snapshot(&sys, C64_SNAPSHOT_VERSION, &snap)) { return 0; }
     ws = w;
     audio_read = audio_write;
+    c64w_clear_written();
     return 1;
 }

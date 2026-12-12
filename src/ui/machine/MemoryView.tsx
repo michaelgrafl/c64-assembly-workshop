@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { MEM_CHANGED, MEM_WRITTEN } from '../../runtime/protocol';
 import { hex2, hex4 } from './format';
 
 export const BYTES_PER_ROW = 16;
@@ -8,11 +9,20 @@ interface Props {
   rows: number;
   /** Bytes for [addr, addr + rows * 16), or null while there is no data. */
   bytes: Uint8Array | null;
-  /** 1 where a byte changed since the last run or step began. */
+  /** Per byte since the last run or step began: MEM_WRITTEN, MEM_CHANGED or 0 (WatchedBytes.changed). */
   changed: Uint8Array | null;
 }
 
-/** Hex dump: 16 bytes per row, changed bytes highlighted. */
+const CLASS: Record<number, string> = { [MEM_WRITTEN]: 'w', [MEM_CHANGED]: 'chg' };
+const NOTE: Record<number, string> = {
+  [MEM_WRITTEN]: ' · stored to',
+  [MEM_CHANGED]: ' · changed without a store',
+};
+
+/**
+ * Hex dump: 16 bytes per row. Bytes the program stored to are highlighted (even if it stored the
+ * value they already held); bytes that changed without a store (I/O registers) are marked lighter.
+ */
 export function MemoryView({ addr, rows, bytes, changed }: Props) {
   if (!bytes) return <div className="hex">waiting for the machine…</div>;
   return (
@@ -33,8 +43,8 @@ export function MemoryView({ addr, rows, bytes, changed }: Props) {
                   {' '}
                   <span
                     role="cell"
-                    className={changed?.[i] ? 'w' : undefined}
-                    title={`$${hex4((rowAddr + c) & 0xffff)} = $${hex2(b)} (${b})`}
+                    className={CLASS[changed?.[i] ?? 0]}
+                    title={`$${hex4((rowAddr + c) & 0xffff)} = $${hex2(b)} (${b})${NOTE[changed?.[i] ?? 0] ?? ''}`}
                   >
                     {hex2(b)}
                   </span>

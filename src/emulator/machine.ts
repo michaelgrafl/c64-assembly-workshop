@@ -82,6 +82,16 @@ export interface Machine {
   readRam(addr: number, length: number): Uint8Array;
   /** The 1 KB colour RAM ($D800). Only the low nibble is meaningful. */
   readColorRam(): Uint8Array;
+  /**
+   * 1 for each address the CPU stored to since the last clearWritten() (or cold start / restore),
+   * even if it stored the value that was already there; 0 elsewhere. CPU address space: a store to
+   * $D020 counts whether it reached the VIC-II or RAM. Includes the dummy write of read-modify-write
+   * instructions (INC, ASL, …), which the 6502 also puts on the bus. write() and loadPrg() are not
+   * CPU stores and do not count.
+   */
+  written(addr: number, length: number): Uint8Array;
+  /** Forget which addresses were written. */
+  clearWritten(): void;
   /** Store bytes as CPU writes would, including I/O side effects (e.g. $D020 sets the border). */
   write(addr: number, bytes: Uint8Array): void;
   /** Copy a PRG (2-byte load address + data) into RAM, like LOAD"…",8,1, and set BASIC's end-of-program pointers. */
@@ -127,6 +137,8 @@ interface Exports {
   c64w_ram(): number;
   c64w_color_ram(): number;
   c64w_breakpoints(): number;
+  c64w_written(): number;
+  c64w_clear_written(): void;
   c64w_palette(): number;
   c64w_set_sample_rate(hz: number): void;
   c64w_cold_start(): void;
@@ -252,6 +264,15 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
       const ram = mem().subarray(w.c64w_ram(), w.c64w_ram() + 0x10000);
       for (let i = 0; i < out.length; i++) out[i] = ram[(addr + i) & 0xffff]!;
       return out;
+    },
+    written(addr, length) {
+      const out = new Uint8Array(Math.max(0, Math.min(length, IO_MAX)));
+      const map = mem().subarray(w.c64w_written(), w.c64w_written() + 0x10000);
+      for (let i = 0; i < out.length; i++) out[i] = map[(addr + i) & 0xffff]!;
+      return out;
+    },
+    clearWritten() {
+      w.c64w_clear_written();
     },
     readColorRam() {
       return mem().slice(w.c64w_color_ram(), w.c64w_color_ram() + 0x400);
