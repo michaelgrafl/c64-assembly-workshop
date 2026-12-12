@@ -1,7 +1,7 @@
 ---
 id: T-016
 title: Breakpoints and step() repeat when the VIC-II stalls an opcode fetch
-status: review
+status: done
 depends: [T-002]
 decisions: [ADR-0008]
 ---
@@ -60,3 +60,6 @@ without the workaround.
   `lint`, `typecheck`, `format:check` pass. Speed under Node (200 frames, best of runs, load average
   ~5 on 4 cores): 204 fps before, 196 fps after, within the noise of this loaded machine.
 - Open: the step tests take a few seconds each (25 000 steps); they set a 60 s timeout.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 920 tests pass including the 10 new stall tests; the only failures are the two known `App.test.tsx` ones (T-021). Lint, typecheck, format check pass. Done.
