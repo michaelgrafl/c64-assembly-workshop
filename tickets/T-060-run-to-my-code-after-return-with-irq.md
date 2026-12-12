@@ -1,7 +1,7 @@
 ---
 id: T-060
 title: Offer "Run to my code" after the program returned when its own interrupt handler can reach it
-status: review
+status: done
 depends: [T-041]
 decisions: [ADR-0016]
 ---
@@ -79,3 +79,11 @@ Open:
   line says it is waiting. Left as is.
 - A hook found only via a vector pointing exactly at an instruction with a source line; a vector
   into the middle of the program's data is not counted (deliberately).
+
+### 2026-12-12 orchestrator
+
+Merged to main; one conflict in `scripts/smoke-browser.mjs`, resolved as a union. On main: 1046
+tests pass with none skipped, lint, typecheck, format check and build pass, `npm run test:browser`
+(with the interrupt and frame-loop checks) passes and the lesson walk completes all 13 lessons with
+0 notes. Done. Open, for module 5's author to know: in a frame-loop program To rts is offered but
+runs until Pause.
