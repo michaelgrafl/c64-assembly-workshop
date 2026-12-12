@@ -1,7 +1,7 @@
 ---
 id: T-015
 title: Highlight memory writes, not only changed values
-status: review
+status: done
 depends: [T-005]
 decisions: [ADR-0008]
 ---
@@ -59,3 +59,6 @@ Verified:
 Open:
 - The stack view still highlights any non-zero `changed` the same way (it is outside this ticket);
   a clean speed measurement on an idle machine would firm up the "no slowdown" claim.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. Core tests, lint, typecheck, format check and build pass (the only failures are the two known `App.test.tsx` ones waiting for T-021). Own key matrix in the wrapper instead of chips `kbd_key_down`: accepted. Speed not re-measured on an idle machine. Done.

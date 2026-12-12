@@ -1,7 +1,7 @@
 ---
 id: T-014
 title: Live C64 keyboard: key down/up and the special keys
-status: review
+status: done
 depends: [T-005]
 decisions: [ADR-0008]
 ---
@@ -57,3 +57,6 @@ Open:
 - No matrix ghosting with 3+ keys (as in chips).
 - Browser shortcuts a page cannot take (Ctrl+W/T/N and similar) stay with the browser; Ctrl+char
   is not sent to the C64, so CTRL+1..8 colour codes need the Control key mapping extended later.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. Core tests, lint, typecheck, format check and build pass (the only failures are the two known `App.test.tsx` ones waiting for T-021). Own key matrix in the wrapper instead of chips `kbd_key_down`: accepted. Speed not re-measured on an idle machine. Done.
