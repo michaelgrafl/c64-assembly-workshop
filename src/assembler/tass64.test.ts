@@ -75,18 +75,17 @@ export const SAMPLE: Record<string, string> = {
 
 const probe = spawnSync('64tass', ['--version'], { encoding: 'utf8' });
 const available = !probe.error && probe.status === 0;
-if (!available) {
-  console.warn('64tass is not on the PATH: skipping the byte-for-byte cross-check against 64tass.');
-}
+const SKIP_MESSAGE = '64tass is not on the PATH: skipping the byte-for-byte cross-check against 64tass.';
 
 describe('sample program', () => {
   test('assembles without diagnostics', () => {
     const r = assemble(SAMPLE, 'main.asm');
     expect(r.diagnostics).toEqual([]);
     expect(r.ok).toBe(true);
+    if (!available) console.warn(SKIP_MESSAGE);
   });
 
-  test.skipIf(!available)('matches 64tass -a byte for byte', () => {
+  test.skipIf(!available)(available ? 'matches 64tass -a byte for byte' : `matches 64tass -a byte for byte (${SKIP_MESSAGE})`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'asm-xcheck-'));
     try {
       for (const [name, text] of Object.entries(SAMPLE)) {
