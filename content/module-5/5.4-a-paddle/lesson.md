@@ -316,8 +316,8 @@ right wall in under a second and stops there.
 
 Put a breakpoint on `inc paddle` (line 19), press **Assemble & run** and type `$C000` into the
 address field above the memory view. Press ▶ a few times: `paddle` goes up by one per frame. Then
-press **Over** on `jsr drawpad` (line 21) to see the five blocks drawn in one go. Remove the
-breakpoint and press ▶.
+press **Step** twice, to `jsr drawpad` (line 21): the paddle is rubbed out and gone from row 23. Press
+**Over**: the five blocks are back, drawn by one call. Remove the breakpoint and press ▶.
 
 ## Modify
 

@@ -301,8 +301,9 @@ per frame, and X is the column. Press ▶ a few times: X goes up by one each tim
 **Stop at breakpoints only when** and press **Assemble & run** again: it stops with X = `$1E`.
 Empty the field and remove the breakpoint.
 
-Now put a `;` in front of `jsr wait` on line 14 and press **Assemble & run**: the ball is at the
-right edge at once. Take the `;` away again.
+Now turn `jsr wait` on line 14 into a comment: type a `;` between `loop:` and `jsr`, so that the
+line starts with `loop: ;jsr wait` (the label must stay). Press **Assemble & run**: the ball is at
+the right edge at once. Take the `;` away again.
 
 ## Modify
 
