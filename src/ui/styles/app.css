@@ -1255,7 +1255,8 @@ textarea.copy-text {
 }
 .cm-paused-note {
   margin: 3px 14px 5px 8px;
-  max-width: max(220px, calc(100cqw - 300px));
+  /* The visible width beside the gutters (measured in CodeEditor), less the margins and a scrollbar. */
+  max-width: max(80px, calc(100cqw - var(--ed-gutters, 200px) - 36px));
   padding: 6px 10px;
   border-radius: 6px;
   background: var(--panel2);
@@ -1278,6 +1279,63 @@ textarea.copy-text {
   color: var(--warn);
   border-color: var(--warn);
   margin-right: 6px;
+}
+/* The editor header (T-024): file tabs, the paused pill, the buttons. In a narrow pane the buttons
+   always take a row of their own above the tabs, so the header keeps its height when the pill comes
+   and goes while stepping; the shortcut hint goes first. Nothing is ever cut off: at the narrowest
+   widths the rows wrap again. */
+.tabs.edhead {
+  height: auto;
+  min-height: 38px;
+  flex-wrap: wrap;
+  container-type: inline-size;
+}
+.edhead > span {
+  min-height: 37px;
+}
+.edhead > .pill.paused {
+  min-height: 0;
+  margin: 0;
+}
+.edacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px 6px;
+  padding: 5px 0 5px 6px;
+  min-width: 0;
+}
+.tabs .edacts .btn + .btn {
+  margin-left: 0;
+}
+@container (max-width: 679px) {
+  .edacts {
+    order: -1;
+    flex-basis: 100%;
+    padding-left: 0;
+  }
+}
+@container (max-width: 459px) {
+  .edhead .btn small {
+    display: none;
+  }
+}
+.tabs .edlong {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+@container (max-width: 379px) {
+  .edhead .edlong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .dbgbar {
   flex: none;
