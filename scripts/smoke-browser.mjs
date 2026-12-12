@@ -265,12 +265,19 @@ async function workbench(page, url) {
 
   // Real-time pacing, audio and keyboard: run BASIC and type a line on the C64 keyboard.
   await c64Button(page, 'Run').click();
+  // Sound is off by default (T-077), so the worker sends no audio until asked; ask it here as the
+  // Sound control does (smoke-sid.mjs switches sound on through the UI).
   const audioSamples = await page.evaluate(
     () =>
       new Promise((resolve) => {
+        void globalThis.__c64.call({ op: 'setAudio', enabled: true });
         let n = 0;
         const off = globalThis.__c64.onAudio((s) => (n += s.length));
-        setTimeout(() => (off(), resolve(n)), 1000);
+        setTimeout(() => {
+          off();
+          void globalThis.__c64.call({ op: 'setAudio', enabled: false });
+          resolve(n);
+        }, 1000);
       }),
   );
   check(audioSamples > 30000, `audio: ${audioSamples} samples in 1 s (44.1 kHz expected)`);
