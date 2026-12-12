@@ -346,6 +346,12 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
   bar, the other tabs, the editor and the C64 keep working; the Workbench wraps the whole lesson in
   one more as a last resort. `src/ui/AllLessons.test.tsx` opens every lesson in `content/` and
   renders every step and tab, before and after answering.
+- "Export <name>.prg" (T-072, `src/ui/export/`) in the top bar downloads the program as last
+  assembled from the editor (`AssembleResult.prg`, the bytes "Assemble & run" launches: load
+  address `$0801`, the `10 SYS <entry>` stub, the code) as a Blob, so `LOAD "NAME",8,1` and `RUN`
+  start it on a real C64. The name is the lesson slug without its number (`prgFileName`). The top
+  bar has a slot (`TopActionsSlot`) that the Workbench fills through a portal; while the source
+  does not assemble the control is `aria-disabled` and its title says why (`prgExport`).
 
 ### Tools in the C64 pane (T-079)
 

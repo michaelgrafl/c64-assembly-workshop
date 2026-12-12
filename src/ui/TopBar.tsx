@@ -1,4 +1,5 @@
 import { lessonComplete, reviewSession, type Lesson, type Progress } from '../course';
+import { TopActionsSlot } from './export/ExportPrg';
 import { routeHref, type Route } from './useHashRoute';
 import { useNow } from './useNow';
 
@@ -40,6 +41,8 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
         )}
       </nav>
       <div className="sp" />
+      {/* Filled by the page on screen, e.g. the Workbench's "Export .prg" (T-072). */}
+      <TopActionsSlot />
       <a
         className={`pill${due ? ' due' : ''}`}
         href={routeHref.review}
