@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assemble } from '../assembler';
 import { launchPlan } from '../runtime/launch';
+import { useDebugger } from './debugger/useDebugger';
+import { machineSummary } from './panes/MachinePane';
 import { audioOut, useMachine } from './machine/useMachine';
 import { CoursePane } from './panes/CoursePane';
 import { EditorPane, type Assembly } from './panes/EditorPane';
 import { MachinePane } from './panes/MachinePane';
 import { entryFile, useProject, type Project } from './project';
 import { Splitter } from './Splitter';
+
+const NO_LINES: readonly number[] = [];
 
 /** Live assembly runs this long after the last keystroke. */
 const ASSEMBLE_DELAY_MS = 250;
@@ -55,7 +59,17 @@ export function Workbench() {
   const [assembly, setAssembly] = useState<Assembly>(() => assembleProject(project));
   const [runNote, setRunNote] = useState<string | null>(null);
   const machine = useMachine();
-  const { client, phase } = machine;
+  const { client, phase, status } = machine;
+  const debug = useDebugger({
+    client,
+    ready: phase === 'ready',
+    status,
+    files: project.files,
+    assembly: assembly.result,
+    onSelect: select,
+    active: project.active,
+  });
+  const { prepareLaunch } = debug;
 
   // Assemble as the learner types, for the gutter and the squiggles.
   const files = project.files;
@@ -74,10 +88,28 @@ export function Workbench() {
     if (!plan || !a.result.prg) return setRunNote('nothing to run: the program has no code');
     if (!client || phase !== 'ready') return setRunNote('the C64 is not ready');
     setRunNote(`running with ${plan.command}`);
+    prepareLaunch(a.result, project.files);
     client
       .call({ op: 'launch', prg: a.result.prg.slice(), plan })
       .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
-  }, [project, client, phase]);
+  }, [project, client, phase, prepareLaunch]);
+
+  const active = project.active;
+  const { editorView, setBreakpoints, breakpoints, codeLines, act } = debug;
+  const view = useMemo(() => editorView(active), [editorView, active]);
+  const paused = status && !status.running ? status : null;
+  const editorDebug = {
+    breakpoints: breakpoints[active] ?? NO_LINES,
+    onBreakpoints: setBreakpoints,
+    codeLines: codeLines.get(active) ?? null,
+    view,
+    pausedAt: paused ? machineSummary(paused) : null,
+    offSource: debug.offSource,
+    stale: debug.stale,
+    nothingLaunched: !debug.launched,
+    onRunToSource: () => act('runToSource'),
+    busy: !!status?.debug.goal,
+  };
 
   const update = useCallback((next: (w: Widths) => Widths) => {
     setWidths((w) => clampWidths(next(w), mainRef.current?.clientWidth || Infinity));
@@ -125,13 +157,14 @@ export function Workbench() {
         onAssembleRun={assembleAndRun}
         canRun={phase === 'ready'}
         runNote={runNote}
+        debug={editorDebug}
       />
       <Splitter
         label="Resize C64 pane"
         onDrag={(dx) => update((w) => ({ ...w, machine: w.machine - dx }))}
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
-      <MachinePane machine={machine} labels={assembly.result.labels} />
+      <MachinePane machine={machine} labels={assembly.result.labels} debug={debug} />
     </main>
   );
 }

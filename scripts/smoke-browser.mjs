@@ -4,7 +4,8 @@
 // registers and memory on screen agree with the machine in the worker.
 //
 // Usage: npm run test:browser            (builds first)
-//        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev]
+//        node scripts/smoke-browser.mjs [--screenshot <png>] [--debug-screenshot <png>] [--dev]
+// The debugger part is in smoke-debugger.mjs.
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { fileURLToPath } from 'node:url';
@@ -13,11 +14,14 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
 const { chromium } = await import('playwright');
 const { preview, createServer } = await import('vite');
+const { debuggerSmoke } = await import('./smoke-debugger.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
 const screenshot = shotIndex >= 0 ? args[shotIndex + 1] : null;
 const dev = args.includes('--dev');
+const debugShotIndex = args.indexOf('--debug-screenshot');
+const debugScreenshot = debugShotIndex >= 0 ? args[debugShotIndex + 1] : null;
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -123,7 +127,7 @@ try {
   check(drawn >= 2, `the canvas shows ${drawn} colours`);
 
   // Real-time pacing, audio and keyboard: run BASIC and type a line on the C64 keyboard.
-  await page.getByRole('button', { name: '▶ Run' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   const audioSamples = await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -180,6 +184,9 @@ try {
   );
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+
+  // The debugger (T-006), on a fresh page with the lesson 2.4 program.
+  await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot });
 } finally {
   await browser.close();
   await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));

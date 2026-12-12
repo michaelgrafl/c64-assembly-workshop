@@ -143,8 +143,18 @@ export class MachineClient {
 export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
-// setJoystick, watch, setAudio, refresh.
+// setJoystick, watch, setAudio, refresh; debugger (T-006): setSource, stepInto, stepOver,
+// runToSource, stepBack, trace.
+
+// debug.ts: the debugger's machine side, owned by MachineHost (ADR-0011, docs/debugger.md)
+export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }
+export function stepInstruction(m: Machine): 'step' | 'jam';    // one instruction, skips VIC stalls
+export function isInterruptEntry(before, after, stack): boolean; // IRQ/NMI taken in that step
 ```
+
+Every status also carries `debug` (the 3 bytes at the PC, how many moves Back can undo, the move
+still running, a trace version, the last move). Commands that are not in `KEEPS_HISTORY`
+(`host.ts`) clear the step-back history: add new read-only commands there.
 
 The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the
 browser): `launch` and `runFrames` give the same machine states in both.

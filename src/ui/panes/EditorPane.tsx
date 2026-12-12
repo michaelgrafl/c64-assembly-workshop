@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AssembleResult } from '../../assembler';
+import type { DebugView } from '../debugger/editorDebug';
+import type { OffSource } from '../debugger/useDebugger';
 import { CodeEditor } from '../editor/CodeEditor';
 import { listingLabels } from '../editor/listingGutter';
 import { hex4 } from '../machine/format';
@@ -25,6 +27,62 @@ interface Props {
   canRun: boolean;
   /** What happened at the last Assemble & run (e.g. "SYS 2064"), or a problem starting it. */
   runNote: string | null;
+  debug?: EditorDebug;
+}
+
+/** What the debugger shows in the editor pane. */
+export interface EditorDebug {
+  breakpoints: readonly number[];
+  onBreakpoints: (file: string, lines: number[]) => void;
+  codeLines: ReadonlySet<number> | null;
+  view: DebugView;
+  /** "paused at $0824" while paused, else null. */
+  pausedAt: string | null;
+  /** Paused somewhere without a line of the program in the C64. */
+  offSource: OffSource | null;
+  /** The editor text differs from the program in the C64. */
+  stale: boolean;
+  /** No program has been started since the page loaded. */
+  nothingLaunched: boolean;
+  onRunToSource: () => void;
+  /** A move is running towards its goal in real time. */
+  busy: boolean;
+}
+
+function DebugBar({ d }: { d: EditorDebug }) {
+  if (d.stale && d.pausedAt) {
+    return (
+      <div className="dbgbar" role="status">
+        <b>The C64 runs the code as it was at the last Assemble &amp; run.</b> You have changed it
+        since, so no line is highlighted. Assemble &amp; run again to debug the new code.
+      </div>
+    );
+  }
+  const o = d.offSource;
+  if (!o) return null;
+  const at = '$' + o.pc.toString(16).toUpperCase().padStart(4, '0');
+  return (
+    <div className="dbgbar" role="status" data-testid="off-source">
+      <b>
+        Paused in {o.where} at {at}
+      </b>
+      {o.routine ? ` (${o.routine})` : ''}: <code>{o.instruction}</code>.{' '}
+      {d.nothingLaunched
+        ? 'No program of yours is running yet: Assemble & run starts it.'
+        : 'No line of your code is here.'}
+      {!d.nothingLaunched && (
+        <button
+          type="button"
+          className="btn"
+          disabled={d.busy}
+          title="Run until the CPU reaches an instruction of your program (interrupts and ROM routines run at full speed until then)"
+          onClick={d.onRunToSource}
+        >
+          ⤴ Run to my code
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** The summary line under the editor. */
@@ -144,6 +202,11 @@ export function EditorPane(props: Props) {
           </form>
         )}
         <span className="sp" />
+        {props.debug?.pausedAt && (
+          <span className="pill paused" data-testid="paused-pill">
+            ❚❚ {props.debug.pausedAt}
+          </span>
+        )}
         <button type="button" className="btn" onClick={props.onResetToStarter}>
           ⟲ Reset to starter
         </button>
@@ -157,6 +220,7 @@ export function EditorPane(props: Props) {
           ▶ Assemble &amp; run <small>Ctrl+↵</small>
         </button>
       </div>
+      {props.debug && <DebugBar d={props.debug} />}
       <CodeEditor
         file={file}
         text={project.files[file] ?? ''}
@@ -164,6 +228,10 @@ export function EditorPane(props: Props) {
         listing={listing}
         diagnostics={assembly.result.diagnostics}
         onRun={props.onAssembleRun}
+        breakpoints={props.debug?.breakpoints}
+        onBreakpoints={props.debug?.onBreakpoints}
+        codeLines={props.debug?.codeLines}
+        debugView={props.debug?.view}
       />
       <div className="out" role="status" aria-label="Assembler output">
         {addError && <div className="err">{addError}</div>}

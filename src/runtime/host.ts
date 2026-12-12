@@ -8,6 +8,7 @@ import {
   type Machine,
   type StopReason,
 } from '../emulator';
+import { Debugger, stepInstruction, type MoveInfo } from './debug';
 import { bootToReady, launch } from './launch';
 import type { Command, HostMessage, MachineStatus, MemoryRange, PauseReason } from './protocol';
 
@@ -15,6 +16,31 @@ import type { Command, HostMessage, MachineStatus, MemoryRange, PauseReason } fr
 export const PAL_FPS = CPU_HZ / CYCLES_PER_FRAME;
 /** If the host falls behind (slow device, tab in background), it drops time beyond this. */
 const MAX_FRAMES_PER_TICK = 8;
+
+/** Commands after which Back can still undo the earlier moves; any other one clears the history. */
+const KEEPS_HISTORY = new Set<Command['op']>([
+  'pause',
+  'step',
+  'stepFrame',
+  'setSpeed',
+  'cpu',
+  'read',
+  'readRam',
+  'readColorRam',
+  'snapshot',
+  'setBreakpoints',
+  'watch',
+  'setAudio',
+  'refresh',
+  'setSource',
+  'stepInto',
+  'stepOver',
+  'runToSource',
+  'stepBack',
+  'trace',
+]);
+/** Commands that start the machine afresh: the trace goes too. */
+const CLEARS_TRACE = new Set<Command['op']>(['boot', 'reset', 'launch', 'restore']);
 
 export type Emit = (message: HostMessage, transfer?: Transferable[]) => void;
 
@@ -32,11 +58,14 @@ export class MachineHost {
   private baseMemory: Uint8Array;
   private bootSnapshot: Uint8Array | null = null;
   private readonly machine: Machine;
+  /** Debugger moves, step back and the trace (debug.ts). */
+  private readonly dbg: Debugger;
   private readonly emit: Emit;
   private readonly now: () => number;
 
   constructor(machine: Machine, emit: Emit, now: () => number = () => performance.now()) {
     this.machine = machine;
+    this.dbg = new Debugger(machine);
     this.emit = emit;
     this.now = now;
     this.baseCpu = machine.cpu();
@@ -59,6 +88,8 @@ export class MachineHost {
   /** Execute one command. Throws on bad arguments; serve.ts turns that into an error result. */
   handle(cmd: Exclude<Command, { op: 'init' }>): unknown {
     const m = this.machine;
+    if (CLEARS_TRACE.has(cmd.op)) this.dbg.clearAll();
+    else if (!KEEPS_HISTORY.has(cmd.op)) this.dbg.clearHistory();
     switch (cmd.op) {
       case 'boot':
         this.halt('pause');
@@ -85,6 +116,7 @@ export class MachineHost {
         return range;
       }
       case 'run':
+        this.halt('pause'); // ends a debugger move that is running towards its goal
         return this.start();
       case 'pause':
         this.halt('pause');
@@ -92,7 +124,8 @@ export class MachineHost {
       case 'step': {
         this.halt('pause');
         this.rebase();
-        const r = m.step();
+        // stepInstruction: never a 1-cycle stop without an instruction (VIC-II stall, T-016).
+        const r = this.dbg.record('step', () => stepInstruction(m));
         this.stop = r;
         this.publish();
         return r;
@@ -100,9 +133,11 @@ export class MachineHost {
       case 'stepFrame': {
         this.halt('pause');
         this.rebase();
-        const r = this.finish(m.runFrames(1));
+        this.stop = this.dbg.record('frame', () => {
+          const r = this.finish(m.runFrames(1));
+          return r === 'limit' ? 'pause' : r;
+        });
         this.frames++;
-        this.stop = r === 'limit' ? 'pause' : r;
         this.publish();
         return this.stop;
       }
@@ -141,6 +176,7 @@ export class MachineHost {
         return this.publish();
       case 'setBreakpoints':
         m.setBreakpoints(cmd.addrs);
+        this.dbg.setBreakpoints(cmd.addrs);
         return undefined;
       case 'typeText':
         m.typeText(cmd.text);
@@ -160,7 +196,46 @@ export class MachineHost {
         return undefined;
       case 'refresh':
         return this.publish();
+      case 'setSource':
+        this.dbg.setSource(cmd.addrs);
+        return undefined;
+      case 'stepInto':
+        return this.move('into');
+      case 'stepOver':
+        return this.move('over');
+      case 'runToSource':
+        return this.move('source');
+      case 'stepBack': {
+        this.halt('pause');
+        this.rebase();
+        const ok = this.dbg.back();
+        if (ok) this.stop = 'step';
+        this.publish();
+        return ok;
+      }
+      case 'trace':
+        return this.dbg.getTrace();
     }
+  }
+
+  /** A debugger move: done now, or continued in real time by tick() until it reaches its goal. */
+  private move(kind: 'into' | 'over' | 'source'): MoveInfo | null {
+    this.halt('pause');
+    this.rebase();
+    const info = this.dbg.start(kind);
+    if (info) {
+      this.stop = info.stop;
+      this.publish();
+      return info;
+    }
+    this.running = true;
+    this.stop = null;
+    this.lastTime = this.now();
+    this.carry = 0;
+    this.fpsWindow = { start: this.lastTime, frames: 0, fps: 0 };
+    this.machine.audio();
+    this.publish();
+    return null;
   }
 
   /** Called often (every few ms) by the worker: runs the frames that are due at the current speed. */
@@ -176,8 +251,19 @@ export class MachineHost {
       this.carry = 0;
     }
     if (n === 0) return;
-    let stopped: StopReason | null = null;
+    let stopped: PauseReason | null = null;
     for (let i = 0; i < n; i++) {
+      if (this.dbg.goalActive) {
+        // A debugger move going on in real time: one frame's worth of cycles at a time.
+        const info = this.dbg.continue(CYCLES_PER_FRAME);
+        this.frames++;
+        this.fpsWindow.frames++;
+        if (info) {
+          stopped = info.stop;
+          break;
+        }
+        continue;
+      }
       const r = this.machine.runFrames(1);
       this.frames++;
       this.fpsWindow.frames++;
@@ -210,6 +296,7 @@ export class MachineHost {
       frames: this.frames,
       speed: this.speed,
       fps: this.running ? this.fpsWindow.fps : 0,
+      debug: this.dbg.status(),
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
         const changed = new Uint8Array(length);
@@ -234,6 +321,15 @@ export class MachineHost {
 
   private start(): void {
     this.rebase();
+    // Resuming at a breakpoint: execute that instruction first. Otherwise a VIC-II stall on its
+    // opcode fetch would stop the run at the same breakpoint again (stepInstruction in debug.ts).
+    if (this.dbg.isBreakpoint(this.machine.cpu().pc)) {
+      const r = stepInstruction(this.machine);
+      if (r === 'jam' || this.dbg.isBreakpoint(this.machine.cpu().pc)) {
+        this.stop = r === 'jam' ? 'jam' : 'breakpoint';
+        return this.publish();
+      }
+    }
     this.running = true;
     this.stop = null;
     this.lastTime = this.now();
@@ -245,6 +341,7 @@ export class MachineHost {
 
   /** Stop running, at an instruction boundary so registers are meaningful. */
   private halt(reason: PauseReason): void {
+    if (this.dbg.goalActive) this.dbg.abort(reason);
     if (this.running) {
       this.running = false;
       this.stop = reason;

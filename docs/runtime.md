@@ -47,7 +47,7 @@ types):
 | `boot` / `reset` | Restore the boot snapshot (paused) / power-cycle (running). |
 | `launch { prg, plan }` | Assemble & run, as above. |
 | `run`, `pause` | Real-time running at the current speed; pause stops at an instruction boundary. |
-| `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. |
+| `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. Both can be undone with `stepBack`. |
 | `runFrames { n }` | n frames as fast as possible (for checks and measurements); returns the stop reason and the time it took. |
 | `setSpeed { speed }` | 1 = PAL speed (50.12 frames/s). Sound only plays at 1. |
 | `cpu`, `read`, `readRam`, `readColorRam`, `write` | As on `Machine`. |
@@ -55,6 +55,9 @@ types):
 | `setBreakpoints`, `typeText`, `setJoystick` | As on `Machine`. |
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
+| `setSource { addrs }` | Debugger: addresses of the program's instructions that have a source line. |
+| `stepInto`, `stepOver`, `runToSource` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
+| `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
 
 Messages from the worker besides results:
 
@@ -62,7 +65,7 @@ Messages from the worker besides results:
   the watched `memory` ranges with a `changed` mask. **`cpu` and `memory` are read in the same
   instant**, so the views can never show registers from one moment and memory from another.
   `baseCpu` and `changed` compare with the moment the last run or step began; the UI highlights
-  those differences.
+  those differences. `debug` is the debugger's state (docs/debugger.md).
 - `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status.
 - `audio`: mono float samples at the init sample rate, only at speed 1 while running.
 

@@ -527,3 +527,117 @@ p {
   overflow: auto;
   padding: 20px 24px;
 }
+
+/* debugger (T-006): breakpoints, paused line and note, cycle counts, off-source bar, trace */
+/* The note fits the visible width of the editor, even when long lines scroll sideways. */
+.ed {
+  container-type: inline-size;
+}
+.cm-bp-gutter .cm-gutterElement {
+  width: 14px;
+  padding-left: 4px;
+  cursor: pointer;
+}
+.cm-lineNumbers .cm-gutterElement {
+  cursor: pointer;
+}
+.cm-bp {
+  color: var(--bad);
+  font-size: 11px;
+}
+.cm-bp.dead {
+  opacity: 0.45;
+}
+.ed .cm-paused-line {
+  background: var(--ed-cur);
+}
+.ed .cm-gutterElement.cm-paused-gutter {
+  background: var(--ed-cur);
+  color: var(--warn);
+}
+.cm-paused-note {
+  margin: 3px 14px 5px 8px;
+  max-width: max(220px, calc(100cqw - 300px));
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--panel2);
+  border-left: 3px solid var(--accent);
+  font: 12.5px/1.45 var(--sans);
+  white-space: normal;
+  color: var(--text-soft);
+}
+.cm-paused-note b {
+  color: var(--accent);
+}
+.cm-cycles-gutter .cm-gutterElement {
+  padding: 0 12px 0 0;
+  text-align: right;
+  font-size: 11px;
+  color: var(--ed-gutter);
+  white-space: pre;
+}
+.tabs .pill.paused {
+  color: var(--warn);
+  border-color: var(--warn);
+  margin-right: 6px;
+}
+.dbgbar {
+  flex: none;
+  padding: 7px 14px;
+  background: var(--warn-bg);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--line);
+}
+.dbgbar b {
+  color: var(--warn);
+  font-weight: 600;
+}
+.dbgbar code {
+  font-family: var(--mono);
+  color: var(--code-text);
+}
+.dbgbar .btn {
+  margin-left: 8px;
+}
+.trace {
+  font: 12px/19px var(--mono);
+  padding: 8px 18px;
+  color: var(--hex-text);
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.trace.empty {
+  font-family: var(--sans);
+  color: var(--dim);
+}
+.trace .tr {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 96px 72px 30px;
+  gap: 8px;
+  white-space: pre;
+}
+.trace .tr span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trace .tr span:last-child {
+  text-align: right;
+}
+.trace .head {
+  color: var(--ed-addr);
+}
+.trace .rom {
+  color: var(--dim);
+}
+.trace .irq {
+  color: var(--warn);
+}
+.trace .gap span {
+  grid-column: 1 / -1;
+  color: var(--dim);
+  font-style: italic;
+  text-align: left !important;
+}
