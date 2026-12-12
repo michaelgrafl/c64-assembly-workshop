@@ -1,0 +1,107 @@
+// Messages between the UI thread (MachineClient) and the web worker that owns the Machine
+// (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
+
+import type { CpuState, StopReason } from '../emulator';
+import type { LaunchPlan } from './launch';
+
+export interface MemoryRange {
+  addr: number;
+  length: number;
+}
+
+export interface WatchedBytes {
+  addr: number;
+  /** As the CPU sees them now (read(), banking applied). */
+  bytes: Uint8Array;
+  /** 1 where the byte differs from its value when the last run or step began. */
+  changed: Uint8Array;
+}
+
+/** Why the machine is not running: a Machine stop reason, or the user/a client paused it. */
+export type PauseReason = StopReason | 'pause';
+
+export interface MachineStatus {
+  running: boolean;
+  /** Why it last stopped; null while running. */
+  stop: PauseReason | null;
+  cpu: CpuState;
+  /** CPU state when the last run or step began (for highlighting changed registers). */
+  baseCpu: CpuState;
+  /** Frames run since the last boot, reset or restore by this host. */
+  frames: number;
+  /** Requested speed, 1 = real PAL speed (50.12 frames per second). */
+  speed: number;
+  /** Measured emulated frames per second over the last second while running, else 0. */
+  fps: number;
+  /** The watched ranges, read in the same instant as `cpu`. */
+  memory: WatchedBytes[];
+}
+
+export interface InitOptions {
+  /** URL of the directory with the ROM files (ROM_FILES), ending in '/'. */
+  romBase: string;
+  /** Sample rate of the audio the host emits. */
+  sampleRate?: number;
+}
+
+/** Every command and what it resolves to. */
+export interface Commands {
+  /** Create the machine, boot it to READY. (snapshot kept as the boot state), start running. */
+  init: { args: InitOptions; result: { bootFrames: number } };
+  /** Restore the post-boot READY. state and pause. */
+  boot: { args: object; result: void };
+  /** Cold start (power-on), then run. */
+  reset: { args: object; result: void };
+  /** Restore the boot state, load the PRG, queue the start command, run (launch.ts). */
+  launch: { args: { prg: Uint8Array; plan: LaunchPlan }; result: { start: number; end: number } };
+  loadPrg: { args: { prg: Uint8Array }; result: { start: number; end: number } };
+  run: { args: object; result: void };
+  /** Stop at the next instruction boundary. */
+  pause: { args: object; result: void };
+  /** One instruction (pauses first if running). */
+  step: { args: object; result: PauseReason };
+  /** Run to the start of the next frame (pauses first if running). */
+  stepFrame: { args: object; result: PauseReason };
+  /** Run n frames as fast as possible, paused before and after (for checks and measurements). */
+  runFrames: { args: { n: number }; result: { stop: StopReason; ms: number } };
+  setSpeed: { args: { speed: number }; result: void };
+  cpu: { args: object; result: CpuState };
+  read: { args: MemoryRange; result: Uint8Array };
+  readRam: { args: MemoryRange; result: Uint8Array };
+  readColorRam: { args: object; result: Uint8Array };
+  write: { args: { addr: number; bytes: Uint8Array }; result: void };
+  snapshot: { args: object; result: Uint8Array };
+  restore: { args: { snapshot: Uint8Array }; result: void };
+  setBreakpoints: { args: { addrs: number[] }; result: void };
+  typeText: { args: { text: string }; result: void };
+  setJoystick: { args: { port: 1 | 2; mask: number }; result: void };
+  /** Replace the memory ranges included in every status. */
+  watch: { args: { ranges: MemoryRange[] }; result: void };
+  /** Emit audio messages (only at speed 1 while running). */
+  setAudio: { args: { enabled: boolean }; result: void };
+  /** Ask for a status and a frame now. */
+  refresh: { args: object; result: void };
+}
+
+export type Op = keyof Commands;
+export type Command = { [K in Op]: { op: K } & Commands[K]['args'] }[Op];
+export type CommandOf<K extends Op> = { op: K } & Commands[K]['args'];
+export type ResultOf<K extends Op> = Commands[K]['result'];
+
+export interface Request {
+  id: number;
+  command: Command;
+}
+
+export type HostMessage =
+  | { type: 'result'; id: number; ok: true; value: unknown }
+  | { type: 'result'; id: number; ok: false; error: string }
+  | { type: 'status'; status: MachineStatus }
+  | { type: 'frame'; width: number; height: number; rgba: Uint8ClampedArray }
+  | { type: 'audio'; samples: Float32Array };
+
+/** postMessage on both sides: a Worker, the worker's global scope, or a MessagePort. */
+export interface Port {
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+  addEventListener(type: 'message', listener: (e: MessageEvent) => void): void;
+}

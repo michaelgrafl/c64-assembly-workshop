@@ -13,21 +13,27 @@ npm install
 npm run fetch-roms   # once: downloads the C64 ROMs into roms/ (gitignored, see ADR-0007)
 ```
 
-C64 ROM images are not in the repo (ADR-0007). Put them in `roms/`; see `roms/README.md`.
+C64 ROM images are not in the repo (ADR-0007). Put them in `roms/`; see `roms/README.md`. The dev
+server and `vite preview` serve them from `roms/`, and `npm run build` copies them into `dist/roms/`
+(so a build made with ROMs is for your own machine only; see `docs/runtime.md`).
+
+For the browser smoke test, install Playwright's Chromium once, project-locally:
+`npm run browser:install`.
 
 ## Commands
 
-| Command              | What it does                                       |
-| -------------------- | -------------------------------------------------- |
-| `npm run dev`        | Dev server with hot reload (Vite)                  |
-| `npm run build`      | Typecheck, then build the static site into `dist/` |
-| `npm run preview`    | Serve the built `dist/` locally                    |
-| `npm test`           | Run all tests once (Vitest)                        |
-| `npm run test:watch` | Run tests in watch mode                            |
-| `npm run lint`       | ESLint                                             |
-| `npm run typecheck`  | TypeScript, no output                              |
-| `npm run format`     | Format with Prettier (`format:check` only checks)  |
-| `npm run board`      | Print the ticket board from `tickets/`             |
+| Command                | What it does                                        |
+| ---------------------- | --------------------------------------------------- |
+| `npm run dev`          | Dev server with hot reload (Vite)                   |
+| `npm run build`        | Typecheck, then build the static site into `dist/`  |
+| `npm run preview`      | Serve the built `dist/` locally                     |
+| `npm test`             | Run all tests once (Vitest)                         |
+| `npm run test:watch`   | Run tests in watch mode                             |
+| `npm run test:browser` | Build, then smoke-test the app in headless Chromium |
+| `npm run lint`         | ESLint                                              |
+| `npm run typecheck`    | TypeScript, no output                               |
+| `npm run format`       | Format with Prettier (`format:check` only checks)   |
+| `npm run board`        | Print the ticket board from `tickets/`              |
 
 ## Layout
 
@@ -35,6 +41,7 @@ C64 ROM images are not in the repo (ADR-0007). Put them in `roms/`; see `roms/RE
 src/
   assembler/   6502 assembler (pure TS, no DOM)
   emulator/    C64 core behind the Machine interface (runs under Node and in a worker)
+  runtime/     boot and launch, the web worker that owns the machine, MachineClient
   checks/      check engine (pure TS)
   course/      lesson format, loader, progress, review queue (pure TS)
   ui/          React: top bar, the three panes, course map

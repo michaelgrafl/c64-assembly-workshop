@@ -10,6 +10,7 @@ A static single-page app (ADR-0002, ADR-0005). No backend.
 | `src/emulator/` | The C64 core (WebAssembly) behind the `Machine` interface. Runs in Node and in a web worker. | nothing |
 | `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface |
 | `src/course/` | Lesson format, loader, progress, review queue. | checks |
+| `src/runtime/` | Running programs: boot snapshot and launch, the web worker that owns the `Machine`, its message protocol and the async `MachineClient`. Pure TS apart from the worker entry. | assembler (types), emulator |
 | `src/ui/` | The three panes, course map, debugger views. | everything above |
 | `content/` | Lessons: Markdown with front matter, plus reference solutions. | lesson format |
 
@@ -118,4 +119,32 @@ Notes:
 - `jam` means the CPU hit a JAM/KIL opcode. Only `reset()` or `restore()` gets it going again.
 - Breakpoints are debugger state and are not part of snapshots; the keyboard queue is.
 
-In the browser the machine lives in a web worker; the UI talks to it through an async wrapper.
+In the browser the machine lives in a web worker; the UI talks to it through an async wrapper
+(`src/runtime/`, below).
+
+### Runtime (T-005)
+
+Full description in `docs/runtime.md`; types in `src/runtime/protocol.ts`.
+
+```ts
+// launch.ts: how "Assemble & run" starts a program (boot snapshot → loadPrg → keyboard buffer)
+export function bootToReady(m: Machine): number;                  // cold start until READY., returns frames
+export function launchPlan(r: Pick<AssembleResult, 'prg' | 'labels'>): LaunchPlan | null;
+                                                                  // { command: 'SYS 2064' | 'RUN', entry }
+export function launch(m: Machine, prg: Uint8Array, plan: LaunchPlan): { start: number; end: number };
+
+// client.ts: the machine behind a port (a web worker in the browser, a MessagePort in tests)
+export class MachineClient {
+  call<K extends Op>(command: { op: K } & Commands[K]['args']): Promise<Commands[K]['result']>;
+  onStatus(l: (s: MachineStatus) => void): () => void;            // cpu + watched memory, same instant
+  onFrame(l: (f: FrameImage) => void): () => void;
+  onAudio(l: (samples: Float32Array) => void): () => void;
+}
+export function createWorkerClient(): { client: MachineClient; worker: Worker };
+// Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
+// cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
+// setJoystick, watch, setAudio, refresh.
+```
+
+The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the
+browser): `launch` and `runFrames` give the same machine states in both.

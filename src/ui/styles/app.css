@@ -283,9 +283,60 @@ p {
   font: 13px/21px var(--mono);
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   background: var(--ed-bg);
-  padding: 8px 0;
+}
+.ed .cm-editor {
+  height: 100%;
+}
+.ed .cm-editor.cm-focused {
+  outline: none;
+}
+/* tab and inline buttons that look like plain text */
+.tabbtn,
+.linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.linkbtn {
+  color: var(--dim);
+  padding: 0 4px;
+  margin-left: 4px;
+}
+.linkbtn:hover {
+  color: var(--text);
+}
+.tabs .addfile {
+  font-size: 16px;
+  margin: 0 4px;
+}
+.tabs input,
+.trans select,
+.watchadd input {
+  font: 12px var(--mono);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 7px;
+}
+.newfile,
+.memgo {
+  display: flex;
+  align-items: center;
+}
+.newfile input {
+  width: 130px;
+}
+.memgo input {
+  width: 150px;
+}
+.memgo input[aria-invalid='true'] {
+  border-color: var(--bad);
 }
 .ln {
   display: flex;
@@ -310,6 +361,26 @@ p {
   font: 12px/1.6 var(--mono);
   padding: 8px 14px;
   color: var(--dim);
+  max-height: 40%;
+  overflow: auto;
+}
+.out b {
+  color: var(--ok);
+  font-weight: 600;
+}
+.out u {
+  color: var(--bad);
+  text-decoration: none;
+  font-weight: 600;
+}
+.out .err {
+  color: var(--bad);
+}
+.out .diag.warn {
+  color: var(--warn);
+}
+.out .hint {
+  color: var(--dim);
 }
 
 /* machine */
@@ -318,16 +389,36 @@ p {
   align-self: center;
   width: calc(100% - 36px);
   max-width: 460px;
-  /* 28px / 30px at the mockup width of 460px; % padding would be relative to the pane. */
-  padding: calc(min(100% - 36px, 460px) * 28 / 460) calc(min(100% - 36px, 460px) * 30 / 460);
-  background: var(--c64-lblue);
-  border-radius: 4px;
   flex: none;
+  position: relative;
 }
+/* The canvas is the C64's whole visible picture, border included (392 x 272). */
 .scr {
+  display: block;
   width: 100%;
-  aspect-ratio: 8 / 5;
-  background: var(--c64-blue);
+  aspect-ratio: 392 / 272;
+  background: var(--c64-lblue);
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.scr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.c64msg {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+.c64msg.bad {
+  background: var(--bad-bg);
+  border-color: #6b3a33;
+  color: var(--bad);
 }
 .trans {
   display: flex;
@@ -398,6 +489,35 @@ p {
 }
 .hex .ad {
   color: var(--ed-addr);
+}
+.hex .w {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-radius: 2px;
+}
+.trans.status {
+  padding-top: 0;
+  font-family: var(--mono);
+}
+.trans select {
+  font-family: var(--sans);
+  max-width: 190px;
+}
+.reg.chg {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+.reg.chg b {
+  color: var(--warn);
+}
+.watchadd {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.watcherr {
+  color: var(--bad);
+  margin-bottom: 6px;
 }
 
 /* course map (placeholder until T-009) */
