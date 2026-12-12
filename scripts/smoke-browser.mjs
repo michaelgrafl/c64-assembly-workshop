@@ -9,7 +9,7 @@
 //        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev]
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -22,6 +22,8 @@ const shotIndex = args.indexOf('--screenshot');
 const screenshot = shotIndex >= 0 ? args[shotIndex + 1] : null;
 const dev = args.includes('--dev');
 const lessonShot = args.includes('--course-screenshots'); // docs/progress/T-007-*.png
+const exportIndex = args.indexOf('--ai-export'); // write the copied 2.4 Make export to this file
+const exportFile = exportIndex >= 0 ? args[exportIndex + 1] : null;
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -38,7 +40,11 @@ console.log(`serving ${dev ? 'dev' : 'build'} at ${url}`);
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // Clipboard permissions for "Copy for AI chat" (T-008).
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -348,6 +354,40 @@ async function course(page, url) {
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${root}docs/progress/T-007-failing.png` });
   }
+
+  // ---- Copy for AI chat (T-008) on the failing 2.4 Make attempt ----------------------------
+  await page.getByRole('tab', { name: 'Hints' }).click();
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.getByRole('button', { name: 'Copy for AI chat' }).click();
+  await page.getByText(/Copied\. Paste it into your AI chat/).waitFor();
+  const exported = await page.evaluate(() => navigator.clipboard.readText());
+  if (exportFile) writeFileSync(exportFile, exported);
+  check(
+    exported.startsWith("I'm learning Commodore 64 6502 assembly") &&
+      exported.includes('## Lesson 2.4: Counting down (Make step)') &&
+      exported.includes('        sta $d800,x     ; colour RAM') &&
+      /- FAIL: Top row is white .*\$D800 \(row 0, column 0\) is \$0E, expected \$01/.test(
+        exported,
+      ) &&
+      exported.includes('$D800: 0E 01 01') &&
+      exported.includes('Your loop body runs 40 times') && // the hint revealed above
+      !exported.includes('Which cell is $D800 + 40') && // a hint not revealed
+      !exported.includes('$d7ff'), // the reference solution
+    `Copy for AI chat puts the 2.4 Make export on the clipboard (${exported.length} chars)`,
+  );
+  // A browser that refuses the clipboard: the text is shown for copying by hand.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('denied in this test'));
+  });
+  await page.getByLabel('Just tell me').check();
+  await page.getByRole('button', { name: 'Copy for AI chat' }).click();
+  const manual = await page.getByLabel('Text for AI chat').inputValue();
+  check(
+    /show me the corrected code/.test(manual) && manual.includes('## My question'),
+    'clipboard refused: the export is shown for manual copying',
+  );
+  await page.reload();
+  await page.getByRole('heading', { name: 'Counting down' }).waitFor();
 
   // ---- 2.4 from the start --------------------------------------------------------------------
   await page.getByRole('button', { name: 'Recall', exact: true }).click();

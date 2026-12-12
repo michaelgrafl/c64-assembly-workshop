@@ -40,7 +40,7 @@ export {
   type State,
 } from './runner';
 export { STUB_FILE, assembleProgram, emitsAt } from './program';
-export { describeAddress, groupDigits, hex2, hex4, parseNumber, rangeText } from './format';
+export { describeAddress, groupDigits, hex2, hex4, parseNumber, plural, rangeText } from './format';
 export {
   Issues,
   describe,

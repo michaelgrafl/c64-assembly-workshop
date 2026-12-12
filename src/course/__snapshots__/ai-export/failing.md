@@ -1,0 +1,68 @@
+I'm learning Commodore 64 6502 assembly with a self-paced course, and I'm stuck. Please act as a tutor: give me hints and ask me questions that lead me to the problem, one step at a time. Don't write the corrected code for me.
+
+My setup: the course assembles my code with its own assembler, which accepts a subset of 64tass syntax, and runs it on an emulated PAL C64: a BASIC line `10 SYS 2064` is put in front of it at $0801, and it is started with RUN, so `rts` returns to BASIC. The course checks the result automatically by running the program and comparing memory and registers when it ends.
+
+## Lesson 2.4: Counting down (Make step)
+
+This program fills the top row with balls and then tries to colour it white, counting down. Two
+cells come out wrong. Run it, find out which, and fix it. The debugger will help: colour RAM
+starts at $D800, and white is colour $01.
+
+## My code
+
+`colour.asm`:
+
+```asm
+; 2.4 Now colour the row white, counting DOWN
+        * = $0810
+
+start:  ldx #$00
+loop:   lda #$51
+        sta $0400,x
+        inx
+        cpx #40
+        bne loop
+
+        ldx #40         ; start at the far end
+colour: lda #$01        ; white
+        sta $d800,x     ; colour RAM
+        dex             ; Z set at 0
+        bne colour
+        rts
+```
+
+## Result
+
+- Assembled OK: 23 bytes at $0810
+- Checks: 4 of 6 pass; in the check run the program returned to BASIC after 1 091 cycles.
+- PASS: Top row is filled with ●
+- FAIL: Top row is white (requires $D800–$D827 == $01): 39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01
+- FAIL: Nothing else changed colour (requires $D828–$DBE7 unchanged since start): $D828 (row 1, column 0) changed from $0E to $01
+- PASS: The colour loop counts down with dex
+- PASS: Returns to BASIC within 1 frame
+
+## Hints the course already gave me
+
+- Your loop body runs 40 times, so the count is right. Put a breakpoint on `bne colour` and step the very last pass: what is X at the moment the loop decides to stop, and did `sta` run for that value?
+
+## Machine state when my program returned to BASIC (end of the check run)
+
+```
+A=$01 X=$00 Y=$00 SP=$F8 PC=$E147 (outside my program)
+Flags: N=0 V=0 D=0 I=0 Z=1 C=1
+
+; Top row is white: $D800-$D827, expected all $01
+; (only the low 4 bits count here, so only those are shown)
+$D800: 0E 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01   ; row 0, column 0
+$D810: 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01   ; row 0, column 16
+$D820: 01 01 01 01 01 01 01 01                           ; row 0, column 32
+
+; Nothing else changed colour: $D828-$DBE7, should be unchanged; 1 byte changed
+; (only the low 4 bits count here, so only those are shown)
+$D828: 01 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E   ; row 1, column 0
+  was: 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E 0E
+```
+
+## My question
+
+<type your question here>

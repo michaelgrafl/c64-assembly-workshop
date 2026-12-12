@@ -26,3 +26,15 @@ export {
   type CheckRequest,
   type CheckResponse,
 } from './check-service';
+export {
+  AI_EXPORT_LIMITS,
+  aiChatExport,
+  exerciseExportInput,
+  type AiExportInput,
+  type AiExportLesson,
+  type AiExportMachine,
+  type AiExportResults,
+  type AiMode,
+  type ExerciseExportArgs,
+  type TraceEntry,
+} from './ai-export';

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   STEP_TITLES,
   canComplete,
+  codeFor,
   exerciseProgress,
   exerciseStepFor,
   goToStep,
@@ -18,6 +19,7 @@ import {
   type LessonUpdate,
 } from '../../course';
 import { CheckList } from '../course/CheckList';
+import { CopyForAi } from '../course/CopyForAi';
 import { HintLadder, SolutionPanel } from '../course/Hints';
 import { Markdown } from '../course/Markdown';
 import { Predictions } from '../course/Predictions';
@@ -96,12 +98,13 @@ export function CoursePane({ lesson, progress: lp, check }: Props) {
             />
             <SolutionPanel lesson={lesson} step={exStep} ep={ep} act={act} />
             <h2>Ask elsewhere</h2>
-            {/* T-008 puts the "Copy for AI chat" button here. */}
-            <div className="ladder" data-slot="copy-for-ai">
-              <button type="button" className="btn" disabled title="Arrives with T-008">
-                Copy for AI chat
-              </button>
-            </div>
+            <CopyForAi
+              lesson={lesson}
+              step={exStep}
+              code={codeFor(lesson, lp, exStep)}
+              ep={ep}
+              response={response}
+            />
           </>
         )}
         {tab === 'Notes' && (
