@@ -1,0 +1,110 @@
+# The runtime: the C64 in a web worker
+
+`src/runtime/` runs programs on a `Machine` (docs/architecture.md). In the browser the machine lives
+in one web worker; the UI, and later the check engine, drive it through `MachineClient`. Every file
+except `client.ts`'s `createWorkerClient` and `worker.ts` is plain TypeScript that also runs under
+Node, so the whole protocol is tested there with a real machine (`client.test.ts`).
+
+| File | What it does |
+|---|---|
+| `launch.ts` | `bootToReady`, `launchPlan`, `launch`: how a program is started (below). |
+| `host.ts` | `MachineHost`: owns the `Machine`, executes commands, paces it at 50 Hz, emits frames, status and audio. |
+| `protocol.ts` | Command and message types. |
+| `serve.ts` | Worker side: answers requests arriving on a port with a `MachineHost`. |
+| `worker.ts` | The worker entry (fetches the ROMs, calls `serve`). |
+| `client.ts` | `MachineClient` (promise per request, listeners for status, frames, audio) and `createWorkerClient()`. |
+| `roms.ts` | `fetchRoms(base)`: the ROMs over HTTP. |
+
+## Assemble & run
+
+1. **Boot once.** At `init` the worker cold-starts the C64 and runs it until BASIC has printed
+   `READY.` (114 frames, run at full speed: under a second on a 2012 laptop), then saves a
+   snapshot of that state: the *boot snapshot*.
+2. **Restore** the boot snapshot. Every run starts from the same machine state, so runs are
+   repeatable and nothing a previous program did survives.
+3. **Load** the PRG with `Machine.loadPrg` (like `LOAD"…",8,1`).
+4. **Start** it the way a C64 user would: put `SYS <address>` (or `RUN`) and RETURN into the
+   KERNAL keyboard buffer (10 bytes at `$0277`, count in `$C6`; "Mapping the Commodore 64",
+   S. Leemon, locations 198 and 631-640). BASIC picks the line up within a frame, echoes it on the
+   screen, and executes it. Programs that end with `rts` return to `READY.`, as on a real C64.
+
+Which command (`launchPlan`): a program loaded at `$0801` starts with a BASIC line (for example
+from `basicStub`) and is started with `RUN`; any other program with `SYS` to its `start` label if it
+has one, otherwise to its load address. Commands are at most 10 characters including RETURN, which
+`SYS 65535` fits.
+
+This path is verified in `launch.test.ts` (lesson 2.3 fills the top row, `SYS 2064` and two
+`READY.` appear, two runs give identical CPU states) and in the browser smoke test.
+
+## The protocol
+
+`client.call({ op, ...args })` returns a promise for the result. Commands (`protocol.ts` has the
+types):
+
+| Command | Does |
+|---|---|
+| `init { romBase, sampleRate }` | Create the machine, boot it, keep the boot snapshot, start running. |
+| `boot` / `reset` | Restore the boot snapshot (paused) / power-cycle (running). |
+| `launch { prg, plan }` | Assemble & run, as above. |
+| `run`, `pause` | Real-time running at the current speed; pause stops at an instruction boundary. |
+| `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. |
+| `runFrames { n }` | n frames as fast as possible (for checks and measurements); returns the stop reason and the time it took. |
+| `setSpeed { speed }` | 1 = PAL speed (50.12 frames/s). Sound only plays at 1. |
+| `cpu`, `read`, `readRam`, `readColorRam`, `write` | As on `Machine`. |
+| `snapshot`, `restore` | As on `Machine` (about 256 KB each; transferred, not copied). |
+| `setBreakpoints`, `typeText`, `setJoystick` | As on `Machine`. |
+| `watch { ranges }` | Memory ranges included in every status. |
+| `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
+
+Messages from the worker besides results:
+
+- `status`: `running`, `stop` (why it is paused), `cpu`, `baseCpu`, `frames`, `speed`, `fps`, and
+  the watched `memory` ranges with a `changed` mask. **`cpu` and `memory` are read in the same
+  instant**, so the views can never show registers from one moment and memory from another.
+  `baseCpu` and `changed` compare with the moment the last run or step began; the UI highlights
+  those differences.
+- `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status.
+- `audio`: mono float samples at the init sample rate, only at speed 1 while running.
+
+While running, the host runs the frames that are due every 4 ms (at most 8 per tick, so a slow
+device drops time rather than spiralling) and sends one frame and one status per tick that ran
+frames, about 50 per second.
+
+## ROMs in the browser (ADR-0007)
+
+`vite-plugin-roms.ts` serves `roms/<file>` from disk under `<base>roms/` in `vite` (dev) and
+`vite preview`, and copies the files present in `roms/` into `dist/roms/` at build time. The repo
+never contains them; `dist/` is gitignored. **A build made on a machine with ROMs contains them:
+it is for the owner's own use and must not be published** (ADR-0007). Without the files the build
+warns and the app shows how to fetch them.
+
+## In the UI
+
+- `src/ui/machine/useMachine.ts` starts one worker for the app and exposes its state. It also sets
+  `globalThis.__c64` to the client (a debugging and test hook).
+- Audio: browsers start audio only after a user gesture. The app creates its `AudioContext` on the
+  first click or key press; before that the samples are dropped. At speeds other than 100% there is
+  no sound.
+- Keyboard: when the C64 screen has focus, typed characters go through `Machine.typeText`, so each
+  key is pressed for 2 frames and released for 2 (fast typing queues up). Keys the `typeText` map
+  lacks (DEL, cursor keys, F-keys, RUN/STOP) are not available yet: T-014.
+- Joystick: with "Keys: Joystick 2" selected, the arrow keys and Space (or Ctrl) drive port 2.
+
+## Speed
+
+Measured on the development machine (Intel i5-3210M, 2012): 500 frames run flat out take about
+2.7-3.6 s, both under Node and in headless Chromium's worker, so the core runs about 3-3.7x real
+time. At 100% the worker uses roughly a third of one core. The 400% setting cannot be reached on
+that machine; the status line shows the real frame rate.
+
+## Browser smoke test
+
+`npm run test:browser` builds the app, serves `dist/` with `vite preview` and drives it with
+Playwright's headless Chromium (`scripts/smoke-browser.mjs`; `--dev` uses the dev server,
+`--screenshot <png>` saves a screenshot after the first pause). It checks: boot in the worker,
+Assemble & run of the lesson 2.3 program, the gutter, the filled top row, that the registers and
+the memory view after Pause equal what the machine reports, Step, canvas pixels, audio sample
+rate, 50 Hz pacing, typing on the C64 keyboard, joystick port 2, and no page errors.
+
+The browser is installed project-locally, once: `npm run browser:install` (into
+`.toolchain/ms-playwright`, gitignored). It is not part of `npm test`.

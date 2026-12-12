@@ -1,0 +1,143 @@
+// CodeMirror 6 editor for one project: one EditorState per file, so each tab keeps its own undo history.
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { setDiagnostics } from '@codemirror/lint';
+import { EditorState, type Extension } from '@codemirror/state';
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import { useEffect, useRef } from 'react';
+import type { Diagnostic } from '../../assembler';
+import { asm6502Highlight, asm6502Language } from './asm6502';
+import { toLintDiagnostics } from './diagnostics';
+import { listingGutter, setListing } from './listingGutter';
+
+interface Props {
+  /** Name of the file being edited; switching it swaps the editor state. */
+  file: string;
+  /** The file's text. Used when the file is first shown, or when it changes from outside. */
+  text: string;
+  onChange: (file: string, text: string) => void;
+  /** Gutter text per line, from listingLabels(). */
+  listing: Map<number, string>;
+  diagnostics: readonly Diagnostic[];
+  /** Ctrl/Cmd+Enter. */
+  onRun: () => void;
+}
+
+const theme = EditorView.theme(
+  {
+    '&': { height: '100%', backgroundColor: 'var(--ed-bg)', color: 'var(--text)' },
+    '.cm-scroller': { font: '13px/21px var(--mono)' },
+    '.cm-content': { padding: '8px 0', caretColor: 'var(--text)' },
+    '.cm-gutters': { backgroundColor: 'var(--ed-bg)', border: 'none', color: 'var(--ed-gutter)' },
+    '.cm-lineNumbers .cm-gutterElement': { minWidth: '38px', padding: '0 10px 0 0' },
+    '.cm-listing-gutter .cm-gutterElement': {
+      color: 'var(--ed-addr)',
+      fontSize: '11.5px',
+      padding: '0 14px 0 0',
+      whiteSpace: 'pre',
+    },
+    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'rgba(255,255,255,0.03)' },
+    '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--text)' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': {
+      backgroundColor: 'var(--accent-bg) !important',
+    },
+    '.cm-tooltip': { backgroundColor: 'var(--panel2)', border: '1px solid var(--line)' },
+    '.cm-diagnostic': { whiteSpace: 'pre-wrap', fontFamily: 'var(--sans)' },
+  },
+  { dark: true },
+);
+
+interface Callbacks {
+  onChange: (file: string, text: string) => void;
+  onRun: () => void;
+  /** The file the view shows now. */
+  file: string;
+}
+
+function editorExtensions(cb: { current: Callbacks }): Extension[] {
+  return [
+    lineNumbers(),
+    listingGutter(),
+    highlightActiveLineGutter(),
+    history(),
+    drawSelection(),
+    highlightActiveLine(),
+    asm6502Language,
+    asm6502Highlight,
+    keymap.of([
+      {
+        key: 'Mod-Enter',
+        run: () => {
+          cb.current.onRun();
+          return true;
+        },
+      },
+      ...defaultKeymap,
+      ...historyKeymap,
+      indentWithTab,
+    ]),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) cb.current.onChange(cb.current.file, u.state.doc.toString());
+    }),
+    theme,
+  ];
+}
+
+export function CodeEditor({ file, text, onChange, listing, diagnostics, onRun }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const callbacks = useRef<Callbacks>({ onChange, onRun, file });
+  /** Editor state of each file not on screen, so switching tabs keeps undo history. */
+  const states = useRef(new Map<string, EditorState>());
+  const extensions = useRef<Extension[] | null>(null);
+
+  useEffect(() => {
+    callbacks.current.onChange = onChange;
+    callbacks.current.onRun = onRun;
+  });
+
+  // Create the view once; switch files, or take text that changed from outside (Reset to starter).
+  useEffect(() => {
+    extensions.current ??= editorExtensions(callbacks);
+    const stateFor = (name: string, content: string) => {
+      const saved = states.current.get(name);
+      if (saved && saved.doc.toString() === content) return saved;
+      return EditorState.create({ doc: content, extensions: extensions.current! });
+    };
+    const v = view.current;
+    if (!v) {
+      callbacks.current.file = file;
+      view.current = new EditorView({ parent: host.current!, state: stateFor(file, text) });
+    } else if (callbacks.current.file !== file) {
+      states.current.set(callbacks.current.file, v.state);
+      callbacks.current.file = file;
+      v.setState(stateFor(file, text));
+    } else if (v.state.doc.toString() !== text) {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+    }
+  }, [file, text]);
+
+  useEffect(
+    () => () => {
+      view.current?.destroy();
+      view.current = null;
+    },
+    [],
+  );
+
+  // Gutter and squiggles follow the latest assembly.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch(setDiagnostics(v.state, toLintDiagnostics(diagnostics, file, v.state.doc)));
+    v.dispatch({ effects: setListing.of(listing) });
+  }, [listing, diagnostics, file]);
+
+  return <div className="ed" ref={host} data-file={file} />;
+}

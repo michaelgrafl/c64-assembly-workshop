@@ -35,3 +35,5 @@ Rules:
 | 0006 | Own assembler with a 64tass-compatible syntax subset | accepted |
 | 0007 | Original C64 ROMs, supplied locally, never committed | accepted |
 | 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | accepted |
+| 0009 | One C64 in a web worker behind a message protocol; launch via boot snapshot and keyboard buffer | proposed |
+| 0010 | Browser smoke tests with Playwright and a project-local headless Chromium | proposed |
