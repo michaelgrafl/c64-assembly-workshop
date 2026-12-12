@@ -1,7 +1,7 @@
 ---
 id: T-079
 title: Tabs in the C64 pane for the game tools
-status: review
+status: done
 depends: [T-005]
 decisions: []
 ---
@@ -59,3 +59,10 @@ the chosen tab per learner. Keep everything that exists reachable in at most one
     take two rows at 1280 px paused; checked by screenshot.
   - Open: the tool area is 211 px high at 1440 x 900 paused, less with two tab rows: T-095.
     Keyboard: Home/End in the tab list are not handled.
+
+### 2026-12-12 orchestrator
+
+Merged to main; one conflict in `scripts/smoke-browser.mjs`, resolved as a union. On main: 1038
+tests pass with none skipped, lint, typecheck, format check and build pass, `npm run test:browser`
+passes and the lesson walk completes all 13 lessons with 0 notes. Done. Follow-up: T-095 (room for
+the open tool), to be done before the tool tickets.
