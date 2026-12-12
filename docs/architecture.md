@@ -31,6 +31,7 @@ Implemented in `src/assembler/`; syntax and behaviour in `docs/assembler.md`. Fu
 export interface Diagnostic {
   severity: 'error' | 'warning';
   code: DiagnosticCode;             // stable id, e.g. 'branch-out-of-range'; lessons may key hints on it
+                                    // (all codes at runtime: DIAGNOSTIC_CODES)
   message: string;                  // what is wrong, for a beginner
   hint?: string;                    // what to try
   file: string;
