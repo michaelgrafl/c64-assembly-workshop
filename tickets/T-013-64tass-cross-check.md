@@ -1,7 +1,7 @@
 ---
 id: T-013
 title: Cross-check the assembler against real 64tass
-status: review
+status: done
 depends: [T-003]
 decisions: [ADR-0006]
 ---
@@ -86,3 +86,6 @@ Open:
 - The SHA-256 in the build script is the one I downloaded; SourceForge publishes no checksum for
   the source zip to compare with.
 - CI (if any) does not build 64tass, so there the comparisons skip.
+
+### 2026-12-12 orchestrator
+Merged to main. Built 64tass 1.60.3243 locally with `scripts/build-64tass.sh`; `npm test` then runs 577 tests with none skipped, all passing; lint, typecheck and format check pass. Done.
