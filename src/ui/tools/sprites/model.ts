@@ -162,8 +162,9 @@ export interface LiveSprite {
   /** pointer x 64 within the bank. */
   dataAddr: number | null;
   /**
-   * Where the VIC-II does not see what the CPU sees at the data address: the character ROM in
-   * banks 0 and 2 at $1000-$1FFF. The picture shows the CPU's view, which may differ.
+   * The VIC-II reads the data address from the character ROM ($1000-$1FFF in banks 0 and 2), not
+   * from the RAM the program stored to. The live view reads it as the VIC-II does (`readVic`), so
+   * its picture is the ROM's bytes; the card says why (T-121).
    */
   charRom: boolean;
 }
@@ -193,6 +194,31 @@ export function liveSprites(
       charRom: dataAddr !== null && vicSeesCharRom(dataAddr),
     };
   });
+}
+
+/** The pointers and the sprite data, as the VIC-II reads them. */
+export interface SpriteMemory {
+  /** Where the 8 pointers were read: `VideoMemory.pointers`. */
+  at: number;
+  pointers: Uint8Array;
+  /** 63 bytes per data address the pointers name. */
+  data: Map<number, Uint8Array>;
+}
+
+/**
+ * Read the pointers and the data they name through `readVic` (memory as the VIC-II sees it: the
+ * character ROM at $1000-$1FFF in banks 0 and 2, RAM under I/O and the ROMs in banks 2 and 3), so
+ * the live view shows what the screen shows (T-121). Used by the tool with the worker's `readVic`
+ * command and by the tests with `Machine.readVic`.
+ */
+export async function readSpriteMemory(
+  mem: VideoMemory,
+  readVic: (addr: number, length: number) => Promise<Uint8Array> | Uint8Array,
+): Promise<SpriteMemory> {
+  const pointers = await readVic(mem.pointers, 8);
+  const addrs = [...new Set(Array.from(pointers, (p) => mem.bank + p * 64))];
+  const blocks = await Promise.all(addrs.map((a) => readVic(a, SPRITE_BYTES)));
+  return { at: mem.pointers, pointers, data: new Map(addrs.map((a, i) => [a, blocks[i]!])) };
 }
 
 // ---- colours ----------------------------------------------------------------------------------

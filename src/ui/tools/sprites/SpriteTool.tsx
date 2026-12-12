@@ -2,8 +2,9 @@
 // the running program has. Three views, switched in the tab strip: Draw, Bytes, In the C64.
 // The model (pixels, bytes, source, registers) is in ./model.ts; the drawings are saved in
 // progress (`sprites`, src/course/progress.ts), so export and import carry them.
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_SPRITE_DRAWINGS, setSpriteDrawings, type SpriteDrawing } from '../../../course';
+import type { MachineClient } from '../../../runtime/client';
 import type { MachineStatus, MemoryRange } from '../../../runtime/protocol';
 import { COLOUR_NAMES } from '../../../checks/format';
 import { bytesAt, hex2, hex4 } from '../../machine/format';
@@ -24,6 +25,7 @@ import {
   parseSpriteBytes,
   pixelAt,
   pixelsAcross,
+  readSpriteMemory,
   shifted,
   spriteSource,
   videoMemory,
@@ -33,6 +35,7 @@ import {
   type LiveSprite,
   type SpriteColours,
   type SpriteData,
+  type SpriteMemory,
 } from './model';
 
 type View = 'draw' | 'bytes' | 'machine';
@@ -80,7 +83,7 @@ type Drawings = ReturnType<typeof useDrawings>;
 
 // ---- the tool ---------------------------------------------------------------------------------
 
-export function SpriteTool({ status }: ToolProps) {
+export function SpriteTool({ client, status }: ToolProps) {
   const [view, setView] = useToolState<View>('sprites.view', 'draw');
   const [message, setMessage] = useToolState('sprites.message', '');
   const drawings = useDrawings();
@@ -122,6 +125,7 @@ export function SpriteTool({ status }: ToolProps) {
       {view === 'machine' && (
         <MachineView
           head={head}
+          client={client}
           status={status}
           onEdit={(s, bytes, colours) => {
             const name = unusedName(drawings.list, `sprite${s.n}`);
@@ -379,40 +383,80 @@ function BytesView({
 
 // ---- In the C64 -------------------------------------------------------------------------------
 
-/** The memory the live view reads: registers, ports, then the pointers and data they name. */
-function useLiveMemory(status: MachineStatus | null) {
+/** The VIC-II registers and the bank: read with every status while the live view is open. */
+const LIVE_RANGES: readonly MemoryRange[] = [VIC_REGS, CIA2_PORTS];
+
+/**
+ * The live view's memory. The registers and ports come with each status; the pointers and the
+ * data are read after each status with `readVic` (T-121), as the VIC-II sees them: the character
+ * ROM at $1000-$1FFF in banks 0 and 2, the RAM under I/O and the ROMs in bank 3. One read at a
+ * time; a status that arrives during a read starts another when it ends.
+ */
+function useLiveMemory(client: MachineClient | null, status: MachineStatus | null) {
+  useWatch(LIVE_RANGES);
   const vic = bytesAt(status, VIC_REGS.addr, VIC_REGS.length)?.bytes ?? null;
   const cia = bytesAt(status, CIA2_PORTS.addr, CIA2_PORTS.length)?.bytes ?? null;
   const mem = vic && cia ? videoMemory(vic[0x18]!, cia[0]!, cia[2]!) : null;
-  const pointers = mem ? (bytesAt(status, mem.pointers, 8)?.bytes ?? null) : null;
-  const sprites = vic && mem ? liveSprites(vic, pointers, mem) : null;
 
-  // Memoised by value: a new array would send `watch` again with every status.
-  const key = [mem?.pointers, ...(sprites ?? []).map((s) => s.dataAddr)].join(',');
-  const ranges = useMemo<MemoryRange[]>(() => {
-    const [ptrs, ...data] = key.split(',').map((s) => (s === '' ? null : Number(s)));
-    const r: MemoryRange[] = [VIC_REGS, CIA2_PORTS];
-    if (ptrs != null) r.push({ addr: ptrs, length: 8 });
-    for (const a of new Set(data)) if (a != null) r.push({ addr: a, length: 64 });
-    return r;
-  }, [key]);
-  useWatch(ranges);
+  const [read, setRead] = useState<SpriteMemory | null>(null);
+  const busy = useRef(false);
+  const again = useRef<(() => void) | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const bank = mem?.bank ?? null;
+  const at = mem?.pointers ?? null;
+  useEffect(() => {
+    if (!client || bank === null || at === null) return;
+    const run = () => {
+      busy.current = true;
+      readSpriteMemory({ bank, screen: at - 0x3f8, pointers: at }, (addr, length) =>
+        client.call({ op: 'readVic', addr, length }),
+      )
+        .then((r) => {
+          if (mounted.current) setRead(r);
+        })
+        .catch(() => {})
+        .finally(() => {
+          busy.current = false;
+          const next = again.current;
+          again.current = null;
+          if (next && mounted.current) next();
+        });
+    };
+    if (busy.current) again.current = run;
+    else run();
+  }, [client, status, bank, at]);
 
+  const current = read && mem && read.at === mem.pointers ? read : null;
+  const sprites = vic && mem ? liveSprites(vic, current?.pointers ?? null, mem) : null;
   const data = (s: LiveSprite) =>
-    s.dataAddr === null ? null : (bytesAt(status, s.dataAddr, SPRITE_BYTES)?.bytes ?? null);
+    s.dataAddr === null ? null : (current?.data.get(s.dataAddr) ?? null);
   return { vic, mem, sprites, data };
 }
 
+/** Why a sprite in the character-ROM window does not show the program's bytes (T-121). */
+const CHAR_ROM_NOTE =
+  'ROM: the VIC-II reads $1000-$1FFF of this bank from the character ROM, not from RAM. ' +
+  'The picture shows the ROM’s bytes, as the screen does; the bytes your program stored there ' +
+  'are not shown. Put sprite data outside $1000-$1FFF (and $9000-$9FFF) to see it.';
+
 function MachineView({
   head,
+  client,
   status,
   onEdit,
 }: {
   head: ReactNode;
+  client: MachineClient | null;
   status: MachineStatus | null;
   onEdit: (s: LiveSprite, bytes: number[], colours: SpriteDrawing['colours']) => void;
 }) {
-  const { vic, mem, sprites, data } = useLiveMemory(status);
+  const { vic, mem, sprites, data } = useLiveMemory(client, status);
   if (!vic || !mem || !sprites) {
     return (
       <div className="spritehead">
@@ -456,7 +500,7 @@ function MachineView({
                   className="livepic"
                   disabled={!bytes}
                   aria-label={`Edit a copy of sprite ${s.n}`}
-                  title={`Edit a copy of sprite ${s.n}'s picture in a new drawing${s.charRom ? '. The VIC-II reads this address from the character ROM, not the RAM shown here.' : ''}`}
+                  title={`Edit a copy of sprite ${s.n}'s picture in a new drawing${s.charRom ? `. ${CHAR_ROM_NOTE}` : ''}`}
                   onClick={() =>
                     bytes && onEdit(s, Array.from(bytes), [background, mc0, s.colour, mc1])
                   }
@@ -492,9 +536,17 @@ function MachineView({
               <div className="livetext" title="$D000+2n, the 9th bit in $D010; $D001+2n">
                 X {s.x} · Y {s.y}
               </div>
-              <div className="livetext" title="Pointer × 64 = the data's address">
+              <div
+                className="livetext"
+                title={`Pointer × 64 = the data's address${s.charRom ? `. ${CHAR_ROM_NOTE}` : ''}`}
+              >
                 {s.pointer === null ? '…' : `$${hex2(s.pointer)} → ${dollar(s.dataAddr!)}`}
-                {s.charRom && <span className="warn"> ROM</span>}
+                {s.charRom && (
+                  <span className="warn" data-testid={`live-sprite-${s.n}-rom`}>
+                    {' '}
+                    ROM
+                  </span>
+                )}
               </div>
             </div>
           );

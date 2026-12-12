@@ -465,16 +465,19 @@ in jsdom with a fake status). What the next tool author needs to know:
   five tabs already wrapped to a second row while the tool was open, so the strip jumped.
   `ToolBar` suits one small control (Memory's address). Give each view's controls a fixed place
   and check in the browser smoke that nothing scrolls (`scripts/smoke-sprites.mjs`, `fits`).
-- Memory that depends on memory (registers → sprite pointers → sprite data): one `useWatch` with
-  every range, memoised on a string of the addresses so a status does not re-send `watch`. Each
-  step arrives one status later; a test or smoke check must wait for it. Ask for nothing in views
-  that do not show the machine (the sprite editor's Draw and Bytes views watch nothing).
+- Memory that depends on memory (registers → addresses → data): watch the fixed ranges with
+  `useWatch`, and read the rest with a command after each status, one call at a time (a status
+  that arrives during a read starts one more when it ends). The sprite editor's live view
+  (`readSpriteMemory` in `sprites/model.ts`, T-121) watches $D000-$D02E and $DD00-$DD02 and reads
+  the pointers and then the data with `readVic`. A test or smoke check must wait for the read.
+  Ask for nothing in views that do not show the machine (the sprite editor's Draw and Bytes
+  views watch nothing).
 - `m.read` (what the worker watches) is the CPU's view, without side effects. Where the VIC-II
   sees something else (the character ROM at $1000-$1FFF in banks 0 and 2, RAM under I/O and the
-  ROMs) either say so in the view (the sprite editor, T-121) or read it with the `readVic`
-  command (T-075: `Machine.readVic`, RAM plus the character ROM at $1000 and $9000, as chips'
-  `mem_vic` maps it), as the character-set editor does after each status while its live view is
-  open.
+  ROMs) a view of what the screen shows reads with the `readVic` command (T-075:
+  `Machine.readVic`, RAM plus the character ROM at $1000 and $9000, as chips' `mem_vic` maps
+  it), as both live views do, and says so where the learner's bytes are not what they see (the
+  sprite editor's "ROM" mark).
 - The C64's 16 colours as CSS: `C64_COLOURS` in `shared/colours.ts`, checked against the
   emulator's `palette()`.
 - Insert text at the editor's cursor: `insertAtCursor(text)` (`src/ui/editor/insert.ts`) returns
