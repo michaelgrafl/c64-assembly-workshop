@@ -8,6 +8,7 @@ import { nodeRunner } from '../checks/runner-node';
 import { loadCourse } from './content';
 import { checkExercise, checkSolution, measurePredictions } from './exercise';
 import { EXERCISE_STEPS } from './lesson';
+import { answerText, checkAnswer } from './questions';
 
 let runner: ProgramRunner;
 beforeAll(async () => {
@@ -53,6 +54,16 @@ describe('content', () => {
         });
       }
     }
+
+    it('questions: has a review bank, and every shown answer counts as right', () => {
+      expect(lesson.review.length, `${lesson.dir} needs review questions`).toBeGreaterThanOrEqual(
+        3,
+      );
+      const questions = [...Object.values(lesson.quiz).flat(), ...lesson.review];
+      for (const q of questions) {
+        expect(checkAnswer(q, answerText(q)), `question ${q.id}`).toBe(true);
+      }
+    });
 
     if (lesson.predictions.length) {
       it('predictions: every answer matches the machine', () => {

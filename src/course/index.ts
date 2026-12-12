@@ -26,3 +26,12 @@ export {
   type CheckRequest,
   type CheckResponse,
 } from './check-service';
+export {
+  NOTATIONS,
+  answerText,
+  checkAnswer,
+  readNumber,
+  type Answer,
+  type Notation,
+  type Question,
+} from './questions';

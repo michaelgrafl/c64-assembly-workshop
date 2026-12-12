@@ -97,12 +97,40 @@ exercises:
         text: >-
           A label must be spelt the same where it is defined (`loop:`) and where it is used
           (`bne loop`), including upper and lower case.
+
+quiz:
+  recall:
+    - id: cpx-40
+      question: >-
+        A loop ends with `cpx #40` and `bne loop`. X has just reached 40. Does `bne` jump back?
+      choices: [yes, no]
+      answer: no
+      explain: >-
+        `cpx #40` with X = 40 finds them equal and sets Z. `bne` only jumps while Z is clear.
+    - id: row-1
+      question: At which address does row 1 of the screen start?
+      answer: $0428
+
+review:
+  - id: indexed
+    question: X holds 3. Which address does `sta $0400,x` store to?
+    answer: $0403
+  - id: row-24
+    question: At which address does the bottom row of the screen (row 24) start?
+    answer: $07c0
+  - id: x-after-40
+    question: >-
+      A loop starts with `ldx #0` and ends with `inx`, `cpx #40`, `bne loop`. What is X after the
+      loop?
+    answer: 40
+  - id: passes
+    question: How many times does the body of that loop run?
+    answer: 40
 ---
 
 ## Recall
 
-`cpx #40` compares X with 40 and sets the Z flag when they are equal. `bne` branches only while
-Z is clear. So in a loop ending in `cpx #40` / `bne loop`, what happens when X reaches 40?
+From lesson 2.2: how a loop that counts up decides to stop.
 
 ## Learn
 

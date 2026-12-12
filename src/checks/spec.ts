@@ -1,7 +1,8 @@
 // Check specifications: the types, and parsing them from lesson data (YAML) with strict validation.
 // The meaning of each kind is documented in docs/lesson-format.md.
 import { MNEMONICS, type Mnemonic } from '../assembler';
-import { parseNumber } from './format';
+import { encodeChar } from '../assembler/encoding';
+import { SCREEN_END, SCREEN_START, parseNumber } from './format';
 import {
   suggest,
   Issues,
@@ -42,7 +43,13 @@ export type Condition =
   | { kind: 'memory'; range: Range; equals: number | number[]; mask?: number }
   | { kind: 'unchanged'; range: Range; except: Range[]; mask?: number }
   | { kind: 'register'; register: Register; equals: number }
-  | { kind: 'flag'; flag: Flag; set: boolean };
+  | { kind: 'flag'; flag: Flag; set: boolean }
+  /** Screen memory from `at` holds `text` (screen codes, as `.enc "screen"` encodes it). */
+  | { kind: 'text'; at: number; text: string; codes: number[] }
+  /** Between `min` and `max` bytes in `range` hold a value in `values` (after `mask`). */
+  | { kind: 'count'; range: Range; values: Range; min?: number; max?: number; mask?: number }
+  /** Every cell of screen memory in `range` that does not hold `blank` has colour `colour`. */
+  | { kind: 'ink'; range: Range; colour: number; blank: number };
 
 export type CheckBody =
   | Condition
@@ -72,8 +79,19 @@ export const CHECK_KINDS: readonly CheckKind[] = [
   'uses',
   'avoids',
   'within',
+  'text',
+  'count',
+  'ink',
 ];
-const CONDITION_KINDS = ['memory', 'unchanged', 'register', 'flag'] as const;
+const CONDITION_KINDS = [
+  'memory',
+  'unchanged',
+  'register',
+  'flag',
+  'text',
+  'count',
+  'ink',
+] as const;
 
 /** How a program is run for its checks. See docs/lesson-format.md, "How a program is run". */
 export interface RunOptions {
@@ -152,6 +170,9 @@ function parseCondition(
     unchanged: { required: ['range'], optional: ['except', 'mask'] },
     register: { required: ['register', 'equals'] },
     flag: { required: ['flag', 'set'] },
+    text: { required: ['at', 'equals'] },
+    count: { required: ['range', 'values'], optional: ['min', 'max', 'mask'] },
+    ink: { required: ['range', 'equals'], optional: ['blank'] },
   };
   const keys = keysFor[kind];
   record(v, path, issues, {
@@ -205,7 +226,76 @@ function parseCondition(
       if (flag === null || set === null) return null;
       return { kind, flag, set };
     }
+    case 'text': {
+      const at = int(v.at, join(path, 'at'), issues, 0, 0xffff);
+      const text = str(v.equals, join(path, 'equals'), issues);
+      if (at === null || text === null) return null;
+      const codes = screenCodes(text, join(path, 'equals'), issues);
+      if (codes === null) return null;
+      if (at + codes.length - 1 > 0xffff) {
+        issues.add(join(path, 'equals'), 'runs past $FFFF');
+        return null;
+      }
+      return { kind, at, text, codes };
+    }
+    case 'count': {
+      const range = parseRange(v.range, join(path, 'range'), issues);
+      const values = parseRange(v.values, join(path, 'values'), issues);
+      if (values && values.end > 0xff) {
+        issues.add(join(path, 'values'), 'must be a byte ($00-$FF) or a range of bytes');
+      }
+      const min =
+        v.min === undefined ? undefined : int(v.min, join(path, 'min'), issues, 0, 0x10000);
+      const max =
+        v.max === undefined ? undefined : int(v.max, join(path, 'max'), issues, 0, 0x10000);
+      if (min === undefined && max === undefined) issues.add(path, 'count needs min, max or both');
+      if (min != null && max != null && min > max) issues.add(path, 'min is larger than max');
+      if (issues.list.length > before || !range || !values) return null;
+      return {
+        kind,
+        range,
+        values,
+        ...(min != null ? { min } : {}),
+        ...(max != null ? { max } : {}),
+        ...(mask != null ? { mask } : {}),
+      };
+    }
+    case 'ink': {
+      const range = parseRange(v.range, join(path, 'range'), issues);
+      if (range && (range.start < SCREEN_START || range.end > SCREEN_END)) {
+        issues.add(join(path, 'range'), 'must be inside screen memory ($0400-$07E7)');
+      }
+      const colour = int(v.equals, join(path, 'equals'), issues, 0, 15);
+      const blank = v.blank === undefined ? 0x20 : byte(v.blank, join(path, 'blank'), issues);
+      if (issues.list.length > before || !range || colour === null || blank === null) return null;
+      return { kind, range, colour, blank };
+    }
   }
+}
+
+/**
+ * Screen codes of check text, encoded like `.text` after `.enc "screen"` (docs/assembler.md, "Text
+ * and encodings"): lower-case letters are the capitals the C64 shows. Capitals are rejected, as they
+ * would be graphics characters.
+ */
+function screenCodes(text: string, path: string, issues: Issues): number[] | null {
+  if (/[A-Z]/.test(text)) {
+    issues.add(
+      path,
+      `write letters in lower case ("${text.toLowerCase()}"): as with .text under .enc "screen", lower-case letters are the capitals the C64 shows`,
+    );
+    return null;
+  }
+  const codes: number[] = [];
+  for (const ch of text) {
+    const c = encodeChar(ch, 'screen');
+    if (c === null) {
+      issues.add(path, `"${ch}" has no screen code; check such cells with a memory check`);
+      return null;
+    }
+    codes.push(c);
+  }
+  return codes;
 }
 
 /** Parse one check from lesson data. Reports every problem to `issues`; returns null if any. */
@@ -229,6 +319,9 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
     case 'unchanged':
     case 'register':
     case 'flag':
+    case 'text':
+    case 'count':
+    case 'ink':
       body = parseCondition(v, kind, path, issues, base);
       break;
     case 'assembles':

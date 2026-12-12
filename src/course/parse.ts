@@ -19,6 +19,7 @@ import {
   type Flag,
 } from '../checks';
 import { DIAGNOSTIC_CODES } from './diagnostic-codes';
+import { parseQuestions, type Question } from './questions';
 import {
   EXERCISE_STEPS,
   STEPS,
@@ -359,13 +360,42 @@ function parseFront(
   issues: Issues,
 ): Parsed | null {
   const r = record(front, '', issues, {
-    required: ['title', 'exercises'],
-    optional: ['predictions'],
+    required: ['title'],
+    optional: ['exercises', 'predictions', 'quiz', 'review'],
   });
   if (!r) return null;
   const title = str(r.title, 'title', issues);
+  const present = new Set(sections.map((s) => s.step));
+
+  // Questions: the quiz (by step) and the review bank. Ids are unique across both.
+  const ids = new Set<string>();
+  const quiz: Lesson['quiz'] = {};
+  if (r.quiz !== undefined) {
+    const q = record(r.quiz, 'quiz', issues, { optional: STEPS });
+    for (const step of STEPS) {
+      if (q?.[step] === undefined) continue;
+      if (!present.has(step)) {
+        issues.add(
+          join('quiz', step),
+          `there is no "## ${STEP_TITLES[step]}" section to ask it in`,
+        );
+      }
+      quiz[step] = parseQuestions(q[step], join('quiz', step), issues, ids);
+    }
+    if (q && Object.keys(q).length === 0)
+      issues.add('quiz', 'needs questions for at least one step');
+  }
+  const review: Question[] =
+    r.review === undefined ? [] : parseQuestions(r.review, 'review', issues, ids);
+
   const exercises: Lesson['exercises'] = {};
-  const ex = record(r.exercises, 'exercises', issues, { optional: EXERCISE_STEPS });
+  if (r.exercises === undefined && r.quiz === undefined) {
+    issues.add('exercises', 'missing (only a lesson with a quiz can do without exercises)');
+  }
+  const ex =
+    r.exercises === undefined
+      ? null
+      : record(r.exercises, 'exercises', issues, { optional: EXERCISE_STEPS });
   if (ex) {
     const runRaw = isRecord(ex.run) ? ex.run : null;
     const runStarter =
@@ -384,12 +414,11 @@ function parseFront(
     r.predictions === undefined ? [] : parsePredictions(r.predictions, 'predictions', issues);
 
   // Sections and exercises must match up.
-  const present = new Set(sections.map((s) => s.step));
   for (const step of EXERCISE_STEPS) {
     if (ex?.[step] !== undefined && !present.has(step)) {
       issues.add(join('exercises', step), `has no "## ${STEP_TITLES[step]}" section in the text`);
     }
-    if (present.has(step) && ex && ex[step] === undefined) {
+    if (present.has(step) && ex?.[step] === undefined) {
       issues.add(
         `## ${STEP_TITLES[step]}`,
         `section has no exercise (exercises.${step} in the front matter)`,
@@ -402,9 +431,9 @@ function parseFront(
   if (present.has('predict') && predictions.length === 0 && r.predictions === undefined) {
     issues.add('## Predict', 'section has no predictions (predictions in the front matter)');
   }
-  if (r.predictions !== undefined && ex && ex.run === undefined) {
+  if (r.predictions !== undefined && ex?.run === undefined) {
     issues.add('predictions', 'are measured on the Run exercise, but there is none');
   }
   if (!title) return null;
-  return { title, sections, exercises, predictions, files };
+  return { title, sections, exercises, predictions, quiz, review, files };
 }

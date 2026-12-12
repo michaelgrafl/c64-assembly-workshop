@@ -103,12 +103,38 @@ exercises:
       - diagnostic: undefined-symbol
         text: >-
           Check the label after `bne`: it must match `colour:` exactly, including the spelling.
+
+quiz:
+  recall:
+    - id: x-at-end
+      question: >-
+        In lesson 2.3, X counted up from 0 with `inx`, and `cpx #40` decided when to stop. What
+        was X when the loop ended?
+      answer: $28
+      explain: 40, which is `$28`. The last cell was written with X = `$27`.
+
+review:
+  - id: dex-z
+    question: X holds 1. After `dex`, which flag is set?
+    choices: [Z, N, C]
+    answer: Z
+  - id: countdown-x
+    question: '`ldx #40`, then a loop ending in `dex`, `bne loop`. Which values of X does the loop body see?'
+    choices: [40 down to 1, 39 down to 0, 40 down to 0]
+    answer: 40 down to 1
+  - id: base-minus-one
+    question: >-
+      A loop counts X from 40 down to 1 and must fill `$0400`–`$0427`. Which address goes in
+      `sta …,x`?
+    answer: $03ff
+  - id: dex-ff
+    question: X holds 0. What does X hold after `dex`?
+    answer: $ff
 ---
 
 ## Recall
 
-In lesson 2.3, X counted up with `inx`, and `cpx #40` decided when to stop. What was X when the
-loop ended?
+From lesson 2.3.
 
 ## Learn
 
