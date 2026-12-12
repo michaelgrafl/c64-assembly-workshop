@@ -75,6 +75,19 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
+/**
+ * Sets `--ed-gutters` on the editor to the gutters' width, so the paused note can fit what is left
+ * of the editor's visible width beside them (T-024).
+ */
+const gutterWidth = EditorView.updateListener.of((u) => {
+  if (!u.geometryChanged && !u.docChanged) return;
+  u.view.requestMeasure({
+    key: 'ed-gutters',
+    read: (v) => v.dom.querySelector<HTMLElement>('.cm-gutters')?.offsetWidth ?? 0,
+    write: (w, v) => v.dom.style.setProperty('--ed-gutters', `${w}px`),
+  });
+});
+
 interface Callbacks {
   onChange: (file: string, text: string) => void;
   onRun: () => void;
@@ -110,6 +123,7 @@ function editorExtensions(cb: { current: Callbacks }): Extension[] {
     EditorView.updateListener.of((u) => {
       if (u.docChanged) cb.current.onChange(cb.current.file, u.state.doc.toString());
     }),
+    gutterWidth,
     theme,
   ];
 }

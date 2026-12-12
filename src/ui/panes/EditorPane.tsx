@@ -182,7 +182,7 @@ export function EditorPane(props: Props) {
 
   return (
     <section className="pane" aria-label="Editor">
-      <div className="tabs" role="tablist" aria-label="Files">
+      <div className="tabs edhead" role="tablist" aria-label="Files">
         {Object.keys(project.files).map((f) => (
           <span key={f} className={f === file ? 'on' : undefined}>
             <button
@@ -251,31 +251,35 @@ export function EditorPane(props: Props) {
             ❚❚ {props.debug.pausedAt}
           </span>
         )}
-        <button type="button" className="btn" onClick={props.onResetToStarter}>
-          ⟲ Reset to starter
-        </button>
-        <button
-          type="button"
-          className="btn pri"
-          onClick={props.onAssembleRun}
-          disabled={!props.canRun}
-          title="Assemble all files and run the program on the C64 (Ctrl+Enter)"
-        >
-          ▶ Assemble &amp; run <small>Ctrl+↵</small>
-        </button>
-        {/* After the main button: while paused the header overflows (T-024), and this goes first. */}
-        {props.onAssembleStep && (
+        {/* In a narrow pane the buttons get a row of their own, paused or not (T-024). */}
+        <div className="edacts">
+          <button type="button" className="btn" onClick={props.onResetToStarter}>
+            {/* "to starter" is hidden from sight in a narrow pane, but stays in the button's name. */}
+            ⟲ Reset<span className="edlong"> to starter</span>
+          </button>
           <button
             type="button"
-            className="btn"
-            onClick={props.onAssembleStep}
+            className="btn pri"
+            onClick={props.onAssembleRun}
             disabled={!props.canRun}
-            aria-label="Assemble & step"
-            title="Assemble & step: start the program paused on its first instruction, then use Step on the C64"
+            title="Assemble all files and run the program on the C64 (Ctrl+Enter)"
           >
-            ❚▶ Step
+            ▶ Assemble &amp; run <small>Ctrl+↵</small>
           </button>
-        )}
+          {/* After the main button: when the actions wrap, this is the first to go to the next row. */}
+          {props.onAssembleStep && (
+            <button
+              type="button"
+              className="btn"
+              onClick={props.onAssembleStep}
+              disabled={!props.canRun}
+              aria-label="Assemble & step"
+              title="Assemble & step: start the program paused on its first instruction, then use Step on the C64"
+            >
+              ❚▶ Step
+            </button>
+          )}
+        </div>
       </div>
       {props.debug && <DebugBar d={props.debug} onAssembleStep={props.onAssembleStep} />}
       <CodeEditor
