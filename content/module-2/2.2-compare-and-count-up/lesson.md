@@ -164,7 +164,10 @@ the flag is called carry.
 - `bcc` jumps if C is clear: the register was **less than** the value.
 - `bcs` jumps if C is set: the register was **greater than or equal to** it.
 
-Together with `beq` and `bne` (equal, not equal) that covers every comparison.
+Together with `beq` and `bne` (equal, not equal) you can test for less than, greater or equal,
+equal and not equal, each with one branch. "Greater than" has no branch of its own: it is "greater
+or equal, and not equal", which takes two branches, or compare with the next value up instead
+(X > 5 is the same as X ≥ 6).
 
 ### Counting up
 

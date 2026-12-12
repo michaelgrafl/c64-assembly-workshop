@@ -118,7 +118,7 @@ describe('CoursePane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show a hint (3)' }));
     expect(screen.getByText(/Your loop body runs 40 times/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Another hint (2 left)' }));
-    expect(screen.getByText(/Which cell is \$D800 \+ 40/)).toBeTruthy();
+    expect(screen.getByText(/The first pass uses X = 40/)).toBeTruthy();
     expect(screen.queryByText(/Your loop body runs 40 times/)).toBeNull(); // compact: latest only
     expect(screen.getByText(/after 3 attempts \(1 so far\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Hints' }));

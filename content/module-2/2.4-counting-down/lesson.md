@@ -95,11 +95,11 @@ exercises:
           program stored to are highlighted. Where do they start and end?
       - check: rest
         text: >-
-          The first pass uses X = 40. Which cell is $D800 + 40? (40 is $28.)
+          The first pass uses X = 40. Which cell is `$D800` + 40? (40 is `$28`.)
       - text: >-
-          The colour loop covers X = 40 … 1 where the row needs 39 … 0. You can shift it by one in
-          two ways: change the numbers X starts and stops at, or change the base address in `sta`
-          the way the program you ran earlier in this lesson does.
+          The colour loop covers X = 40 … 1 where the row needs 39 … 0. A loop that ends with
+          `dex` and `bne` never runs its body with X = 0, so shift the base address in `sta`
+          instead, the way the program you ran earlier in this lesson does.
       - diagnostic: undefined-symbol
         text: >-
           Check the label after `bne`: it must match `colour:` exactly, including the spelling.
@@ -115,7 +115,7 @@ quiz:
 
 review:
   - id: dex-z
-    question: X holds 1. After `dex`, which flag is set?
+    question: X holds 1. Which flag does `dex` set here?
     choices: [Z, N, C]
     answer: Z
   - id: countdown-x
@@ -144,7 +144,7 @@ round until X reaches 0.
 
 The catch: the loop body never runs with X = 0. Starting at 40, it runs for X = 40, 39, … 1.
 That is why the program in the editor stores to `$03ff,x`, one cell before the screen: with X = 1 it
-writes $0400, and with X = 40 it writes $0427.
+writes `$0400`, and with X = 40 it writes `$0427`.
 
 ## Predict
 
@@ -166,10 +166,10 @@ Change one number so only the left half of the top row (20 cells) is filled.
 ## Make
 
 This program fills the top row with balls and then tries to colour it white, counting down. Two
-cells come out wrong. Run it, find out which, and fix it.
+cells come out wrong. Run it, find out which, and fix it. Colour RAM starts at `$D800`, and white
+is colour `$01`.
 
-You will see only one of them on the screen. The other is in a cell that holds a space, and a
+You will see only one of the two on the screen: the other is in a cell that holds a space, and a
 space looks the same in every colour. To find both, put a breakpoint on `rts`, press **Assemble &
 run**, and look at `$D800` in the memory view: the bytes the program stored to are highlighted.
-Colour RAM starts at `$D800`, and white is colour `$01`. The check messages also name the cells
-that are wrong.
+The check messages also name the cells that are wrong.

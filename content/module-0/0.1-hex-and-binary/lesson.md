@@ -108,7 +108,8 @@ Binary shows every bit but is long to write. Decimal is short but hides the bits
 (hex) is the compromise everyone uses on the C64: base 16, with the digits 0–9 and then A–F for
 10–15.
 
-One hex digit stands for exactly four bits, so a byte is always two hex digits:
+One hex digit stands for exactly four bits, half a byte, which is called a **nibble**. So a byte is
+always two hex digits:
 
 | Bits | Hex | Bits | Hex |
 | ---- | --- | ---- | --- |

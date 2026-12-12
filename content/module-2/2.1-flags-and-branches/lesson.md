@@ -131,7 +131,7 @@ review:
     choices: [zero, negative, larger than 255]
     answer: zero
   - id: n-meaning
-    question: The N flag is a copy of which bit of the result?
+    question: The N flag is a copy of which bit of the result? (a number from 0 to 7)
     answer: 7
   - id: sta-flags
     question: Which flags does `sta` change?

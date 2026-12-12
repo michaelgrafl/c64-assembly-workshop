@@ -179,6 +179,11 @@ The two are separate: storing a character leaves its colour alone, and storing a
 the character alone. After the C64 starts, every cell is light blue (14), the colour BASIC
 writes with.
 
+(That holds for this C64, which has the last KERNAL revision, 901227-03: when it clears the screen,
+it fills colour RAM with the text colour. Revision 2 filled it with the background colour instead,
+so on those machines a character stored in screen memory stayed invisible until its colour was
+set. [C64-Wiki (German), KERNAL, "Unterschiedliche Revisionen"](https://www.c64-wiki.de/wiki/KERNAL).)
+
 ### Only four bits again
 
 Colour RAM is a chip of its own and stores only four bits per cell, the colour number. The upper

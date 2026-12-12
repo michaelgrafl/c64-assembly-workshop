@@ -145,9 +145,6 @@ review:
   - id: rts
     question: Which instruction ends a program and returns to BASIC?
     answer: rts
-  - id: screen-start
-    question: At which address does screen memory start?
-    answer: $0400
   - id: free-ram
     question: Which 4 KB block of RAM does BASIC leave free for your programs? (its first address)
     answer: $c000
@@ -173,16 +170,19 @@ Not every address is ordinary memory. Some reach ROM, which holds programs built
 (BASIC and the KERNAL, the operating system), and some reach the chips for video, sound and input.
 The main areas, as BASIC leaves them after switching on:
 
-| Addresses       | What is there                                                                  |
-| --------------- | ------------------------------------------------------------------------------ |
-| `$0000`–`$00FF` | Zero page: memory the CPU reaches fastest (lesson 1.2)                         |
-| `$0100`–`$01FF` | The stack (module 4)                                                           |
-| `$0400`–`$07E7` | Screen memory: 1000 bytes, one per character on screen (lesson 1.3)            |
-| `$0801`–        | BASIC programs, and your program at `$0810`                                    |
-| `$A000`–`$BFFF` | BASIC ROM                                                                      |
-| `$C000`–`$CFFF` | 4 KB of RAM that BASIC does not use: free for your programs                    |
-| `$D000`–`$DFFF` | The chips: video (VIC-II, `$D000`), sound (SID, `$D400`), colour RAM (`$D800`) |
-| `$E000`–`$FFFF` | KERNAL ROM                                                                     |
+| Addresses       | What is there                                      |
+| --------------- | -------------------------------------------------- |
+| `$0000`–`$00FF` | Zero page: the CPU reaches it fastest (lesson 1.2) |
+| `$0100`–`$01FF` | The stack (module 4)                               |
+| `$0400`–`$07E7` | Screen memory, one byte per character (lesson 1.3) |
+| `$0801`–`$9FFF` | BASIC programs; your program starts at `$0810`     |
+| `$A000`–`$BFFF` | BASIC ROM                                          |
+| `$C000`–`$CFFF` | 4 KB of RAM that BASIC leaves free for you         |
+| `$D000`–`$DFFF` | The chips: video, sound, colour RAM                |
+| `$E000`–`$FFFF` | KERNAL ROM                                         |
+
+In the chip area, the video chip (VIC-II) starts at `$D000`, the sound chip (SID) at `$D400`, and
+colour RAM at `$D800`.
 
 Sources: [C64-Wiki, Memory Map](https://www.c64-wiki.com/wiki/Memory_Map) and
 [sta.c64.org, C64 memory map](https://sta.c64.org/cbm64mem.html).

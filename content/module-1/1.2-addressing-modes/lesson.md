@@ -145,11 +145,11 @@ From lesson 1.1.
 The same instruction can get its byte from different places. Where it gets the byte from is
 called its **addressing mode**, and the assembler sees it from how you write the operand:
 
-| Mode      | Example     | A gets                     | Bytes | Cycles |
-| --------- | ----------- | -------------------------- | ----- | ------ |
-| Immediate | `lda #$05`  | the number `$05`           | 2     | 2      |
-| Absolute  | `lda $c000` | the byte stored at `$C000` | 3     | 4      |
-| Zero page | `lda $fb`   | the byte stored at `$00FB` | 2     | 3      |
+| Mode      | Example     | A gets          | Bytes | Cycles |
+| --------- | ----------- | --------------- | ----- | ------ |
+| Immediate | `lda #$05`  | `$05` itself    | 2     | 2      |
+| Absolute  | `lda $c000` | byte at `$C000` | 3     | 4      |
+| Zero page | `lda $fb`   | byte at `$00FB` | 2     | 3      |
 
 Byte and cycle counts: [masswerk, 6502 instruction set](https://www.masswerk.at/6502/6502_instruction_set.html).
 A cycle is one tick of the CPU's clock; the C64 runs about a million of them per second.
