@@ -1,7 +1,7 @@
 ---
 id: T-030
 title: Lesson text that needs the debugger before it exists
-status: review
+status: done
 depends: [T-006]
 decisions: [ADR-0003]
 ---
@@ -68,3 +68,6 @@ The lessons avoid relying on the paused C64 picture (T-022) and on check message
 
 New tickets: T-040 (reach a late loop pass without pressing ▶ dozens of times), T-041 (launch
 paused at the first instruction / at the return; "Run to my code" after the program returned).
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 981 tests pass, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.

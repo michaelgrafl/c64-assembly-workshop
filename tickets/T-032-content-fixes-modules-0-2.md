@@ -1,7 +1,7 @@
 ---
 id: T-032
 title: Content fixes for modules 0–2 from the first walk-through
-status: review
+status: done
 depends: [T-010]
 decisions: [ADR-0003]
 ---
@@ -88,3 +88,6 @@ first pass uses X = 40" instead).
 Verified: `npm test` (856 passed, 125 skipped: no local 64tass), `npm run build`, `lint`,
 `typecheck`, `format:check`, `npm run test:browser`, and `node scripts/walk-lessons.mjs <dir>`
 completes all 13 lessons with 0 notes.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 981 tests pass, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.

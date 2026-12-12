@@ -1,7 +1,7 @@
 ---
 id: T-031
 title: Register predictions talk about the register boxes, which show BASIC's values
-status: review
+status: done
 depends: [T-006]
 decisions: []
 ---
@@ -47,3 +47,6 @@ Changed:
 
 Left open: nothing for the lessons. A launch mode that pauses where the program returns would make
 this smoother; filed as part of T-041.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 981 tests pass, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.
