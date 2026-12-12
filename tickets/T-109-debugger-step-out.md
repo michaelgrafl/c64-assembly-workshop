@@ -1,7 +1,7 @@
 ---
 id: T-109
 title: 'Debugger: an "Out" move that runs to the end of the current subroutine'
-status: review
+status: done
 depends: []
 decisions: [ADR-0016]
 ---
@@ -66,3 +66,9 @@ In lesson 4.5's Run program, after Step into the second `jsr plot` and one more 
     1280 px. The full runs are reported in T-076's Log (same branch).
   - Open: lesson text does not use Out yet (out of scope; module 5 on may).
 
+
+### 2026-12-12 orchestrator
+
+Merged to main. On main with T-076, T-109 and the project follow-ups together: 1417 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 24 lessons with 0 notes. Done.

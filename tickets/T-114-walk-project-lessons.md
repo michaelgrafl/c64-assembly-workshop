@@ -1,7 +1,7 @@
 ---
 id: T-114
 title: The lesson walk completes project lessons
-status: review
+status: done
 depends: [T-073]
 decisions: [ADR-0021]
 ---
@@ -63,3 +63,9 @@ Open:
   exactly one extra test run). A project that breaks it is caught by the content tests first.
 - Longer play (a whole game, ADR-0021 "Consequences") is not walked; that would be per-project
   scripted input, for T-084/T-088 to add if they want it.
+
+### 2026-12-12 orchestrator
+
+Merged to main. On main with T-076, T-109 and the project follow-ups together: 1417 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 24 lessons with 0 notes. Done.

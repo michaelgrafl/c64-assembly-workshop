@@ -1,7 +1,7 @@
 ---
 id: T-115
 title: Show any passed milestone's reference solution in a project
-status: review
+status: done
 depends: [T-073]
 decisions: [ADR-0021]
 ---
@@ -53,3 +53,9 @@ Verified:
   walk.
 
 Open: nothing.
+
+### 2026-12-12 orchestrator
+
+Merged to main. On main with T-076, T-109 and the project follow-ups together: 1417 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 24 lessons with 0 notes. Done.

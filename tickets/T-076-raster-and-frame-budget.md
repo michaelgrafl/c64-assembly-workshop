@@ -1,7 +1,7 @@
 ---
 id: T-076
 title: Raster view and frame budget
-status: review
+status: done
 depends: [T-079, T-006]
 decisions: [ADR-0016]
 ---
@@ -99,3 +99,13 @@ The learner sees where on the screen their code runs and how much of a frame it 
     skipped; `npm run typecheck`, `lint`, `format:check` pass; `npm run test:browser` (with
     `npm run build`) passed, 341 checks ok (raster: 200 frames 2021 ms closed, 1821 ms open);
     `node scripts/walk-lessons.mjs` 24 lessons, 0 notes.
+
+### 2026-12-12 orchestrator
+
+Merged to main. On main with T-076, T-109 and the project follow-ups together: 1417 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 24 lessons with 0 notes. Done.
+The orchestrator rebuilt `src/emulator/c64.wasm` with `sh tools/emulator/build.sh` on main: byte
+for byte the committed file. Conflicts with the sprite editor (tool list, tab lists in two tests,
+`docs/architecture.md`, `smoke-browser.mjs`) resolved as unions; tab order Raster, then Sprites.
+Follow-ups: T-124, and T-127 (mention the raster view in module 5's text).

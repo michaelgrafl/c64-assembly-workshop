@@ -1,7 +1,7 @@
 ---
 id: T-116
 title: A project can switch the C64 pane's keys to the joystick
-status: review
+status: done
 depends: [T-066, T-073]
 decisions: [ADR-0021]
 ---
@@ -47,3 +47,9 @@ Verified:
   key note shown (run alone against the build: all 15 checks ok).
 
 Open: nothing.
+
+### 2026-12-12 orchestrator
+
+Merged to main. On main with T-076, T-109 and the project follow-ups together: 1417 tests pass
+with none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and
+the lesson walk completes all 24 lessons with 0 notes. Done.
