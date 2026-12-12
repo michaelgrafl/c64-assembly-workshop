@@ -6,6 +6,8 @@ coverage/
 # C64 ROM images are copyrighted: never commit them (see ADR-0007)
 roms/*
 !roms/README.md
+# screenshots of scripts/walk-lessons.mjs without an out-dir
+/walk/
 # project-local toolchains
 .emsdk/
 .toolchain/

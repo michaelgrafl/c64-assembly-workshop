@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { assemble } from './index.js';
+import { assemble, DIAGNOSTIC_CODES } from './index.js';
 import type { Diagnostic, DiagnosticCode } from './types.js';
 
 interface Case {
@@ -407,5 +407,19 @@ describe('diagnostics are not repeated or cascading', () => {
       't.asm',
     );
     expect(r.diagnostics).toEqual([]);
+  });
+});
+
+describe('DIAGNOSTIC_CODES (T-017)', () => {
+  test('lists each code once, at runtime', () => {
+    expect(DIAGNOSTIC_CODES.length).toBe(30);
+    expect(new Set(DIAGNOSTIC_CODES).size).toBe(DIAGNOSTIC_CODES.length);
+    expect(DIAGNOSTIC_CODES).toContain('branch-out-of-range');
+  });
+
+  test('every code the assembler reports is in the list', () => {
+    const r = assemble({ 'a.asm': '* = $c000\n lda undefined\n bne far\n' }, 'a.asm');
+    expect(r.diagnostics.length).toBeGreaterThan(0);
+    for (const d of r.diagnostics) expect(DIAGNOSTIC_CODES).toContain(d.code);
   });
 });

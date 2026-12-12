@@ -11,7 +11,6 @@ export {
   measurePredictions,
   type Measured,
 } from './exercise';
-export { DIAGNOSTIC_CODES } from './diagnostic-codes';
 export * from './progress';
 export {
   ProgressStore,

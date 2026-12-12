@@ -123,15 +123,15 @@ when the program returned to BASIC, or when its frames ran out.
 | Kind | Keys | Passes when | Example failure detail |
 |---|---|---|---|
 | `assembles` | | No assembler errors (warnings are fine), and code is assembled at the entry address. | `row.asm line 4: …` / `nothing is assembled at $0810, where RUN starts the program; begin your code with * = $0810` |
-| `memory` | `range`, `equals`, `mask`? | Every byte in `range` equals `equals`: one byte for all, or a list with one byte per address. | `39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01` |
-| `unchanged` | `range`, `except`?, `mask`? | No byte in `range`, apart from the `except` range(s), differs from when the program started. | `$D828 (row 1, column 0) changed from $0E to $01` |
+| `memory` | `range`, `equals`, `mask`? | Every byte in `range` equals `equals`: one byte for all, or a list with one byte per address. | `39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)` |
+| `unchanged` | `range`, `except`?, `mask`? | No byte in `range`, apart from the `except` range(s), differs from when the program started. | `$D828 (row 1, column 0) changed from $0E (light blue) to $01 (white)` |
 | `register` | `register` (`a` `x` `y` `sp`), `equals` | The register holds the value. | `X is $27, expected $28` |
 | `flag` | `flag` (`n` `v` `d` `i` `z` `c`), `set` (true/false) | The flag is set or clear. | `Carry flag (C) is set, expected clear` |
 | `returns` | `frames` | The program returned to BASIC within `frames` frames of starting. Needs `stop: return`. | `the program was still running after 3 frames, at $0810 (row.asm line 2)` |
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
 | `uses` | `instruction` | The learner's file contains the instruction (any addressing mode). | `your program never uses dex` |
 | `avoids` | `instruction` | The learner's file does not contain it. | `lines 6 and 12 use inx` |
-| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E, expected $02` |
+| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
 | `ink` | `range`, `equals`, `blank`? | Every cell of screen memory in `range` ($0400–$07E7) that does not hold `blank` (default `$20`, space) has colour `equals` (0–15) in colour RAM. Passes when there are no characters at all, so pair it with a `count` or `text` check. | `1 of 2 characters has the wrong colour; $0401 (row 0, column 1) is $0E (light blue), expected $07 (yellow)` |
@@ -141,6 +141,9 @@ Details:
 - **Masks.** Colour RAM ($D800–$DBFF) and the VIC-II colour registers ($D020–$D02E) store only 4
   bits; the other bits read as garbage or 1s (the emulator reads $D020 as $FE after boot). Checks
   compare only the low 4 bits there. `mask: $ff` compares all 8 bits; any other `mask` works too.
+  When a `memory` or `unchanged` check compares those 4 bits, its messages and requirement name
+  the colour: `$D020 is $0E (light blue), expected $02 (red)`, `$D020 == $02 (red)`. With another
+  mask they show the plain value.
 - **Memory is read as the CPU sees it** at that moment (`Machine.read`): ROM, RAM and I/O as
   currently banked. Screen and colour-RAM addresses are described as `row r, column c`, counting
   from 0 like the X register.

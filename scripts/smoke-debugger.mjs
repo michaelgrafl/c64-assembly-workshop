@@ -9,9 +9,10 @@ const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 
 /**
  * @param {{ browser: import('playwright').Browser, url: string,
- *           check: (ok: boolean, what: string) => void, screenshot: string | null }} o
+ *           check: (ok: boolean, what: string) => void, screenshot: string | null,
+ *           pictureScreenshot?: string | null }} o
  */
-export async function debuggerSmoke({ browser, url, check, screenshot }) {
+export async function debuggerSmoke({ browser, url, check, screenshot, pictureScreenshot }) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     permissions: ['clipboard-read', 'clipboard-write'],
@@ -120,6 +121,11 @@ export async function debuggerSmoke({ browser, url, check, screenshot }) {
   check((await reg('X')) === '$27', `first stop on bne colour, X = ${await reg('X')}`);
   const paused = await page.locator('.cm-paused-line').textContent();
   check(paused.includes('bne colour'), `the paused line is highlighted: "${paused.trim()}"`);
+
+  // T-022: paused mid-frame, the screen shows memory as it is now: the top row the first loop
+  // filled with 40 balls, although the VIC-II's beam may not have redrawn it yet. A caption says
+  // where the beam is, and "Show the beam" shows what the C64 has really drawn, with a marker.
+  await pausedPicture(page, check, pictureScreenshot);
 
   // Run on to the breakpoint until X = 1 (38 more times round the loop).
   for (let i = 0; i < 45 && (await reg('X')) !== '$01'; i++) await press(/^Run$/, 'breakpoint');
@@ -231,4 +237,65 @@ export async function debuggerSmoke({ browser, url, check, screenshot }) {
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await page.close();
+}
+
+/** The paused picture and the beam (T-022), at the first breakpoint stop in lesson 2.4. */
+async function pausedPicture(page, check, pictureScreenshot) {
+  const note = page.getByTestId('paused-picture');
+  const raster = await page.evaluate(() => globalThis.__c64.lastStatus.raster.line);
+  const text = await note.textContent();
+  check(
+    text.includes(`Paused with the beam at line ${raster}`) && text.includes('memory as it is now'),
+    `the caption says where the beam is: "${text}"`,
+  );
+  /** Ink masks of the 40 cells of text row 0 on the canvas (ink: not the most common colour). */
+  const topRowCells = () =>
+    page.evaluate(() => {
+      const c = globalThis.document.querySelector('canvas.scr');
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      // The text area starts 32 pixels from the left and at raster line 51, row 36 (measured).
+      const px = (x, y) => data.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3).join();
+      const counts = new Map();
+      for (let y = 36; y < 236; y++)
+        for (let x = 32; x < 352; x++) counts.set(px(x, y), (counts.get(px(x, y)) ?? 0) + 1);
+      const bg = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+      const cells = [];
+      for (let col = 0; col < 40; col++) {
+        let mask = '';
+        for (let y = 36; y < 44; y++)
+          for (let x = 32 + col * 8; x < 40 + col * 8; x++) mask += px(x, y) === bg ? '.' : '#';
+        cells.push(mask);
+      }
+      return cells;
+    });
+  await page.waitForTimeout(150); // let the frame reach the canvas
+  const now = await topRowCells();
+  check(
+    new Set(now).size === 1 && now[0].includes('#'),
+    'the paused picture shows the 40 balls the program stored in the top row',
+  );
+  if (pictureScreenshot) {
+    await page.screenshot({ path: pictureScreenshot });
+    console.log(`paused picture screenshot saved to ${pictureScreenshot}`);
+  }
+  await page.getByRole('button', { name: 'Show the beam' }).click();
+  await page.getByTestId('beam-line').waitFor();
+  await page.waitForTimeout(150);
+  const beamCells = await topRowCells();
+  // Measured: the first loop stores the balls after the beam has drawn row 0 in this frame, so
+  // the C64 itself does not show them yet (the runs are deterministic).
+  check(
+    !beamCells.includes(now[0]),
+    'the beam picture does not show them yet: row 0 was drawn before the stores',
+  );
+  const beamText = await note.textContent();
+  check(
+    beamText.includes('What the C64 has drawn so far') || beamText.includes('the last picture'),
+    `"Show the beam" shows the beam and says what it means: "${beamText}"`,
+  );
+  const top = await page.getByTestId('beam-line').evaluate((e) => e.style.top);
+  const want = `${(((raster - 15 + 0.5) / 272) * 100).toFixed(2)}`;
+  check(top.startsWith(want.slice(0, 4)), `the beam marker is at raster line ${raster} (${top})`);
+  await page.getByRole('button', { name: 'Show memory now' }).click();
+  await page.getByTestId('beam-line').waitFor({ state: 'detached' });
 }

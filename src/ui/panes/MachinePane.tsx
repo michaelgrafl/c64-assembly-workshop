@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CYCLES_PER_FRAME } from '../../emulator';
+import {
+  CYCLES_PER_FRAME,
+  FIRST_VISIBLE_LINE,
+  LINES_PER_FRAME,
+  SCREEN_HEIGHT,
+} from '../../emulator';
 import type { MachineStatus, MemoryRange } from '../../runtime/protocol';
 import { HISTORY_MAX_MOVES } from '../../runtime/debug';
 import { TraceView } from '../debugger/TraceView';
@@ -7,7 +12,7 @@ import type { DebuggerState } from '../debugger/useDebugger';
 import { bytesAt, hex4, parseAddress } from '../machine/format';
 import { BYTES_PER_ROW, MemoryView } from '../machine/MemoryView';
 import { Registers } from '../machine/Registers';
-import { Screen, type KeyMode } from '../machine/Screen';
+import { Screen, type KeyMode, type ScreenView } from '../machine/Screen';
 import { StackView } from '../machine/StackView';
 import type { MachineState } from '../machine/useMachine';
 import { WatchList, type Watch } from '../machine/WatchList';
@@ -81,6 +86,36 @@ export function lastMoveText(s: MachineStatus | null): string {
   return `last ${what}: ${parts.join(', ')}`;
 }
 
+/**
+ * Paused, where the raster beam is and which picture the screen shows (T-022), or '' while
+ * running. The VIC-II draws the picture line by line; paused mid-frame it has drawn this frame's
+ * lines above the beam and still shows the last frame's below it.
+ */
+export function pausedPictureText(s: MachineStatus | null, view: ScreenView): string {
+  if (!s || s.running || !s.raster) return '';
+  const line = s.raster.line;
+  const row = line - FIRST_VISIBLE_LINE;
+  const where =
+    row < 0
+      ? `line ${line}, above the visible picture`
+      : row >= SCREEN_HEIGHT
+        ? `line ${line}, below the visible picture`
+        : `line ${line} of ${LINES_PER_FRAME}`;
+  if (view === 'now') {
+    return (
+      `Paused with the beam at ${where}. The picture shows memory as it is now; ` +
+      'the C64 draws what changed when its beam gets there.'
+    );
+  }
+  if (row < 0 || row >= SCREEN_HEIGHT) {
+    return `Paused with the beam at ${where}. What you see is the last picture the C64 drew.`;
+  }
+  return (
+    `Paused with the beam at ${where}. What the C64 has drawn so far: ` +
+    'above the line this frame, below it still the last one.'
+  );
+}
+
 interface Props {
   machine: MachineState;
   labels: Record<string, number>;
@@ -95,6 +130,7 @@ export function MachinePane({ machine, labels, debug }: Props) {
   const [memError, setMemError] = useState(false);
   const [watches, setWatches] = useState<Watch[]>(loadWatches);
   const [keyMode, setKeyMode] = useState<KeyMode>('keyboard');
+  const [view, setView] = useState<ScreenView>('now');
 
   useEffect(() => {
     try {
@@ -140,6 +176,14 @@ export function MachinePane({ machine, labels, debug }: Props) {
     if (a !== null) setMemAddr(a & 0xfff0);
   };
 
+  const pictureText = ready ? pausedPictureText(status, view) : '';
+  const rasterRow =
+    status && !running && status.raster ? status.raster.line - FIRST_VISIBLE_LINE : -1;
+  const beamRow =
+    pictureText && view === 'beam' && rasterRow >= 0 && rasterRow < SCREEN_HEIGHT
+      ? rasterRow
+      : null;
+
   const screenLabel =
     phase === 'failed'
       ? 'C64 screen (the emulator could not start)'
@@ -153,13 +197,40 @@ export function MachinePane({ machine, labels, debug }: Props) {
         <span className="pill">PAL · 50 Hz</span>
       </div>
       <div className="c64">
-        <Screen client={ready ? client : null} keyMode={keyMode} label={screenLabel} />
+        <Screen
+          client={ready ? client : null}
+          keyMode={keyMode}
+          label={screenLabel}
+          view={running ? 'now' : view}
+        />
+        {beamRow !== null && (
+          <div
+            className="beam"
+            data-testid="beam-line"
+            style={{ top: `${((beamRow + 0.5) / SCREEN_HEIGHT) * 100}%` }}
+            aria-hidden="true"
+          />
+        )}
         {phase !== 'ready' && (
           <div className={'c64msg' + (phase === 'failed' ? ' bad' : '')} role="alert">
             {phase === 'failed' ? error : 'Starting the C64…'}
           </div>
         )}
       </div>
+      {pictureText && (
+        <div className="beamnote" data-testid="paused-picture">
+          <span>{pictureText}</span>
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={view === 'beam'}
+            title="Switch between the picture drawn from memory as it is now and what the C64's beam has drawn so far"
+            onClick={() => setView(view === 'now' ? 'beam' : 'now')}
+          >
+            {view === 'now' ? 'Show the beam' : 'Show memory now'}
+          </button>
+        </div>
+      )}
       <div className="trans" aria-label="Transport">
         <button
           type="button"

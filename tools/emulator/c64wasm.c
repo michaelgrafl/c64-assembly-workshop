@@ -438,6 +438,34 @@ EXPORT(c64w_framebuffer) uint32_t* c64w_framebuffer(void) {
     }
     return rgba;
 }
+/* The picture as the VIC-II would draw it from memory and registers as they are now (T-022).
+   Paused mid-frame, sys.fb holds this frame's lines above the raster beam and the previous
+   frame's below it, so a store the beam has not reached yet is not visible. This runs the whole
+   machine for one more frame with the CPU held off the bus (RDY low: the 6510 stops at its next
+   read cycle, which at an instruction boundary is the opcode fetch, so it executes nothing),
+   copies the visible area to RGBA in held_rgba, and then puts every byte of sys back. Nothing
+   in ws, written[] or the audio ring changes (the SID's callback is off meanwhile), so cycle count, frame count, write tracking and
+   step-back snapshots are exactly as before the call. The backup uses `snap`, the scratch of
+   c64w_save/c64w_load, which keep nothing in it between calls. */
+static uint32_t held_rgba[392 * 272];
+EXPORT(c64w_held_framebuffer) uint32_t* c64w_held_framebuffer(void) {
+    memcpy(&snap, &sys, offsetof(c64_t, c1530));
+    sys.audio.callback.func = 0;   // no samples from this frame reach the audio ring
+    for (int i = 0; i < M6569_HTOTAL * M6569_VTOTAL; i++) {
+        sys.pins = _c64_tick(&sys, sys.pins | M6502_RDY);
+    }
+    const uint32_t* pal = (const uint32_t*)m6569_palette().ptr;
+    for (int y = 0; y < 272; y++) {
+        const uint8_t* src = sys.fb + y * M6569_FRAMEBUFFER_WIDTH;
+        uint32_t* dst = held_rgba + y * 392;
+        for (int x = 0; x < 392; x++) {
+            dst[x] = pal[src[x] & 0x0F];
+        }
+    }
+    memcpy(&sys, &snap, offsetof(c64_t, c1530));
+    return held_rgba;
+}
+
 EXPORT(c64w_fb_width) int c64w_fb_width(void) { return 392; }
 EXPORT(c64w_fb_height) int c64w_fb_height(void) { return 272; }
 EXPORT(c64w_fb_indexed) uint8_t* c64w_fb_indexed(void) { return sys.fb; }

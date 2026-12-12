@@ -1,7 +1,7 @@
 ---
 id: T-018
 title: Show the learner's program in the assembler summary, not the BASIC stub
-status: todo
+status: review
 depends: [T-007]
 decisions: [ADR-0011, ADR-0012]
 ---
@@ -20,3 +20,17 @@ expectation.
 Lesson 2.3's Run program shows "13 bytes · $0810–$081C"; a unit test covers a program with a stub.
 
 ## Log
+
+### 2026-12-12 (small-fixes agent)
+
+`assemblySummary` (`src/ui/panes/EditorPane.tsx`) counts the bytes of listing lines outside
+`STUB_FILE` and takes the range from their addresses when the program has a stub; programs
+without one (the scratchpad) are counted from the segments as before. No separate note about the
+BASIC line: the summary already ends in "running with RUN", and the mockup shows the plain
+"13 bytes · $0810–$081C".
+
+Verified: `src/ui/panes/assemblySummary.test.ts` (lesson 2.3's `row.asm` behind its stub gives
+"13 bytes · $0810–$081C" while the PRG still starts at $0801; a stub-less program with two
+segments; a lesson file with no code); the browser smoke test now expects
+"13 bytes · $0810–$081C" and passes ("✓ assembled in 1 ms · 13 bytes · $0810–$081C · running with
+RUN").

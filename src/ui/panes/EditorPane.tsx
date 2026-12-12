@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { AssembleResult } from '../../assembler';
+import { STUB_FILE } from '../../checks';
 import type { DebugView } from '../debugger/editorDebug';
 import type { OffSource } from '../debugger/useDebugger';
 import { CodeEditor } from '../editor/CodeEditor';
@@ -87,6 +88,34 @@ function DebugBar({ d }: { d: EditorDebug }) {
   );
 }
 
+/**
+ * Bytes and address range of the learner's own code. A lesson program is assembled behind its
+ * generated BASIC stub (ADR-0011, `STUB_FILE`), whose bytes are left out: lesson 2.3 reads
+ * "13 bytes · $0810–$081C", not the 25 bytes from $0801 of the whole PRG.
+ */
+function ownBytes(result: AssembleResult): { bytes: number; start: number; end: number } {
+  if (!result.listing.some((l) => l.file === STUB_FILE)) {
+    const segs = result.segments;
+    const last = segs.at(-1);
+    if (!last) return { bytes: 0, start: 0, end: -1 };
+    return {
+      bytes: segs.reduce((n, s) => n + s.bytes.length, 0),
+      start: segs[0]!.start,
+      end: last.start + last.bytes.length - 1,
+    };
+  }
+  let bytes = 0;
+  let start = Infinity;
+  let end = -1;
+  for (const l of result.listing) {
+    if (l.file === STUB_FILE || l.address === null || l.bytes.length === 0) continue;
+    bytes += l.bytes.length;
+    start = Math.min(start, l.address);
+    end = Math.max(end, l.address + l.bytes.length - 1);
+  }
+  return bytes ? { bytes, start, end } : { bytes: 0, start: 0, end: -1 };
+}
+
 /** The summary line under the editor. */
 export function assemblySummary({ result, ms }: Assembly): { ok: boolean; text: string } {
   const errors = result.diagnostics.filter((d) => d.severity === 'error');
@@ -100,11 +129,8 @@ export function assemblySummary({ result, ms }: Assembly): { ok: boolean; text: 
         (first ? ` · ${first.file}:${first.line}: ${first.message}` : ''),
     };
   }
-  const bytes = result.segments.reduce((n, s) => n + s.bytes.length, 0);
-  const segs = result.segments;
-  const range = segs.length
-    ? ` · $${hex4(segs[0]!.start)}–$${hex4(segs.at(-1)!.start + segs.at(-1)!.bytes.length - 1)}`
-    : '';
+  const { bytes, start, end } = ownBytes(result);
+  const range = end >= start ? ` · $${hex4(start)}–$${hex4(end)}` : '';
   return {
     ok: true,
     text:

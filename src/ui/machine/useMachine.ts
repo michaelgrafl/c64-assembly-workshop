@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { createWorkerClient, MachineClient } from '../../runtime/client';
 import type { MachineStatus } from '../../runtime/protocol';
 import { AudioOut, SAMPLE_RATE } from './audio';
+import { throttleStatuses } from './statusThrottle';
 
 export interface MachineState {
   client: MachineClient | null;
@@ -31,7 +32,7 @@ function start(): void {
   }
   const { client } = createWorkerClient();
   set({ client });
-  client.onStatus((status) => set({ status }));
+  client.onStatus(throttleStatuses((status) => set({ status })));
   client.onAudio((samples) => audioOut.play(samples));
   const romBase = new URL('roms/', document.baseURI).href;
   client

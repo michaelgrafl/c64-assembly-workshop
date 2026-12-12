@@ -18,8 +18,7 @@ import {
   REGISTERS,
   type Flag,
 } from '../checks';
-import { MNEMONICS, type Mnemonic } from '../assembler';
-import { DIAGNOSTIC_CODES } from './diagnostic-codes';
+import { DIAGNOSTIC_CODES, MNEMONICS, type Mnemonic } from '../assembler';
 import { parseQuestions, type Question } from './questions';
 import {
   EXERCISE_STEPS,

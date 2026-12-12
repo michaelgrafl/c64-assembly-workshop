@@ -1,4 +1,5 @@
-// Public types of the assembler. See docs/architecture.md and docs/assembler.md.
+// Public types of the assembler, and the list of diagnostic codes. See docs/architecture.md and
+// docs/assembler.md.
 
 export type Severity = 'error' | 'warning';
 
@@ -19,44 +20,52 @@ export interface Diagnostic {
   endColumn: number;
 }
 
-export type DiagnosticCode =
+/**
+ * Every diagnostic code, at runtime too: lesson files are validated against this list when a hint
+ * is keyed to a code (`src/course/parse.ts`).
+ */
+export const DIAGNOSTIC_CODES = [
   // files
-  | 'file-not-found'
-  | 'include-cycle'
-  | 'include-repeated'
+  'file-not-found',
+  'include-cycle',
+  'include-repeated',
   // lexical and syntax
-  | 'unexpected-character'
-  | 'unterminated-string'
-  | 'syntax'
-  | 'unknown-instruction'
-  | 'unknown-directive'
-  | 'unsupported-directive'
-  | 'unsupported-syntax'
+  'unexpected-character',
+  'unterminated-string',
+  'syntax',
+  'unknown-instruction',
+  'unknown-directive',
+  'unsupported-directive',
+  'unsupported-syntax',
   // symbols
-  | 'undefined-symbol'
-  | 'symbol-case'
-  | 'duplicate-symbol'
-  | 'reserved-name'
+  'undefined-symbol',
+  'symbol-case',
+  'duplicate-symbol',
+  'reserved-name',
   // values and expressions
-  | 'division-by-zero'
-  | 'negative-value'
-  | 'value-out-of-range'
-  | 'number-too-large'
-  | 'bad-string'
-  | 'unencodable-character'
+  'division-by-zero',
+  'negative-value',
+  'value-out-of-range',
+  'number-too-large',
+  'bad-string',
+  'unencodable-character',
   // instructions
-  | 'bad-addressing-mode'
-  | 'needs-zero-page'
-  | 'branch-out-of-range'
+  'bad-addressing-mode',
+  'needs-zero-page',
+  'branch-out-of-range',
   // layout
-  | 'no-origin'
-  | 'address-overflow'
-  | 'overlap'
-  | 'unstable'
+  'no-origin',
+  'address-overflow',
+  'overlap',
+  'unstable',
   // warnings
-  | 'missing-hash'
-  | 'uppercase-text'
-  | 'jmp-indirect-bug';
+  'missing-hash',
+  'uppercase-text',
+  'jmp-indirect-bug',
+] as const;
+
+/** Stable identifier of a diagnostic, e.g. `branch-out-of-range`. */
+export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];
 
 /** A contiguous run of output bytes starting at `start`. */
 export interface Segment {

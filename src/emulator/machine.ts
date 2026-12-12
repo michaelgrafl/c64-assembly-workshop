@@ -120,7 +120,18 @@ export interface Machine {
   setJoystick(port: 1 | 2, mask: number): void;
   /** Current raster line (0–311) and cycle within the line (0–62) of the VIC-II. */
   raster(): { line: number; cycle: number };
+  /**
+   * The picture as the VIC-II has drawn it so far. Mid-frame, rows above the raster beam are from
+   * this frame and the rest from the previous one.
+   */
   framebuffer(): Framebuffer;
+  /**
+   * The picture the VIC-II would draw from memory and chip registers as they are now: one frame
+   * run with the CPU held off the bus (RDY low, so it executes nothing), then every byte of the
+   * machine put back. Cycle and frame counts, write tracking, audio and snapshots are unchanged.
+   * Mid-frame writes of a raster split all show with their current value. (T-022)
+   */
+  framebufferNow(): Framebuffer;
   /** Colour-index framebuffer of the visible area (values 0–15), SCREEN_WIDTH × SCREEN_HEIGHT. */
   framebufferIndexed(): Uint8Array;
   /** Mono float samples produced since the last call (at most ~0.37 s at 44.1 kHz are kept). */
@@ -165,6 +176,7 @@ interface Exports {
   c64w_key_held(key: number): number;
   c64w_joystick(port: number, mask: number): void;
   c64w_framebuffer(): number;
+  c64w_held_framebuffer(): number;
   c64w_fb_indexed(): number;
   c64w_fb_stride(): number;
   c64w_audio_available(): number;
@@ -228,6 +240,13 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
   let breakpoints: number[] = [];
   const stop = (code: number): StopReason => STOP[code] ?? 'limit';
   const IO_MAX = 0x10000;
+
+  const rgbaAt = (ptr: number): Framebuffer => {
+    const bytes = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
+    const rgba = new Uint8ClampedArray(bytes);
+    rgba.set(mem().subarray(ptr, ptr + bytes));
+    return { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, rgba };
+  };
 
   const machine: Machine = {
     reset() {
@@ -338,11 +357,10 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
       return { line: w.c64w_raster_line(), cycle: w.c64w_raster_cycle() };
     },
     framebuffer() {
-      const ptr = w.c64w_framebuffer();
-      const bytes = SCREEN_WIDTH * SCREEN_HEIGHT * 4;
-      const rgba = new Uint8ClampedArray(bytes);
-      rgba.set(mem().subarray(ptr, ptr + bytes));
-      return { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, rgba };
+      return rgbaAt(w.c64w_framebuffer());
+    },
+    framebufferNow() {
+      return rgbaAt(w.c64w_held_framebuffer());
     },
     framebufferIndexed() {
       const base = w.c64w_fb_indexed();

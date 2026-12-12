@@ -375,7 +375,7 @@ describe('check service', () => {
     const failing = fail.results.filter((r) => r.status === 'fail').map((r) => r.id);
     expect(failing).toEqual(['white', 'rest']);
     expect(fail.results.find((r) => r.id === 'white')!.detail).toMatch(
-      /\$D800.*\$0E, expected \$01/,
+      /\$D800.*\$0E \(light blue\), expected \$01 \(white\)/,
     );
     const pass = runCheckRequest(runner, lessons, {
       lesson: '2.4',

@@ -43,6 +43,10 @@ code, an execution trace and cycle counts per line.
   machine state in the export is the visible C64's when it is paused inside the learner's program.
 - **One machine**: the debugger only ever acts on the visible C64 (`useMachine`). The check machine
   (ADR-0012) runs the same program for the checks in its own worker and is never paused or stepped.
+- **The picture while paused** (T-022): the C64 screen shows memory as it is now, so a store the
+  learner just stepped over appears at once, although the real C64's beam may not have drawn that
+  line yet. A line under the screen says where the beam is; "Show the beam" shows what the VIC-II
+  has really drawn so far, with a marker at the beam (docs/runtime.md, "The paused picture").
 - **Status line**: "last step: 2 cycles" (measured), and for Over and Run to my code how many
   instructions and interrupts ran.
 
@@ -70,10 +74,10 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
 - An interrupt is recognised after a `step()` when SP dropped by 3 and the address on the stack is
   the PC before the step (IRQ and NMI push the interrupted address itself; `jsr` and `brk` push
   other values). The entry takes 7 cycles and lands at the vector's address.
-- When the VIC-II stalls the CPU during an opcode fetch, `Machine.step()` can return after one
-  cycle at the same PC without executing anything, and a breakpoint can fire again at the same
-  address. `stepInstruction()` skips such stops; the host executes the instruction at a breakpoint
-  before resuming a run. The core-level fix is T-016.
+- When the VIC-II stalls the CPU during an opcode fetch, `Machine.step()` still executes exactly
+  one instruction and a breakpoint fires once per execution (fixed in the core by T-016,
+  `stall.test.ts`). The debugger therefore steps with `Machine.step()` itself, and Run from a
+  breakpoint needs no special case (`debug.test.ts`: each Run goes once round a loop).
 
 ## Step back: limits
 

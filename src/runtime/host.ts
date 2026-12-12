@@ -8,7 +8,7 @@ import {
   type Machine,
   type StopReason,
 } from '../emulator';
-import { Debugger, stepInstruction, type MoveInfo } from './debug';
+import { Debugger, type MoveInfo } from './debug';
 import { bootToReady, launch } from './launch';
 import {
   MEM_CHANGED,
@@ -137,8 +137,7 @@ export class MachineHost {
       case 'step': {
         this.halt('pause');
         this.rebase();
-        // stepInstruction: never a 1-cycle stop without an instruction (VIC-II stall, T-016).
-        const r = this.dbg.record('step', () => stepInstruction(m));
+        const r = this.dbg.record('step', () => m.step());
         this.stop = r;
         this.publish();
         return r;
@@ -319,6 +318,7 @@ export class MachineHost {
       speed: this.speed,
       fps: this.running ? this.fpsWindow.fps : 0,
       debug: this.dbg.status(),
+      raster: m.raster(),
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
         const changed = m.written(addr, length); // 1 = MEM_WRITTEN
@@ -346,15 +346,8 @@ export class MachineHost {
 
   private start(): void {
     this.rebase();
-    // Resuming at a breakpoint: execute that instruction first. Otherwise a VIC-II stall on its
-    // opcode fetch would stop the run at the same breakpoint again (stepInstruction in debug.ts).
-    if (this.dbg.isBreakpoint(this.machine.cpu().pc)) {
-      const r = stepInstruction(this.machine);
-      if (r === 'jam' || this.dbg.isBreakpoint(this.machine.cpu().pc)) {
-        this.stop = r === 'jam' ? 'jam' : 'breakpoint';
-        return this.publish();
-      }
-    }
+    // Resuming at a breakpoint needs nothing special: the core fires a breakpoint only at the first
+    // cycle of an opcode fetch, never again while the VIC-II stalls it (T-016, stall.test.ts).
     this.running = true;
     this.stop = null;
     this.lastTime = this.now();
@@ -391,12 +384,24 @@ export class MachineHost {
     this.emit({ type: 'status', status: this.status() });
   }
 
-  /** Emit the current frame and status (they describe the same instant). */
+  /**
+   * Emit the current frame and status (they describe the same instant). Paused, the frame is
+   * the picture drawn from the machine's state now, plus the beam's real progress (FrameMessage).
+   * That costs one frame of emulation with the CPU held: about 4 ms on a 2012 laptop.
+   */
   private publish(): void {
     const fb = this.machine.framebuffer();
-    this.emit({ type: 'frame', width: fb.width, height: fb.height, rgba: fb.rgba }, [
-      fb.rgba.buffer,
-    ]);
+    if (this.running) {
+      this.emit({ type: 'frame', width: fb.width, height: fb.height, rgba: fb.rgba }, [
+        fb.rgba.buffer,
+      ]);
+    } else {
+      const now = this.machine.framebufferNow();
+      this.emit(
+        { type: 'frame', width: fb.width, height: fb.height, rgba: now.rgba, beam: fb.rgba },
+        [now.rgba.buffer, fb.rgba.buffer],
+      );
+    }
     this.publishStatus();
   }
 }

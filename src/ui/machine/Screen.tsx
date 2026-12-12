@@ -8,10 +8,16 @@ import {
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
 } from '../../emulator';
-import type { MachineClient } from '../../runtime/client';
+import type { FrameImage, MachineClient } from '../../runtime/client';
 import { C64Keyboard } from './keymap';
 
 export type KeyMode = 'keyboard' | 'joystick';
+/**
+ * Which picture to show while paused (T-022): `now` is drawn from memory as it is now, `beam` is
+ * what the VIC-II has really drawn so far (this frame above the raster line, the last one below).
+ * While running both are the same.
+ */
+export type ScreenView = 'now' | 'beam';
 
 const JOY_KEYS: Record<string, number> = {
   ArrowUp: JOY_UP,
@@ -26,14 +32,17 @@ interface Props {
   client: MachineClient | null;
   keyMode: KeyMode;
   label: string;
+  view?: ScreenView;
 }
 
 /**
  * The C64 screen, drawn from the frames the worker sends. Focus it to type (keys are held while
  * held, see keymap.ts) or use the joystick.
  */
-export function Screen({ client, keyMode, label }: Props) {
+export function Screen({ client, keyMode, label, view = 'now' }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const viewRef = useRef(view);
+  const redraw = useRef<(() => void) | null>(null);
   const joy = useRef(0);
   const kbd = useRef<C64Keyboard | null>(null);
   /** A key event went to the C64 since the last releaseKeys. */
@@ -53,24 +62,38 @@ export function Screen({ client, keyMode, label }: Props) {
     if (!client) return;
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
-    let pending: ImageData | null = null;
+    let pending: FrameImage | null = null;
     let raf = 0;
     const draw = () => {
       raf = 0;
-      if (pending) ctx.putImageData(pending, 0, 0);
-      pending = null;
+      if (!pending) return;
+      const rgba = viewRef.current === 'beam' && pending.beam ? pending.beam : pending.rgba;
+      ctx.putImageData(
+        new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, pending.width, pending.height),
+        0,
+        0,
+      );
     };
-    const show = (f: { width: number; height: number; rgba: Uint8ClampedArray }) => {
-      pending = new ImageData(f.rgba as Uint8ClampedArray<ArrayBuffer>, f.width, f.height);
+    const show = (f: FrameImage) => {
+      pending = f;
       if (!raf) raf = requestAnimationFrame(draw);
+    };
+    redraw.current = () => {
+      if (pending && !raf) raf = requestAnimationFrame(draw);
     };
     if (client.lastFrame) show(client.lastFrame);
     const off = client.onFrame(show);
     return () => {
       off();
+      redraw.current = null;
       if (raf) cancelAnimationFrame(raf);
     };
   }, [client]);
+
+  useEffect(() => {
+    viewRef.current = view;
+    redraw.current?.();
+  }, [view]);
 
   const setJoy = (mask: number) => {
     if (mask === joy.current) return;

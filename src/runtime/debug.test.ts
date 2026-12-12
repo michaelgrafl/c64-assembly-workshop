@@ -9,7 +9,6 @@ import {
   HISTORY_MAX_MOVES,
   isInterruptEntry,
   reverseDiff,
-  stepInstruction,
   SYNC_BUDGET_CYCLES,
 } from './debug';
 import { assembleProgram } from '../checks/program';
@@ -204,16 +203,7 @@ describe('interrupts while stepping', () => {
       const c1 = m.cpu();
       if (c1.pc === c0.pc && c1.cycles - c0.cycles === 1) stalls++;
     }
-    expect(stalls).toBe(0); // fixed in the core by T-016
-    // stepInstruction never did.
-    const { dbg } = start(FOREVER, 0xc000);
-    void dbg;
-    for (let i = 0; i < 4000; i++) {
-      const c0 = m.cpu();
-      stepInstruction(m);
-      const c1 = m.cpu();
-      expect(c1.pc === c0.pc && c1.sp === c0.sp).toBe(false);
-    }
+    expect(stalls).toBe(0); // fixed in the core by T-016, so the debugger steps with step() itself
   });
 
   it('step into runs an interrupt in one go and then executes the instruction', () => {
@@ -367,6 +357,40 @@ describe('MachineHost with the debugger', () => {
     expect(trace.length).toBeGreaterThan(0);
     host.handle({ op: 'boot' });
     expect((host.handle({ op: 'trace' }) as unknown[]).length).toBe(0);
+  });
+
+  it('Run from a breakpoint executes it and stops at the next execution (bad lines on)', () => {
+    // The host used to step over the instruction at a breakpoint before resuming, against a stall
+    // on its opcode fetch firing the breakpoint again; the core fixed that (T-016). Each Run must
+    // go exactly once round the loop: X counts down by one per stop.
+    const statuses: MachineStatus[] = [];
+    let time = 0;
+    const host = new MachineHost(
+      m,
+      (msg) => {
+        if (msg.type === 'status') statuses.push(msg.status);
+      },
+      () => time,
+    );
+    host.init();
+    const r = assemble(
+      { 'main.asm': '* = $c000\n ldx #0\nloop: dex\n bne loop\n jmp *\n' },
+      'main.asm',
+    );
+    host.handle({ op: 'setBreakpoints', addrs: [0xc002] });
+    host.handle({ op: 'launch', prg: r.prg!, plan: launchPlan(r)! });
+    const xs: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      for (let t = 0; t < 100 && host.isRunning; t++) {
+        time += 20;
+        host.tick();
+      }
+      expect(statuses.at(-1)!.stop).toBe('breakpoint');
+      expect(m.cpu().pc).toBe(0xc002);
+      xs.push(m.cpu().x);
+      host.handle({ op: 'run' });
+    }
+    expect(xs).toEqual(Array.from({ length: 200 }, (_, i) => (256 - i) & 0xff));
   });
 
   it('keyboard input ends the history', () => {

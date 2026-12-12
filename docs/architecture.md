@@ -31,6 +31,7 @@ Implemented in `src/assembler/`; syntax and behaviour in `docs/assembler.md`. Fu
 export interface Diagnostic {
   severity: 'error' | 'warning';
   code: DiagnosticCode;             // stable id, e.g. 'branch-out-of-range'; lessons may key hints on it
+                                    // (all codes at runtime: DIAGNOSTIC_CODES)
   message: string;                  // what is wrong, for a beginner
   hint?: string;                    // what to try
   file: string;
@@ -102,7 +103,8 @@ export interface Machine {
   heldKeys(): C64Key[];
   setJoystick(port: 1 | 2, mask: number): void;    // JOY_UP 1, DOWN 2, LEFT 4, RIGHT 8, FIRE 16
   raster(): { line: number; cycle: number };
-  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272
+  framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272, as drawn so far
+  framebufferNow(): { width: number; height: number; rgba: Uint8ClampedArray }; // drawn from memory now (T-022)
   framebufferIndexed(): Uint8Array;                // colour indices 0-15, same area
   audio(): Float32Array;                           // mono samples since the last call
   snapshot(): Uint8Array;                          // ~256 KB, full machine state incl. key queue and held keys
@@ -178,7 +180,6 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 
 // debug.ts: the debugger's machine side, owned by MachineHost (ADR-0016, docs/debugger.md)
 export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }
-export function stepInstruction(m: Machine): 'step' | 'jam';    // one instruction, skips VIC stalls
 export function isInterruptEntry(before, after, stack): boolean; // IRQ/NMI taken in that step
 ```
 
@@ -229,7 +230,7 @@ export interface CheckResult {
   id: string; title: string; kind: CheckKind;
   status: 'pass' | 'fail' | 'skipped';
   expected: string;                  // "$0400–$0427 == $51"
-  detail: string;                    // "39 of 40 cells correct; $D800 (row 0, column 0) is $0E, expected $01"
+  detail: string;                    // "39 of 40 cells correct; $D800 (row 0, column 0) is $0E (light blue), expected $01 (white)"
 }
 export function describeCheck(check: CheckSpec): string;        // `expected`, before anything ran
 ```

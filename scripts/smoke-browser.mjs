@@ -16,6 +16,7 @@
 //   --map-screenshots  save docs/progress/T-009-map.png and T-009-review.png
 //   --debugger-only    only the debugger part (opens lesson 2.4 directly, on seeded progress)
 //   --debug-screenshot <png>  save a screenshot of lesson 2.4 paused in the debugger
+//   --picture-screenshot <png>  save lesson 2.4 at its first breakpoint stop (the paused picture, T-022)
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -40,6 +41,8 @@ const mapShot = args.includes('--map-screenshots'); // docs/progress/T-009-*.png
 const debuggerOnly = args.includes('--debugger-only');
 const debugShotIndex = args.indexOf('--debug-screenshot');
 const debugScreenshot = debugShotIndex >= 0 ? args[debugShotIndex + 1] : null;
+const pictureShotIndex = args.indexOf('--picture-screenshot');
+const pictureScreenshot = pictureShotIndex >= 0 ? args[pictureShotIndex + 1] : null;
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -81,7 +84,9 @@ try {
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   }
   // The debugger (T-006), on a fresh page with lesson 2.4.
-  if (!mapOnly) await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot });
+  if (!mapOnly) {
+    await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot, pictureScreenshot });
+  }
 } finally {
   await browser.close();
   await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));
@@ -121,8 +126,9 @@ async function workbench(page, url) {
   await page.getByRole('button', { name: /Assemble & run/ }).click();
   await page.getByText('✓ assembled').waitFor();
   const out = await page.getByRole('status', { name: 'Assembler output' }).textContent();
-  // Lesson programs run behind their `10 SYS 2064` BASIC stub (ADR-0011): 12 + 13 bytes.
-  check(/25 bytes · \$0801–\$081C/.test(out), `assembler output: ${out.trim()}`);
+  // Lesson programs run behind their `10 SYS 2064` BASIC stub (ADR-0011); the summary counts
+  // only the learner's 13 bytes (T-018).
+  check(/ 13 bytes · \$0810–\$081C/.test(out), `assembler output: ${out.trim()}`);
   check(/running with RUN/.test(out), 'started with RUN');
   const gutter = await page.locator('.cm-listing-gutter').textContent();
   check(gutter.includes('0814  9D 00 04'), 'the gutter shows address and bytes');
@@ -571,7 +577,10 @@ async function course(page, url) {
     `2.4 Make starter: white and rest fail ${JSON.stringify(s)}`,
   );
   const white = await page.locator('[data-check="white"] small').textContent();
-  check(/\$D800 .*is \$0E, expected \$01/.test(white), `check message: ${white}`);
+  check(
+    /\$D800 .*is \$0E \(light blue\), expected \$01 \(white\)/.test(white),
+    `check message: ${white}`,
+  );
   await page.getByRole('button', { name: /^Show a hint/ }).click();
   const hint24 = await page.locator('[data-hint]').last().textContent();
   check(/about “Top row is white”.*Your loop body runs 40 times/.test(hint24), `hint: ${hint24}`);
@@ -591,7 +600,7 @@ async function course(page, url) {
     exported.startsWith("I'm learning Commodore 64 6502 assembly") &&
       exported.includes('## Lesson 2.4: Counting down (Make step)') &&
       exported.includes('        sta $d800,x     ; colour RAM') &&
-      /- FAIL: Top row is white .*\$D800 \(row 0, column 0\) is \$0E, expected \$01/.test(
+      /- FAIL: Top row is white .*\$D800 \(row 0, column 0\) is \$0E \(light blue\), expected \$01 \(white\)/.test(
         exported,
       ) &&
       exported.includes('$D800: 0E 01 01') &&

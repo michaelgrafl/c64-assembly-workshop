@@ -161,26 +161,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Single instructions
-//
-// When the VIC-II stalls the CPU (RDY low) during an opcode fetch, the fetch cycle repeats, and
-// Machine.step() returns after one cycle at the same PC with nothing executed (measured: about one
-// such stop per raster line that steals cycles; see debug.test.ts). Every real instruction takes
-// at least 2 cycles, and so does the interrupt sequence.
-
-/** One instruction (or interrupt entry), skipping stalls. Returns the Machine's stop reason. */
-export function stepInstruction(m: Machine): 'step' | 'jam' {
-  const c0 = m.cpu();
-  for (;;) {
-    const r = m.step();
-    if (r === 'jam') return 'jam';
-    const c1 = m.cpu();
-    if (c1.pc !== c0.pc || c1.cycles - c0.cycles > 1 || c1.sp !== c0.sp) return 'step';
-    c0.cycles = c1.cycles;
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
 // Interrupts
 
 /**
@@ -258,10 +238,6 @@ export class Debugger {
   /** Addresses of the instructions that have a source line (from the assembler's listing). */
   setSource(addrs: readonly number[]): void {
     this.source = new Set(addrs.map((a) => a & 0xffff));
-  }
-
-  isBreakpoint(addr: number): boolean {
-    return this.breakpoints.has(addr);
   }
 
   get goalActive(): boolean {
@@ -399,7 +375,7 @@ export class Debugger {
     const stack = (a: number) => m.read(a, 1)[0]!;
     while (c0.cycles - start < budget) {
       const bytes = m.read(c0.pc, 3);
-      const r = stepInstruction(m);
+      const r = m.step();
       const c1 = m.cpu();
       const irq = r !== 'jam' && isInterruptEntry(c0, c1, stack);
       this.pushTrace(irq ? 'irq' : 'insn', c0.pc, bytes, c1, c1.cycles - c0.cycles);

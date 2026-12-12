@@ -5,7 +5,8 @@
 // reports rendering problems in the course pane: content wider than the pane, and Markdown that
 // was left unrendered.
 //
-// Usage: npm run build && node scripts/walk-lessons.mjs <out-dir>
+// Usage: npm run build && node scripts/walk-lessons.mjs [<out-dir>]
+//   Screenshots go to <out-dir>, by default walk/ in the repo root (gitignored).
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -14,11 +15,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
 const { chromium } = await import('playwright');
 const { preview } = await import('vite');
-const out = process.argv[2] ?? 'walk';
+const out = process.argv[2] ?? `${root}walk`;
 // Tall enough that the course pane shows a whole step without scrolling; screenshots are of the
 // course pane only.
 const height = Number(process.env.WALK_HEIGHT ?? 900);
 mkdirSync(out, { recursive: true });
+console.log(`screenshots go to ${out}`);
 
 const lessons = [];
 for (const m of readdirSync(`${root}content`)

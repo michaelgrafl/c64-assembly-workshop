@@ -100,3 +100,33 @@ describe('MachineHost memory highlighting', () => {
     expect(statuses.at(-1)!.memory[0]!.changed[7]).toBe(0);
   });
 });
+
+describe('MachineHost paused picture (T-022)', () => {
+  it('sends the picture of the machine as it is now and the beam picture, without changing it', () => {
+    const msgs: HostMessage[] = [];
+    let time = 0;
+    const host = new MachineHost(
+      machine,
+      (m) => msgs.push(m),
+      () => time,
+    );
+    host.init();
+    for (let i = 0; i < 20; i++) {
+      time += 5;
+      host.tick();
+    }
+    const running = msgs.filter((m) => m.type === 'frame').at(-1)!;
+    expect(running.type === 'frame' && running.beam).toBeUndefined();
+    host.handle({ op: 'pause' });
+    const before = machine.snapshot();
+    const written = machine.written(0, 0x10000);
+    msgs.length = 0;
+    host.handle({ op: 'refresh' });
+    const frame = msgs.find((m) => m.type === 'frame');
+    const status = msgs.find((m) => m.type === 'status');
+    expect(frame?.type === 'frame' && frame.beam?.length).toBe(392 * 272 * 4);
+    expect(status?.type === 'status' && status.status.raster).toEqual(machine.raster());
+    expect(machine.snapshot()).toEqual(before);
+    expect(machine.written(0, 0x10000)).toEqual(written);
+  });
+});
