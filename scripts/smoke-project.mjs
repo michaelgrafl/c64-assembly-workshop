@@ -129,6 +129,17 @@ export async function projectSmoke({ browser, url, check, screenshotDir = null }
     hintsTitle === 'Hints · milestone 2: Draw the paddle',
     `5.91: the Hints tab is about the current milestone (${hintsTitle})`,
   );
+  // T-115: milestone 1 passed, so its reference solution can be opened while milestone 2 is current.
+  await course.getByRole('combobox', { name: 'Milestone' }).selectOption('frame-loop');
+  await course.getByRole('button', { name: 'Show the reference solution' }).click();
+  const firstLine = read('frame-loop/main.asm')
+    .split('\n')
+    .find((x) => x.trim() !== '');
+  check(
+    (await course.getByRole('heading', { level: 1 }).innerText()) ===
+      'Hints · milestone 1: A frame loop' && (await course.innerText()).includes(firstLine),
+    "5.91: milestone 1's reference solution opens in the Hints tab while milestone 2 is current",
+  );
   await course.getByRole('tab', { name: 'Brief' }).click();
 
   // The last milestone's reference solution: milestones 2 and 3 pass, then 1 is tested again.

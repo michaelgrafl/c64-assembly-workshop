@@ -1608,6 +1608,24 @@ textarea.copy-text {
 .milestone-body {
   padding: 0 10px 10px 33px;
 }
+/* T-115: which milestone the Hints tab shows */
+.milestone-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.milestone-pick select {
+  min-width: 0;
+  max-width: 100%;
+  font: 13px var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 7px;
+}
 .mod-lessons .proj-tag {
   color: var(--accent);
   font-size: 11px;

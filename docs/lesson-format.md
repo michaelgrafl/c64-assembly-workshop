@@ -449,6 +449,9 @@ Memory map, What each milestone's tests look at).
 
 **In the app** the course pane shows a Brief tab (the brief, then the milestones with their tests),
 Hints (the current milestone's hints, its reference solution and "Copy for AI chat") and Notes.
+The Hints tab's **Milestone** menu, or "Hints and reference solution →" under a passed milestone
+in the Brief, shows a passed milestone's instead, to compare with its reference (T-115); later
+milestones are not offered.
 The **current milestone** is the first one not passed. "Assemble & run" runs the current
 milestone's tests, then the following milestones' while they pass, then the earlier milestones'
 (a regression shows in red but does not take the pass away). Each milestone's results appear as
