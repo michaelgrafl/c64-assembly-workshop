@@ -1,7 +1,7 @@
 ---
 id: ADR-0013
 title: Progress is one versioned JSON document in localStorage, exported and imported as a file
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-007 (proposal)
 ---

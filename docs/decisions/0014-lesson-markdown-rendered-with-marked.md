@@ -1,7 +1,7 @@
 ---
 id: ADR-0014
 title: Lesson Markdown is rendered with the marked library
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-007 (proposal)
 ---

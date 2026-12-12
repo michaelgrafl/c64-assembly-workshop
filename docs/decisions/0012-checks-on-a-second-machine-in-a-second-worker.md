@@ -1,7 +1,7 @@
 ---
 id: ADR-0012
 title: In the app, checks run on a second C64 in a second web worker
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-007 (proposal)
 ---

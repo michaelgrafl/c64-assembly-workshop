@@ -1,7 +1,7 @@
 ---
 id: T-007
 title: Build the course pane and progress storage
-status: review
+status: done
 depends: [T-004, T-005]
 decisions: [ADR-0001, ADR-0002]
 ---
@@ -45,3 +45,6 @@ Open: ADR-0012/0013/0014 are proposed. The visible run now starts lesson program
 stub), not `SYS 2064` as in the mockups; the editor summary counts the stub's bytes (T-018). The
 mockups' "Reference" tab (instruction reference) is not built. The "Review due" pill is still a
 placeholder (T-009).
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main, with the local 64tass: `npm test` 698 passed, none skipped; lint, typecheck, format check and build pass. Looked at both screenshots: predictions, check messages and the keyed hint match the design. Did not re-run the Playwright test on main. ADR-0012, 0013, 0014 accepted. Done.
