@@ -37,6 +37,7 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'read',
   'readRam',
   'readColorRam',
+  'readVic',
   'snapshot',
   'setBreakpoints',
   'watch',
@@ -232,6 +233,8 @@ export class MachineHost {
         return m.readRam(cmd.addr, cmd.length);
       case 'readColorRam':
         return m.readColorRam();
+      case 'readVic':
+        return m.readVic(cmd.addr, cmd.length);
       case 'write':
         m.write(cmd.addr, cmd.bytes);
         return this.publish();

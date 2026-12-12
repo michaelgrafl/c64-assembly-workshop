@@ -108,6 +108,8 @@ export interface Progress {
   review?: ReviewState;
   /** The sprite editor's drawings (T-074), in the learner's order. Missing until the first one. */
   sprites?: SpriteDrawing[];
+  /** The character-set editor's sets (T-075), in the learner's order. Missing until the first one. */
+  charsets?: CharsetDrawing[];
 }
 
 export function emptyProgress(): Progress {
@@ -670,6 +672,8 @@ export function parseProgress(data: unknown): Progress {
   if (review) p.review = review;
   const sprites = cleanSprites(d.sprites);
   if (sprites) p.sprites = sprites;
+  const charsets = cleanCharsets(d.charsets);
+  if (charsets) p.charsets = charsets;
   return p;
 }
 
@@ -727,6 +731,62 @@ function cleanSprites(v: unknown): SpriteDrawing[] | undefined {
       multicolour: s.multicolour === true,
       bytes: s.bytes.toLowerCase(),
       colours: [colour(0, 6), colour(1, 2), colour(2, 1), colour(3, 7)],
+    });
+  }
+  return out;
+}
+
+// ---- character sets (T-075) -----------------------------------------------------------------
+
+/** One edited character of a set. */
+export interface CharsetChar {
+  /** The screen code, 0-255; unique in its set. */
+  code: number;
+  multicolour: boolean;
+  /** The 8 bytes as 16 hex digits. */
+  bytes: string;
+}
+
+/** One set of the character-set editor (src/ui/tools/charset/). */
+export interface CharsetDrawing {
+  /** The learner's name for it; the start of each character's label in the generated source. */
+  name: string;
+  /** Colours to preview it in: $D021, $D022, $D023, the cell's colour RAM. */
+  colours: [number, number, number, number];
+  /** The edited characters, by screen code. */
+  chars: CharsetChar[];
+}
+
+export const MAX_CHARSETS = 16;
+
+/** Replace the sets. */
+export function setCharsets(p: Progress, charsets: readonly CharsetDrawing[]): Progress {
+  return { ...p, charsets: charsets.slice(0, MAX_CHARSETS) };
+}
+
+function cleanCharsets(v: unknown): CharsetDrawing[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: CharsetDrawing[] = [];
+  for (const s of v.slice(0, MAX_CHARSETS)) {
+    if (!isObj(s)) continue;
+    const c = Array.isArray(s.colours) ? s.colours : [];
+    const colour = (i: number, d: number) =>
+      typeof c[i] === 'number' && Number.isInteger(c[i]) ? (c[i] as number) & 15 : d;
+    const chars = new Map<number, CharsetChar>();
+    for (const ch of Array.isArray(s.chars) ? s.chars : []) {
+      if (!isObj(ch) || typeof ch.bytes !== 'string' || !/^[0-9a-f]{16}$/i.test(ch.bytes)) continue;
+      const code = ch.code;
+      if (typeof code !== 'number' || !Number.isInteger(code) || code < 0 || code > 255) continue;
+      chars.set(code, {
+        code,
+        multicolour: ch.multicolour === true,
+        bytes: ch.bytes.toLowerCase(),
+      });
+    }
+    out.push({
+      name: typeof s.name === 'string' ? s.name.slice(0, 40) : 'chars',
+      colours: [colour(0, 6), colour(1, 2), colour(2, 11), colour(3, 1)],
+      chars: [...chars.values()].sort((a, b) => a.code - b.code),
     });
   }
   return out;

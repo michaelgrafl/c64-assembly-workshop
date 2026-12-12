@@ -12,12 +12,27 @@
 //   table in "3.8.1. Memory access and display"). Verified in the emulator: model.test.ts.
 // - The VIC bank from CIA 2 port A bits 0-1 (inverted), the screen from $D018 bits 4-7:
 //   Bauer 2.4.2 and 3.2. Verified in the emulator: model.test.ts.
-import { MNEMONICS, assemble } from '../../../assembler';
+import { pixelIn, shiftedIn, withPixelIn, type Direction, type Shape } from '../shared/bits';
+import {
+  INDENT,
+  assemblePasted,
+  formatByte,
+  labelFor as labelOf,
+  type ByteFormat,
+} from '../shared/source';
+import { CIA2_PORTS, VIC_REGS, vicBank, vicSeesCharRom } from '../shared/vic';
+
+export { C64_COLOURS } from '../shared/colours';
+export { inverted, type Direction } from '../shared/bits';
+export type { ByteFormat } from '../shared/source';
+export { CIA2_PORTS, VIC_REGS };
 
 export const SPRITE_WIDTH = 24;
 export const SPRITE_HEIGHT = 21;
 /** The picture's bytes; a 64th byte only pads the block to the 64 a pointer counts in. */
 export const SPRITE_BYTES = 63;
+
+const SHAPE: Shape = { bytesPerRow: 3, rows: SPRITE_HEIGHT };
 
 /** The 63 bytes of a sprite, 3 per row. */
 export type SpriteData = ArrayLike<number>;
@@ -31,20 +46,12 @@ export function pixelsAcross(multicolour: boolean): number {
   return multicolour ? 12 : SPRITE_WIDTH;
 }
 
-/** Bits per pixel and where pixel `x` of a row sits: byte index in the row, shift within it. */
-function place(multicolour: boolean, x: number): { byte: number; shift: number; mask: number } {
-  const bits = multicolour ? 2 : 1;
-  const bit = x * bits; // from the left of the 24-bit row
-  return { byte: Math.floor(bit / 8), shift: 8 - bits - (bit % 8), mask: (1 << bits) - 1 };
-}
-
 /**
  * The value of a pixel: 0 or 1 in hires; 0-3 (the bit pair) in multicolour, with `x` counting
  * double-wide pixels (0-11).
  */
 export function pixelAt(data: SpriteData, multicolour: boolean, x: number, y: number): number {
-  const p = place(multicolour, x);
-  return ((data[y * 3 + p.byte] ?? 0) >> p.shift) & p.mask;
+  return pixelIn(SHAPE, data, multicolour, x, y);
 }
 
 export function withPixel(
@@ -54,63 +61,21 @@ export function withPixel(
   y: number,
   value: number,
 ): number[] {
-  const out = Array.from(data);
-  const p = place(multicolour, x);
-  const i = y * 3 + p.byte;
-  out[i] = ((out[i]! & ~(p.mask << p.shift)) | ((value & p.mask) << p.shift)) & 0xff;
-  return out;
+  return withPixelIn(SHAPE, data, multicolour, x, y, value);
 }
-
-/** Every bit flipped. In multicolour that swaps 00 with 11 and 01 with 10. */
-export function inverted(data: SpriteData): number[] {
-  return Array.from(data, (b) => ~b & 0xff);
-}
-
-export type Direction = 'left' | 'right' | 'up' | 'down';
 
 /**
  * The picture moved by one pixel (two bits in multicolour), wrapping round, so nothing is lost and
  * the opposite move undoes it.
  */
 export function shifted(data: SpriteData, multicolour: boolean, dir: Direction): number[] {
-  const rows = Array.from({ length: SPRITE_HEIGHT }, (_, y) =>
-    [0, 1, 2].map((i) => data[y * 3 + i] ?? 0),
-  );
-  if (dir === 'up') rows.push(rows.shift()!);
-  else if (dir === 'down') rows.unshift(rows.pop()!);
-  const bits = multicolour ? 2 : 1;
-  const out: number[] = [];
-  for (const r of rows) {
-    let v = ((r[0] ?? 0) << 16) | ((r[1] ?? 0) << 8) | (r[2] ?? 0);
-    if (dir === 'left') v = ((v << bits) | (v >>> (24 - bits))) & 0xffffff;
-    else if (dir === 'right') v = ((v >>> bits) | (v << (24 - bits))) & 0xffffff;
-    out.push((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff);
-  }
-  return out;
+  return shiftedIn(SHAPE, data, multicolour, dir);
 }
 
 /** A name the learner gave turned into a 64tass label: letters, digits and _, not starting with a digit. */
 export function labelFor(name: string): string {
-  const s = name
-    .trim()
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (!s) return 'sprite';
-  if (/^[0-9]/.test(s)) return `sprite_${s}`;
-  // a register or an instruction cannot be a label
-  const lower = s.toLowerCase();
-  if (['a', 'x', 'y'].includes(lower) || MNEMONICS.includes(lower)) {
-    return `${s}_sprite`;
-  }
-  return s;
+  return labelOf(name, 'sprite');
 }
-
-export type ByteFormat = 'binary' | 'hex';
-
-const fmt = (b: number, f: ByteFormat) =>
-  f === 'binary' ? '%' + b.toString(2).padStart(8, '0') : '$' + b.toString(16).padStart(2, '0');
-
-const INDENT = '        ';
 
 /**
  * The sprite as 64tass source: a comment, a label, 21 `.byte` lines of 3 bytes (one per row) and
@@ -131,7 +96,7 @@ export function spriteSource(
     `${label}:`,
   ];
   for (let y = 0; y < SPRITE_HEIGHT; y++) {
-    const row = [0, 1, 2].map((i) => fmt(data[y * 3 + i] ?? 0, format));
+    const row = [0, 1, 2].map((i) => formatByte(data[y * 3 + i] ?? 0, format));
     lines.push(`${INDENT}.byte ${row.join(', ')}`);
   }
   lines.push(`${INDENT}.byte 0           ; padding: 64th byte`);
@@ -146,23 +111,10 @@ export type ParseResult = { bytes: number[]; extra: boolean } | { error: string 
  * bytes; a 64th is the padding and is dropped (`extra`).
  */
 export function parseSpriteBytes(text: string): ParseResult {
-  const trimmed = text.trim();
-  if (!trimmed) return { error: 'Paste the 63 bytes of a sprite first.' };
-  const hasDirective = /(^|\s)\.byte\b/i.test(trimmed);
-  const source = hasDirective
-    ? trimmed
-    : trimmed
-        .split('\n')
-        .map((l) => l.replace(/;.*$/, '').trim())
-        .filter((l) => l)
-        .map((l) => `.byte ${l.split(/[\s,]+/).join(', ')}`)
-        .join('\n');
-  const r = assemble({ 'paste.asm': `* = $2000\n${source}\n` }, 'paste.asm');
-  const error = r.diagnostics.find((d) => d.severity === 'error');
-  if (error || !r.prg) {
-    return { error: `Line ${(error?.line ?? 2) - 1}: ${error?.message ?? 'no bytes'}` };
-  }
-  const bytes = Array.from(r.prg.slice(2));
+  if (!text.trim()) return { error: 'Paste the 63 bytes of a sprite first.' };
+  const r = assemblePasted(text);
+  if ('error' in r) return r;
+  const { bytes } = r;
   if (bytes.length !== SPRITE_BYTES && bytes.length !== SPRITE_BYTES + 1) {
     return {
       error: `That is ${bytes.length} byte${bytes.length === 1 ? '' : 's'}; a sprite has 63 (or 64 with the padding byte).`,
@@ -172,11 +124,6 @@ export function parseSpriteBytes(text: string): ParseResult {
 }
 
 // ---- the 8 sprites in the machine -------------------------------------------------------------
-
-/** VIC-II registers $D000-$D02E. */
-export const VIC_REGS = { addr: 0xd000, length: 0x2f } as const;
-/** CIA 2 port A and its data direction register: $DD00 and $DD02 (the VIC bank). */
-export const CIA2_PORTS = { addr: 0xdd00, length: 3 } as const;
 
 export interface VideoMemory {
   /** Start of the 16 KB the VIC-II sees: $0000, $4000, $8000 or $C000. */
@@ -192,8 +139,7 @@ export interface VideoMemory {
  * inverted (%11 = bank 0); a bit set as an input in $DD02 reads as 1 (pulled up).
  */
 export function videoMemory(d018: number, dd00: number, dd02: number): VideoMemory {
-  const lines = ((dd00 & dd02) | (~dd02 & 0xff)) & 3;
-  const bank = (3 - lines) * 0x4000;
+  const bank = vicBank(dd00, dd02);
   const screen = bank + ((d018 >> 4) & 0x0f) * 0x400;
   return { bank, screen, pointers: screen + 0x3f8 };
 }
@@ -232,7 +178,6 @@ export function liveSprites(
   return Array.from({ length: 8 }, (_, n) => {
     const pointer = pointers ? pointers[n]! : null;
     const dataAddr = pointer === null ? null : mem.bank + pointer * 64;
-    const inBank = dataAddr === null ? 0 : dataAddr - mem.bank;
     return {
       n,
       enabled: bit(0x15, n),
@@ -245,35 +190,12 @@ export function liveSprites(
       behind: bit(0x1b, n),
       pointer,
       dataAddr,
-      charRom: (mem.bank === 0 || mem.bank === 0x8000) && inBank >= 0x1000 && inBank < 0x2000,
+      charRom: dataAddr !== null && vicSeesCharRom(dataAddr),
     };
   });
 }
 
 // ---- colours ----------------------------------------------------------------------------------
-
-/**
- * The emulator's 16 colours as CSS (chips' palette; model.test.ts checks them against
- * `palette()`), so drawings look as they will on the C64 screen.
- */
-export const C64_COLOURS: readonly string[] = [
-  '#000000',
-  '#ffffff',
-  '#813338',
-  '#75cec8',
-  '#8e3c97',
-  '#56ac4d',
-  '#2e2c9b',
-  '#edf171',
-  '#8e5029',
-  '#553800',
-  '#c46c71',
-  '#4a4a4a',
-  '#7b7b7b',
-  '#a9ff9f',
-  '#706deb',
-  '#b2b2b2',
-];
 
 /**
  * The four colour sources of a pixel, by its value: in hires 0 = transparent, 1 = the sprite's

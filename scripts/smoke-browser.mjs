@@ -37,6 +37,7 @@ const { headerSmoke } = await import('./smoke-header.mjs');
 const { scriptedSmoke } = await import('./smoke-scripted.mjs');
 const { toolsSmoke } = await import('./smoke-tools.mjs');
 const { spritesSmoke } = await import('./smoke-sprites.mjs');
+const { charsetSmoke } = await import('./smoke-charset.mjs');
 const { interruptSmoke } = await import('./smoke-interrupts.mjs');
 const { exportSmoke } = await import('./smoke-export.mjs');
 const { filesSmoke } = await import('./smoke-files.mjs');
@@ -146,6 +147,12 @@ try {
       check,
       screenshotDir: toolsShots ? `${root}docs/progress` : null,
     }); // T-074
+    await charsetSmoke({
+      browser,
+      url,
+      check,
+      screenshotDir: toolsShots ? `${root}docs/progress` : null,
+    }); // T-075
   }
 } finally {
   await browser.close();
