@@ -17,6 +17,7 @@ import {
   type Lesson,
   type LessonProgress,
   type LessonUpdate,
+  type TraceEntry,
 } from '../../course';
 import { CheckList } from '../course/CheckList';
 import { CopyForAi } from '../course/CopyForAi';
@@ -38,12 +39,14 @@ interface Props {
   lesson: Lesson;
   progress: LessonProgress;
   check: CheckState;
+  /** The debugger's recent trace of the program in the C64, for "Copy for AI chat" (T-019). */
+  trace?: readonly TraceEntry[] | null;
 }
 
 const TABS = ['Lesson', 'Hints', 'Notes'] as const;
 type Tab = (typeof TABS)[number];
 
-export function CoursePane({ lesson, progress: lp, check }: Props) {
+export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
   const exStep = exerciseStepFor(lesson, lp.step);
@@ -104,6 +107,7 @@ export function CoursePane({ lesson, progress: lp, check }: Props) {
               code={codeFor(lesson, lp, exStep)}
               ep={ep}
               response={response}
+              trace={trace}
             />
           </>
         )}

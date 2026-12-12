@@ -1,0 +1,234 @@
+// Browser smoke test of the debugger (T-006), run by smoke-browser.mjs on the same server.
+//
+// Acceptance: with a breakpoint on `bne colour`, stepping the lesson 2.4 program stops on bne with
+// X = 0 and Z set, and Back restores the previous state exactly. Done on lesson 2.4 as a lesson
+// (the Make step, whose starter is that program, run with RUN behind its BASIC stub), together with
+// the course pane on the same page: the checks, a hint and "Copy for AI chat" with the trace.
+
+const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
+
+/**
+ * @param {{ browser: import('playwright').Browser, url: string,
+ *           check: (ok: boolean, what: string) => void, screenshot: string | null }} o
+ */
+export async function debuggerSmoke({ browser, url, check, screenshot }) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  const errors = [];
+  page.on('pageerror', (e) => {
+    errors.push(e.message);
+    console.log('page error:', e.stack);
+  });
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Start at lesson 2.4's Make step with its starter (colour.asm) and nothing else stored. (Opening
+  // 2.4 directly also keeps clear of lesson 0.1, which `#/` would open on empty progress.)
+  await page.addInitScript(() => {
+    const s = globalThis.localStorage;
+    if (globalThis.sessionStorage.getItem('smoke-debugger')) return;
+    globalThis.sessionStorage.setItem('smoke-debugger', '1');
+    for (const k of Object.keys(s)) s.removeItem(k);
+    const lesson = (step) => ({
+      step,
+      done: [],
+      code: {},
+      predictions: {},
+      exercises: {},
+      notes: '',
+      updated: 1,
+    });
+    s.setItem(
+      'c64-workshop.progress',
+      JSON.stringify({ version: 1, current: '2.4', lessons: { 2.4: lesson('make') } }),
+    );
+  });
+  await page.goto(url + '#/lesson/2.4');
+  await page.getByRole('heading', { name: 'Counting down' }).waitFor();
+  const step = await page.locator('nav.steps [aria-current=step]').textContent();
+  check(step === 'Make', `lesson 2.4 opens at its Make step (${step})`);
+  await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
+  const summary = page.getByTestId('machine-summary');
+  // The machine's buttons (the course pane has a step called Run too).
+  const c64 = page.getByRole('region', { name: 'C64' });
+  await summary.filter({ hasText: 'running' }).waitFor();
+
+  const reg = async (r) => (await page.locator(`[data-reg="${r}"] b`).textContent()).trim();
+  const flagSet = async (f) =>
+    (await page.locator(`[data-reg="P"] [aria-label^="${f} "]`).getAttribute('aria-label')) ===
+    `${f} 1`;
+  const machineCpu = () => page.evaluate(() => globalThis.__c64.call({ op: 'cpu' }));
+  /** The registers on screen equal the machine's. */
+  const regsAgree = async (what) => {
+    const cpu = await machineCpu();
+    const shown = [];
+    for (const r of ['A', 'X', 'Y', 'SP', 'PC']) shown.push(await reg(r));
+    const real = [cpu.a, cpu.x, cpu.y, cpu.sp].map((v) => '$' + hex(v, 2));
+    real.push('$' + hex(cpu.pc, 4));
+    check(shown.join() === real.join(), `${what}: registers on screen ${shown} = machine`);
+    return cpu;
+  };
+  const cycles = () => page.evaluate(() => globalThis.__c64.lastStatus.cpu.cycles);
+  /** Click a button and wait until the machine has stopped somewhere new. */
+  const press = async (name, summaryStart) => {
+    const before = await cycles();
+    await c64.getByRole('button', { name }).click();
+    await page.waitForFunction(
+      ([c, u]) => {
+        const s = globalThis.__c64.lastStatus;
+        if (s.running || s.cpu.cycles === c) return false;
+        const text = globalThis.document.querySelector('[data-testid=machine-summary]').textContent;
+        return !u || text.startsWith(u);
+      },
+      [before, summaryStart],
+    );
+  };
+
+  // A breakpoint on line 15 (bne colour), set by clicking its line number.
+  await page.locator('.cm-lineNumbers .cm-gutterElement', { hasText: /^15$/ }).click();
+  const bps = page.locator('.cm-bp-gutter .cm-gutterElement').filter({ visible: true });
+  check(
+    (await bps.locator('.cm-bp:not(.dead)').count()) === 1,
+    'clicking line number 15 sets a breakpoint',
+  );
+  // Line 15's entry in the cycles column: the gutter element level with its line number.
+  const cyc = await page.evaluate(() => {
+    const num = [...globalThis.document.querySelectorAll('.cm-lineNumbers .cm-gutterElement')];
+    const y = num.find((e) => e.textContent === '15').getBoundingClientRect().top;
+    const cells = [...globalThis.document.querySelectorAll('.cm-cycles-gutter .cm-gutterElement')];
+    return cells.find((e) => Math.abs(e.getBoundingClientRect().top - y) < 2)?.textContent;
+  });
+  check(cyc === '3/2', `bne colour shows "${cyc}" cycles (3 if taken, 2 if not)`);
+
+  await page.getByRole('button', { name: /Assemble & run/ }).click();
+  await summary.filter({ hasText: 'breakpoint at $0824' }).waitFor();
+  const out = await page.getByRole('status', { name: 'Assembler output' }).textContent();
+  check(/running with RUN/.test(out), `the lesson program starts with RUN: "${out.trim()}"`);
+  // The check machine judges the same program meanwhile; the visible C64 stays at the breakpoint.
+  await page.locator('[data-check="white"][data-status="fail"]').waitFor();
+  const checks = await page.$$eval('[data-check]', (els) =>
+    Object.fromEntries(els.map((e) => [e.dataset.check, e.dataset.status])),
+  );
+  check(
+    checks['top-row'] === 'pass' && checks.white === 'fail' && checks.rest === 'fail',
+    `checks run on the check machine while the C64 is at the breakpoint: ${JSON.stringify(checks)}`,
+  );
+  check(
+    (await summary.textContent()).includes('breakpoint at $0824'),
+    'the visible C64 is still paused at the breakpoint after the checks',
+  );
+  check((await reg('X')) === '$27', `first stop on bne colour, X = ${await reg('X')}`);
+  const paused = await page.locator('.cm-paused-line').textContent();
+  check(paused.includes('bne colour'), `the paused line is highlighted: "${paused.trim()}"`);
+
+  // Run on to the breakpoint until X = 1 (38 more times round the loop).
+  for (let i = 0; i < 45 && (await reg('X')) !== '$01'; i++) await press(/^Run$/, 'breakpoint');
+  check((await reg('X')) === '$01', 'Run stops at the breakpoint every time round, down to X = 1');
+
+  // Step: bne (taken), lda #$01, sta $d800,x, dex. Now the CPU waits on bne with X = 0.
+  for (let i = 0; i < 4; i++) await press(/^Step$/);
+  const onBne = await regsAgree('stepped to bne');
+  check(
+    onBne.pc === 0x0824 && onBne.x === 0 && (await flagSet('Z')),
+    `stepping stops on bne colour ($${hex(onBne.pc, 4)}) with X = ${await reg('X')} and Z set`,
+  );
+  const note = await page.getByTestId('paused-note').textContent();
+  check(/Z = 1 → the branch is not taken/.test(note), `paused note: "${note}"`);
+  const pill = await page.getByTestId('paused-pill').textContent();
+  check(pill.includes('paused at $0824'), `the editor says "${pill.trim()}"`);
+  // Show colour RAM, as in the mockup.
+  const goTo = page.getByLabel('Memory address or label');
+  await goTo.fill('$D800');
+  await goTo.press('Enter');
+  await page.locator('.hex [role=rowheader]', { hasText: 'D800' }).waitFor();
+  const colourBefore = await page.evaluate(async () => [
+    ...(await globalThis.__c64.read(0xd800, 40)),
+  ]);
+  // A hint, on the same page, while paused.
+  await page.getByRole('button', { name: /^Show a hint/ }).click();
+  const hint = await page.locator('[data-hint]').last().textContent();
+  check(/Your loop body runs 40 times/.test(hint), `a hint while paused: "${hint.trim()}"`);
+  if (screenshot) {
+    await page.waitForTimeout(150); // let the last frame reach the canvas
+    await page.screenshot({ path: screenshot });
+    console.log(`debugger screenshot saved to ${screenshot}`);
+  }
+
+  // Copy for AI chat while paused inside the program: the visible C64's state and the trace (T-019).
+  await page.getByRole('tab', { name: 'Hints' }).click();
+  const withTrace = page.getByLabel('Include the recent trace');
+  check(await withTrace.isVisible(), 'Copy for AI chat offers the debugger trace');
+  await withTrace.check();
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.getByRole('button', { name: 'Copy for AI chat' }).click();
+  await page.getByText(/Copied\. Paste it into your AI chat/).waitFor();
+  const exported = await page.evaluate(() => navigator.clipboard.readText());
+  check(
+    exported.includes('I paused it at $0824, colour.asm line 15') &&
+      /## The last \d+ instructions executed/.test(exported) &&
+      /\$0823 {2}dex +A=\$01 X=\$00 .*; colour\.asm line 14/.test(exported),
+    'the export has the paused state at bne colour and the trace with source lines',
+  );
+  if (!/\$0823 {2}dex/.test(exported)) console.log(exported);
+  await page.getByRole('tab', { name: 'Lesson' }).click();
+
+  // Step once more (the branch falls through to rts), then Back.
+  await press(/^Step$/);
+  check((await machineCpu()).pc === 0x0826, 'Step on bne with Z set goes on to rts at $0826');
+  const rtsLine = await page.locator('.cm-paused-line').textContent();
+  check(rtsLine.includes('rts'), 'and rts is highlighted');
+
+  // The trace lists the stepped instructions with the registers after each.
+  await page.getByRole('tab', { name: 'Trace' }).click();
+  const dexRow = page.locator('.trace .tr', { hasText: 'dex' }).last();
+  await dexRow.waitFor();
+  const cells = await dexRow.locator(':scope > *').allTextContents();
+  const dexText = cells.map((c) => c.trim()).join(' | ');
+  // After dex: A = $01, X = $00, Y = $00, SP as on bne, Z set (C is still set from cpx #40), 2 cycles.
+  const wantRegs = `01 00 00 ${hex(onBne.sp, 2)}`;
+  check(
+    dexText.startsWith('0823 | dex') &&
+      dexText.replace(/ \| /g, ' ').includes(wantRegs) &&
+      /ZC/.test(dexText) &&
+      dexText.endsWith('2'),
+    `trace row for dex: "${dexText}"`,
+  );
+  await page.getByRole('tab', { name: 'Memory' }).click();
+  await press(/Back/);
+  const back = await regsAgree('after Back');
+  check(
+    JSON.stringify(back) === JSON.stringify(onBne),
+    'Back restores the CPU exactly (registers, flags, PC and cycle count)',
+  );
+  const colourAfter = await page.evaluate(async () => [
+    ...(await globalThis.__c64.read(0xd800, 40)),
+  ]);
+  check(colourAfter.join() === colourBefore.join(), 'and colour RAM $D800-$D827 as it was');
+  check(await flagSet('Z'), 'Z shows set again');
+
+  // Back four more: before dex, sta, lda and the taken bne. Then nothing is left: the Run
+  // before them started a new history.
+  for (let i = 0; i < 4; i++) await press(/Back/);
+  const first = await regsAgree('after 5 x Back');
+  check(first.pc === 0x0824 && first.x === 1, 'five Backs return to the breakpoint stop, X = 1');
+  check(
+    await c64.getByRole('button', { name: /Back/ }).isDisabled(),
+    'then Back is disabled: it cannot undo the Run before',
+  );
+
+  // Out of the program: Step past rts lands in ROM, and "Run to my code" is offered.
+  for (let i = 0; i < 6; i++) await press(/^Step$/);
+  const off = await page.getByTestId('off-source').textContent();
+  // SYS returns into $E147: BASIC's SYS code sits in the KERNAL ROM chip (verified here).
+  check(/Paused in the KERNAL ROM at \$E147/.test(off), `after rts: "${off.trim()}"`);
+  check((await page.locator('.cm-paused-line').count()) === 0, 'and no line is highlighted');
+  await page.getByRole('button', { name: /Run to my code/ }).click();
+  await summary.filter({ hasText: 'running until the CPU reaches your code' }).waitFor();
+  check(true, 'Run to my code runs on (BASIC waits for input, so the program never comes back)');
+  await c64.getByRole('button', { name: 'Pause' }).click();
+  await summary.filter({ hasText: 'paused at' }).waitFor();
+  check(true, 'and Pause stops it');
+
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await page.close();
+}

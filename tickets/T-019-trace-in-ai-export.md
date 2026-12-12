@@ -1,7 +1,7 @@
 ---
 id: T-019
 title: Pass the debugger's trace to "Copy for AI chat"
-status: todo
+status: review
 depends: [T-006, T-008]
 decisions: [ADR-0001]
 ---
@@ -19,3 +19,15 @@ With a trace recorded, the checkbox shows, and the copied text ends its machine 
 last 16 instructions; a snapshot test covers it.
 
 ## Log
+
+### 2026-12-12 (T-006 integration agent)
+
+Done as part of merging the debugger: `useDebugger` fetches the trace while the C64 is paused and
+the program in it is the one in the editor, maps it with `aiTraceEntries` (gap rows left out,
+interrupt entries named, source lines from `addressToLine` without the BASIC stub) and the
+Workbench passes it through `CoursePane` to `CopyForAi`. Verified: `src/ui/debugger/aiTrace.test.ts`
+(real machine, lesson 2.4 stepped to bne with X = 0; snapshot
+`src/course/__snapshots__/ai-export/trace.md` ends its trace with `$0823 dex … colour.asm line 14`)
+and in the browser (`smoke-debugger.mjs`: checkbox shown, copied text has the paused state and the
+trace).
+

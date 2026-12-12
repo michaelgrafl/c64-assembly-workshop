@@ -166,8 +166,18 @@ export class MachineClient {
 export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
-// keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh.
+// keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
+// stepInto, stepOver, runToSource, stepBack, trace.
+
+// debug.ts: the debugger's machine side, owned by MachineHost (ADR-0016, docs/debugger.md)
+export class Debugger { /* moves, reverse-diff step-back history, 256-entry trace */ }
+export function stepInstruction(m: Machine): 'step' | 'jam';    // one instruction, skips VIC stalls
+export function isInterruptEntry(before, after, stack): boolean; // IRQ/NMI taken in that step
 ```
+
+Every status also carries `debug` (the 3 bytes at the PC, how many moves Back can undo, the move
+still running, a trace version, the last move). Commands that are not in `KEEPS_HISTORY`
+(`host.ts`) clear the step-back history: add new read-only commands there.
 
 The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the
 browser): `launch` and `runFrames` give the same machine states in both.
@@ -304,6 +314,10 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
   run" launches it on the visible machine (`MachineClient`, ADR-0009) and sends the same code to the
   check machine (`src/ui/course/checker.ts`, ADR-0012); the result updates the course pane and is
   recorded as an attempt.
+- The debugger (T-006, `src/ui/debugger/`, docs/debugger.md) works on the lesson exercise in the
+  editor and on the visible machine only: Assemble & run tells the worker the program's source
+  addresses and breakpoints (`prepareLaunch`) before `launch`. Breakpoints are kept per lesson
+  exercise. Its trace goes to "Copy for AI chat" (T-019).
 - The course pane (`src/ui/panes/CoursePane.tsx`) has the tabs Lesson (step bar, text,
   predictions, checks, hint ladder, Continue), Hints (all hints, the reference solution, "Copy for
   AI chat") and Notes.
