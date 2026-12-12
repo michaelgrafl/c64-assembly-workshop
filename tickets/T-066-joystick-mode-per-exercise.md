@@ -1,7 +1,7 @@
 ---
 id: T-066
 title: An exercise can switch the C64 pane's keys to the joystick
-status: review
+status: done
 depends: [T-070]
 decisions: [ADR-0018]
 ---
@@ -83,3 +83,9 @@ Screenshots of both modes at 1440 and 1280 px looked right (not committed).
 two-joystick mode, at the default 496 px pane) from the open tool; I did not measure it against
 T-095's minimum tool height. T-082 and T-084 lesson text should still say which keys move the joystick.
 
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts. On main: 1338 tests pass with none skipped, lint, typecheck,
+format check and build pass, `npm run test:browser` passes and the lesson walk completes all 24
+lessons with 0 notes. Done.
