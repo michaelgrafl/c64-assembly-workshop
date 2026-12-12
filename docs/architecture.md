@@ -23,20 +23,43 @@ file when it changes it.
 
 ### Assembler (T-003)
 
+Implemented in `src/assembler/`; syntax and behaviour in `docs/assembler.md`. Full doc comments in
+`src/assembler/types.ts`.
+
 ```ts
-export interface Diagnostic { severity: 'error' | 'warning'; message: string; file: string; line: number; column: number }
+export interface Diagnostic {
+  severity: 'error' | 'warning';
+  code: DiagnosticCode;             // stable id, e.g. 'branch-out-of-range'; lessons may key hints on it
+  message: string;                  // what is wrong, for a beginner
+  hint?: string;                    // what to try
+  file: string;
+  line: number;                     // 1-based
+  column: number;                   // 1-based
+  endColumn: number;                // exclusive: the problem spans [column, endColumn) on `line`
+}
 export interface Segment { start: number; bytes: Uint8Array }
-export interface ListingLine { file: string; line: number; address: number | null; bytes: Uint8Array }
+export interface ListingLine {
+  file: string; line: number;       // one entry per source line, in assembly order
+  address: number | null;           // first byte emitted, or the label's address
+  bytes: Uint8Array;
+  value?: number;                   // `NAME = expr` lines
+  mnemonic?: string;                // instruction lines, lower case
+}
 export interface AssembleResult {
-  ok: boolean;
-  diagnostics: Diagnostic[];
-  segments: Segment[];              // contiguous runs of output
-  prg: Uint8Array | null;           // 2-byte load address + bytes, null on error
-  listing: ListingLine[];           // for the editor gutter
-  labels: Record<string, number>;
-  addressToLine: Map<number, { file: string; line: number }>;  // for the debugger
+  ok: boolean;                      // no errors (warnings allowed)
+  diagnostics: Diagnostic[];        // in source order
+  segments: Segment[];              // contiguous runs of output, sorted; empty on error
+  prg: Uint8Array | null;           // 2-byte load address + bytes, gaps zero; null on error or no output
+  listing: ListingLine[];           // for the editor gutter; best effort on error
+  labels: Record<string, number>;   // labels and constants; locals as 'scope._name'
+  addressToLine: Map<number, { file: string; line: number }>;  // every emitted byte, for the debugger
 }
 export function assemble(files: Record<string, string>, entry: string): AssembleResult;
+// `.include` paths are relative to the including file.
+
+export function basicStub(sysAddress: number, lineNumber?: number): string; // `10 SYS <addr>` at $0801, as source
+export function basicStubEnd(sysAddress: number): number;                    // first address after the stub
+export const OPCODES: Record<Mnemonic, Partial<Record<Mode, number>>>;       // the official opcode table
 ```
 
 ### Machine (T-002)
