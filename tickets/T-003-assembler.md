@@ -1,7 +1,7 @@
 ---
 id: T-003
 title: Write the 6502 assembler
-status: todo
+status: review
 depends: []
 decisions: [ADR-0006]
 ---
@@ -30,3 +30,31 @@ learner-friendly diagnostics out.
   skipped with a message.
 
 ## Log
+
+### 2026-12-12 (implementation agent)
+Done:
+- `src/assembler/`: `assemble(files, entry)`, `basicStub()`, opcode table, lexer, expressions,
+  encodings, "did you mean" suggestions. Pure TS, no DOM/Node APIs, zero runtime dependencies.
+  Interface extended (diagnostic `code`, `hint`, `endColumn`; listing `value`, `mnemonic`) and
+  documented in `docs/architecture.md`; syntax and behaviour in `docs/assembler.md`.
+- Syntax is a subset of `64tass -a`. Checked against the 64tass v1.60 manual and, for label colons
+  and zero-page selection, its source (svn trunk `64tass.c`, `instruction.c`). Ambiguous 64tass
+  behaviour is rejected with an explanation: `<`/`>` mid-expression, spaces around the index
+  comma, negative immediates, numbers in `.text`, anonymous labels, symbols differing only in case.
+- Opcode table generated from masswerk.at's 6502 instruction set and checked against the 64tass
+  manual's opcode table (same 151 opcodes for all 56 mnemonics).
+
+Verified: `npx vitest run src/assembler` → 294 passed, 1 skipped (the 64tass cross-check: 64tass
+is not installed). Tests cover all 151 opcode/mode pairs, expressions, forward references,
+zero-page selection, branch range edges, includes, local labels, listing and `addressToLine`
+for a multi-file program, and one case per diagnostic code (a `Record<DiagnosticCode, …>`, so a
+new code without a test fails to compile). The mockup's lesson 2.3 program gives the mockup's bytes.
+`tsc` strict passes, including the module alone with `lib: ES2022` and no `types`.
+
+Open:
+- The 64tass cross-check has never run (no 64tass here). Not confirmed against a real 64tass:
+  the bytes of the sample program; that a space *before* the index comma is rejected by 64tass
+  (we reject it); convergence in pathological zero-page/label feedback (we settle on absolute).
+- The BASIC stub and the screen-code claims are cited (C64-Wiki, sta.c64.org) but not yet run in
+  the emulator; do that once T-002 lands.
+- `npm test` / `npm run build` of the real scaffold not run: T-001 is not merged into this branch.
