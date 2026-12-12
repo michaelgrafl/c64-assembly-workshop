@@ -36,8 +36,28 @@ class TextMarker extends GutterMarker {
   eq(other: GutterMarker): boolean {
     return other instanceof TextMarker && other.text === this.text;
   }
+  /**
+   * The address and the bytes in spans of their own: in a narrow editor the stylesheet hides the
+   * bytes (`.cm-bytes`, T-064), and the title still says them. The text is unchanged.
+   */
   toDOM() {
-    return document.createTextNode(this.text);
+    const el = document.createElement('span');
+    const gap = this.text.indexOf('  ');
+    const addr = gap < 0 ? this.text : this.text.slice(0, gap);
+    const a = document.createElement('span');
+    a.className = 'cm-addr';
+    a.textContent = addr;
+    el.append(a);
+    if (gap >= 0) {
+      const b = document.createElement('span');
+      b.className = 'cm-bytes';
+      b.textContent = this.text.slice(gap);
+      el.append(b);
+      el.title = `$${addr}: ${this.text.slice(gap + 2)}`;
+    } else {
+      el.title = `$${addr}`;
+    }
+    return el;
   }
 }
 
