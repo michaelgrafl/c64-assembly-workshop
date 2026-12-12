@@ -125,6 +125,8 @@ warns and the app shows how to fetch them.
 
 - `src/ui/machine/useMachine.ts` starts one worker for the app and exposes its state. It also sets
   `globalThis.__c64` to the client (a debugging and test hook).
+  While the C64 runs, the views get at most 10 statuses a second (`statusThrottle.ts`, T-023);
+  statuses of a paused machine go through at once. The screen still gets every frame.
 - Audio: browsers start audio only after a user gesture. The app creates its `AudioContext` on the
   first click or key press; before that the samples are dropped. At speeds other than 100% there is
   no sound.
