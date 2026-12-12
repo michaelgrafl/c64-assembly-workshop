@@ -116,7 +116,7 @@ describe('the Keys menu when a lesson opens', () => {
 });
 
 function fakeClient() {
-  const call = vi.fn((_req: { op: string }) => Promise.resolve({}));
+  const call = vi.fn<(req: { op: string }) => Promise<unknown>>(() => Promise.resolve({}));
   const client = {
     lastFrame: null,
     call,
