@@ -255,10 +255,12 @@ function resultLines(input: AiExportInput): string[] {
   lines.push(run + '.');
   for (const c of r.results) {
     if (c.kind === 'assembles') continue;
-    if (c.status === 'pass') lines.push(`- PASS: ${c.title}`);
+    // T-070: checks of a scripted run say which run ("With the joystick held left: ...")
+    const title = c.run ? `${c.run}: ${c.title}` : c.title;
+    if (c.status === 'pass') lines.push(`- PASS: ${title}`);
     else if (c.status === 'fail')
-      lines.push(`- FAIL: ${c.title} (requires ${c.expected}): ${c.detail}`);
-    else lines.push(`- NOT RUN: ${c.title} (${c.detail})`);
+      lines.push(`- FAIL: ${title} (requires ${c.expected}): ${c.detail}`);
+    else lines.push(`- NOT RUN: ${title} (${c.detail})`);
   }
   return lines;
 }

@@ -285,6 +285,16 @@ p {
   font: 11.5px var(--mono);
   margin-top: 2px;
 }
+/* T-070: the checks of one scripted run, under its title */
+.check-run h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin: 12px 0 5px;
+}
+.check-run h3.bad {
+  color: var(--bad);
+}
 
 /* editor */
 .ed {

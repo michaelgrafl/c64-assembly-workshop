@@ -100,6 +100,7 @@ Each exercise is a program plus the checks that decide whether it is right.
 | `frames` | optional, default `50` | How long the program may run, in PAL frames (1 frame = 19 656 cycles, 50 frames = 1 second), counted from its first instruction. |
 | `stop` | optional, default `return` | `return`: the run ends when the program returns to BASIC (or when `frames` run out). `frames`: the run always lasts `frames` frames, for programs that keep running or leave an interrupt running behind them. |
 | `entry` | optional, default `$0810` | The address `SYS` jumps to. |
+| `runs` | optional | Scripted runs with joystick and key input, each with its own checks; with `runs`, `checks` is optional. See [Scripted runs](#scripted-runs). |
 
 The content tests require, for every exercise:
 
@@ -169,6 +170,112 @@ The checks are the only judge and their details are the only feedback besides th
 - Add `returns` to every exercise whose program should return; it turns an endless loop into a
   clear message instead of a time-out.
 - Use `uses` / `avoids` sparingly, only when the lesson is about a particular instruction.
+
+## Scripted runs
+
+For programs that never return to BASIC and react to the joystick or the keyboard (module 5 on).
+Decision record: ADR-0018. Fixture: `src/course/fixtures/module-5/5.90-joystick-fixture`.
+
+```yaml
+exercises:
+  make:
+    starter: paddle.asm
+    solution: paddle-solution.asm
+    stop: frames            # the program loops forever: run 40 frames, and that is not a failure
+    frames: 40
+    checks:                 # optional with runs; judged on a run without input
+      - { id: drawn, title: The paddle is drawn, kind: memory, range: $07c0, equals: $a0, after: 2 }
+    runs:
+      - id: left
+        title: With the joystick held left for 10 frames   # shown above the run's checks
+        input:
+          - { frames: 5-14, joy2: left }
+        checks:
+          - id: left-steps
+            title: The paddle moves one column left per frame
+            kind: change
+            address: $fb
+            amount: -1
+            every: 6-14
+          - id: left-stops
+            title: It stops when the joystick is let go
+            kind: change
+            address: $fb
+            amount: 0
+            every: 16-40
+      - id: still
+        title: With nothing pressed
+        checks:
+          - { id: still, title: The paddle stays put, kind: change, address: $fb, amount: 0, every: 2-40 }
+```
+
+**Frames.** Frame F is the F-th stretch of 19 656 cycles (312 raster lines of 63 cycles, one PAL
+picture) after the program's first instruction; "the end of frame F" is F × 19 656 cycles after it.
+A loop that waits for one raster line runs exactly once per frame (`src/checks/scripted.test.ts`
+counts it), but where in the frame that happens depends on the program, so leave a frame of slack
+after the input changes before checking a step per frame.
+
+**Runs.** Each run starts the program from the boot snapshot like every check run, with nothing
+held, and lasts the exercise's `frames` unless it gives its own `frames`; `entry` and `stop` are the
+exercise's. Runs run in order after the exercise's own checks; a run without `input` is the program
+left alone. With `runs`, the run without input only happens if one of the exercise's own `checks`
+needs it (anything but `assembles`, `uses`, `avoids`). Check ids are unique across the exercise and
+its runs (hints may refer to any of them); a run has no `assembles` check of its own.
+
+| Run key | | Meaning |
+|---|---|---|
+| `id` | required | Lower case, digits and dashes, unique in the exercise. |
+| `title` | required | Plain words for what the run does, shown above its checks: "With the joystick held left for 10 frames". |
+| `checks` | required | Checks judged on this run (any kind but `assembles`). |
+| `input` | optional | What is held, and when (below). |
+| `frames` | optional | How long this run lasts, up to 500. |
+
+**Input.** A list of holds; each says during which frames something is held:
+
+| Hold key | Meaning |
+|---|---|
+| `frames` | `15` (frame 15 only), `5-14` (frames 5 to 14) or `5-` (from frame 5 to the end of the run). Input for frame F is set at the start of frame F. |
+| `joy2`, `joy1` | Joystick in port 2 or port 1: `up`, `down`, `left`, `right`, `fire`, several as `[up, fire]` or `up fire`, or `none`. |
+| `keys` | A C64 key or a list: `space`, `a`, `return`, `f1`, `crsr_down`, `run_stop`, … (the names in `src/emulator/keyboard.ts`, any case). |
+
+Holds may overlap: a joystick shows the directions of every hold active in that frame, and a key is
+down while any hold lists it. The joystick reaches CIA 1 directly: port 2 reads in `$DC00`, port 1
+in `$DC01`, bit 0 up, 1 down, 2 left, 3 right, 4 fire, **0 while held** ("Mapping the Commodore
+64", 56320–56321; checked in `src/emulator/machine.test.ts` and `src/checks/scripted.test.ts`).
+Port 1 shares `$DC01` with the keyboard matrix, so lessons use port 2. Keys are pressed in the
+keyboard matrix (`Machine.keyDown`): a key stays down at least 2 frames and up at least 2 frames,
+like a real tap, so a one-frame hold lasts 2 frames. A program sees a key by scanning the matrix
+(write the line to `$DC00`, read `$DC01`; SPACE is line 7, bit 4) or through the KERNAL's keyboard
+scan in its interrupt (`GETIN`), which only runs while interrupts are on.
+
+**Checks at a frame.** Every state check (`memory`, `unchanged`, `register`, `flag`, `text`,
+`count`, `ink`, `change`) may say when it is judged, in any run or in the exercise's own checks.
+Without one of these keys it is judged when the run ends, as before.
+
+| Key | Judged | Passes when | Example failure detail |
+|---|---|---|---|
+| `after: 15` | at the end of frame 15 | the condition holds then | `at the end of frame 15: $00FB is $0A, expected $0B` |
+| `every: 5-15` | at the end of every frame 5 to 15 (`every: 15`: frame 15) | it holds at all of them | `at the end of frame 9: $00FB went from $12 to $10, expected $11` |
+| `by: 15` or `by: 5-15` | at the end of frames 1 (or 5) to 15 | it holds at one of them at least | `not true at the end of any frame up to frame 15; at the end of frame 15: …` |
+
+`by: 15` is the same as a `within` check with `frames: 15`, written on the check itself. A frame
+after the run ended (the program returned or crashed) fails: `the run ended before frame 15: the
+program returned to BASIC after 0.31 frames`.
+
+**`change`.** `{ kind: change, address: $fb, amount: -1 }` passes when the byte at `address` is its
+value at the end of the frame before plus `amount` (modulo 256; `mask` as for `memory`). `amount: 0`
+means it did not change. It needs `after`, `every` or `by`; for frame 1 "the frame before" is the
+moment the program started. Detail: `$00FB went from $14 to $14, expected $15`. Use it for "moves
+one step per frame" whatever the starting position; keep the position in a byte the lesson names
+(a zero-page variable, or a sprite's X register).
+
+**In the app** the check list shows each run's checks under its title, the title in red when one
+of them fails. "Copy for AI chat" writes each such check as `run title: check title`, and the
+machine state it shows is from the first failing run when the exercise has no run without input.
+
+**Time.** A run costs its full `frames` of emulation (about 4.6 ms per frame on an idle machine
+under Node, see "How a program is run") plus about 1 ms per frame sampled for timed checks. Keep
+runs short: three runs of 40 frames cost about as much as a 120-frame run.
 
 ## Hints
 

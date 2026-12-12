@@ -31,7 +31,8 @@ interface LadderProps {
 
 function hintFor(e: Exercise, h: Hint): string {
   if (h.check) {
-    const title = e.checks.find((c) => c.id === h.check)?.title ?? h.check;
+    const checks = [...e.checks, ...(e.runs ?? []).flatMap((r) => r.checks)];
+    const title = checks.find((c) => c.id === h.check)?.title ?? h.check;
     return `about “${title}”`;
   }
   if (h.diagnostic) return `about the assembler message (${h.diagnostic})`;

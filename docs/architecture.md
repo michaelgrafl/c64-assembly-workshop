@@ -238,6 +238,12 @@ export interface CheckResult {
 export function describeCheck(check: CheckSpec): string;        // `expected`, before anything ran
 ```
 
+Scripted runs (T-070, ADR-0018): a state check may carry `when: Timing` (`after` a frame, `every`
+frame of a range, `by` some frame of a range), a `change` condition compares a byte with the frame
+before, and `runChecks(..., runs?: ScriptedRun[])` runs the program once more per scripted run with
+its `InputHold`s (joysticks, keys) applied at frame boundaries (`RunHooks.input`). Results of a
+run's checks carry `run` (its title); `CheckReport.runs` has each run's record.
+
 ### Course (T-004)
 
 Implemented in `src/course/`; file format in `docs/lesson-format.md`.
@@ -250,7 +256,8 @@ export interface Lesson {
   predictions: Prediction[];
   files: Record<string, string>;                                 // the lesson's .asm files
 }
-export interface Exercise { step; starter: string; solution: string; checks: CheckSpec[]; hints: Hint[]; run: RunOptions }
+export interface Exercise { step; starter: string; solution: string; checks: CheckSpec[]; hints: Hint[]; run: RunOptions;
+                            runs?: ScriptedRun[] }             // T-070: scripted runs with input
 export interface Hint { text: string; check?: string; diagnostic?: DiagnosticCode }
 export interface Prediction { id; question; answer: number; format: 'hex' | 'decimal'; measure: Measure; explain?: string }
 

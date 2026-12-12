@@ -22,6 +22,19 @@ export {
   type Register,
   type RunOptions,
 } from './spec';
+// T-070: scripted runs and checks at a frame
+export {
+  JOYSTICK_BITS,
+  TIMING_KEYS,
+  parseFrameSpan,
+  parseRuns,
+  type ChangeCondition,
+  type FrameSpan,
+  type InputHold,
+  type JoystickDirection,
+  type ScriptedRun,
+  type Timing,
+} from './spec';
 export {
   describeCheck,
   describePc,

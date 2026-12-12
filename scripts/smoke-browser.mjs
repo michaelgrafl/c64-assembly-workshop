@@ -28,6 +28,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
 const { chromium } = await import('playwright');
 const { preview, createServer } = await import('vite');
 const { debuggerSmoke, lastPassSmoke } = await import('./smoke-debugger.mjs');
+const { scriptedSmoke } = await import('./smoke-scripted.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -88,6 +89,8 @@ try {
     await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot, pictureScreenshot });
     // T-040: a breakpoint condition reaches the last pass of lesson 2.3's loop.
     await lastPassSmoke({ browser, url, check });
+    // T-070: scripted runs with joystick input, on the fixture lesson (?fixtures).
+    await scriptedSmoke({ browser, url, check });
   }
 } finally {
   await browser.close();

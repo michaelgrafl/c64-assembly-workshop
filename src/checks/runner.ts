@@ -1,9 +1,9 @@
 // Runs a lesson program on a freshly booted machine, deterministically. The procedure is described
 // in docs/lesson-format.md, "How a program is run"; keep the two in step.
 import { BASIC_START } from '../assembler';
-import { CYCLES_PER_FRAME, type CpuState, type Machine } from '../emulator';
+import { CYCLES_PER_FRAME, type C64Key, type CpuState, type Machine } from '../emulator';
 import { bootToReady as bootMachine, launch, type LaunchPlan } from '../runtime/launch';
-import type { RunOptions } from './spec';
+import type { InputHold, RunOptions } from './spec';
 
 /** The machine state a condition is evaluated against. */
 export interface State {
@@ -44,6 +44,12 @@ export interface RunHooks {
    * at the end of the run with the fractional frame. Return true to stop sampling.
    */
   sample?: (frame: number, state: () => State, start: Uint8Array) => boolean;
+  /**
+   * T-070: input held during given frames (joysticks, keys). Applied at frame boundaries counted
+   * from the start: input for frame F is set F - 1 frames after the program's first instruction,
+   * after the sample for the end of frame F - 1.
+   */
+  input?: readonly InputHold[];
 }
 
 /** Frames BASIC gets to reach the program after RUN is queued; RUN of a 1-line stub needs ~1. */
@@ -110,6 +116,8 @@ export class ProgramRunner {
     m.setBreakpoints(breakpoints);
 
     const deadline = entry.cycles + options.frames * CYCLES_PER_FRAME;
+    const input = new ScriptedInput(m, hooks.input ?? [], options.frames);
+    input.apply(0);
     let nextFrame = 1;
     let sampling = hooks.sample !== undefined;
     const elapsed = () => m.cpu().cycles - entry.cycles;
@@ -156,7 +164,9 @@ export class ProgramRunner {
         return finish(options.stop === 'return' ? 'timeout' : 'finished', start, elapsed());
       }
       const frameEnd = entry.cycles + nextFrame * CYCLES_PER_FRAME;
-      const target = sampling ? Math.min(deadline, frameEnd) : deadline;
+      const change = input.next();
+      const changeAt = change === null ? Infinity : entry.cycles + change * CYCLES_PER_FRAME;
+      const target = Math.min(deadline, sampling ? frameEnd : Infinity, changeAt);
       reason = m.runCycles(target - now);
       if (reason === 'jam') return finish('jam', start, elapsed());
       if (reason === 'breakpoint') {
@@ -168,6 +178,60 @@ export class ProgramRunner {
         sampleFrame(nextFrame);
         nextFrame++;
       }
+      if (change !== null && m.cpu().cycles >= changeAt) input.apply(change);
     }
+  }
+}
+
+/**
+ * T-070: scripted input for one run. Holds may overlap: in each frame a joystick shows the union of
+ * the directions held, and a key is down while any hold lists it. Keys go through
+ * `Machine.keyDown` / `keyUp`, so a key stays down (and up) at least 2 frames, like a real tap.
+ */
+class ScriptedInput {
+  /** Frame boundaries (frames after the start) where the input changes, ascending. */
+  private readonly changes: number[];
+  private index = 0;
+  private joy1 = 0;
+  private joy2 = 0;
+  private keys = new Set<C64Key>();
+
+  constructor(
+    private readonly m: Machine,
+    private readonly holds: readonly InputHold[],
+    frames: number,
+  ) {
+    const at = new Set<number>();
+    for (const h of holds) {
+      at.add(h.from - 1);
+      if (h.to < frames) at.add(h.to);
+    }
+    this.changes = [...at].sort((a, b) => a - b);
+  }
+
+  /** The next boundary at which the input changes, or null. */
+  next(): number | null {
+    return this.changes[this.index] ?? null;
+  }
+
+  /** Set the input for frame `boundary + 1`. */
+  apply(boundary: number): void {
+    while (this.index < this.changes.length && this.changes[this.index]! <= boundary) this.index++;
+    if (this.holds.length === 0) return;
+    const frame = boundary + 1;
+    let joy1 = 0;
+    let joy2 = 0;
+    const keys = new Set<C64Key>();
+    for (const h of this.holds) {
+      if (frame < h.from || frame > h.to) continue;
+      joy1 |= h.joy1;
+      joy2 |= h.joy2;
+      for (const k of h.keys) keys.add(k);
+    }
+    if (joy1 !== this.joy1) this.m.setJoystick(1, (this.joy1 = joy1));
+    if (joy2 !== this.joy2) this.m.setJoystick(2, (this.joy2 = joy2));
+    for (const k of this.keys) if (!keys.has(k)) this.m.keyUp(k);
+    for (const k of keys) if (!this.keys.has(k)) this.m.keyDown(k);
+    this.keys = keys;
   }
 }

@@ -31,7 +31,7 @@ export function checkExercise(
 ): CheckReport {
   const e = exercise(lesson, step);
   const files = code === undefined ? lesson.files : { ...lesson.files, [e.starter]: code };
-  return runChecks(runner, files, e.starter, e.checks, e.run);
+  return runChecks(runner, files, e.starter, e.checks, e.run, e.runs);
 }
 
 /** Check the exercise's reference solution, as the content tests do. */
@@ -41,7 +41,7 @@ export function checkSolution(
   step: ExerciseStep,
 ): CheckReport {
   const e = exercise(lesson, step);
-  return runChecks(runner, lesson.files, e.solution, e.checks, e.run);
+  return runChecks(runner, lesson.files, e.solution, e.checks, e.run, e.runs);
 }
 
 /** Address of the instruction a measure counts, or an explanation why there is none. */

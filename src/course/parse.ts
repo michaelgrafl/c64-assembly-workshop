@@ -11,6 +11,9 @@ import {
   oneOf,
   parseChecks,
   parseRunOptions,
+  parseRuns,
+  ASSEMBLES_CHECK,
+  type ScriptedRun,
   record,
   str,
   suggest,
@@ -170,18 +173,22 @@ function parseExercise(
   files: Record<string, string>,
   runStarter: string | null,
 ): Exercise | null {
-  const keys = ['checks', 'hints', 'entry', 'frames', 'stop'];
+  const keys = ['checks', 'hints', 'entry', 'frames', 'stop', 'runs'];
+  // T-070: with scripted runs, the exercise's own checks are optional.
+  const scripted = isRecord(v) && v.runs !== undefined;
+  const checksKey = scripted ? [] : ['checks'];
+  const optional = scripted ? keys : keys.slice(1);
   const r =
     step === 'run'
-      ? record(v, path, issues, { required: ['starter', 'checks'], optional: keys.slice(1) })
+      ? record(v, path, issues, { required: ['starter', ...checksKey], optional })
       : step === 'modify' && runStarter
         ? record(v, path, issues, {
-            required: ['solution', 'checks'],
-            optional: ['starter', ...keys.slice(1)],
+            required: ['solution', ...checksKey],
+            optional: ['starter', ...optional],
           })
         : record(v, path, issues, {
-            required: ['starter', 'solution', 'checks'],
-            optional: keys.slice(1),
+            required: ['starter', 'solution', ...checksKey],
+            optional,
           });
   if (!r) return null;
   const before = issues.list.length;
@@ -195,18 +202,18 @@ function parseExercise(
     issues.add(join(path, 'solution'), 'must be a different file from the starter');
   }
   const run = parseRunOptions(r, path, issues);
-  const checks = parseChecks(r.checks, run, join(path, 'checks'), issues);
+  const checks =
+    scripted && r.checks === undefined
+      ? [{ ...ASSEMBLES_CHECK }]
+      : parseChecks(r.checks, run, join(path, 'checks'), issues);
+  const ids = new Set(checks.map((c) => c.id));
+  const runs: ScriptedRun[] = scripted
+    ? parseRuns(r.runs, run, join(path, 'runs'), issues, ids)
+    : [];
   const hints =
-    r.hints === undefined
-      ? []
-      : parseHints(
-          r.hints,
-          join(path, 'hints'),
-          issues,
-          checks.map((c) => c.id),
-        );
+    r.hints === undefined ? [] : parseHints(r.hints, join(path, 'hints'), issues, [...ids]);
   if (issues.list.length > before || starter === null || solution === null) return null;
-  return { step, starter, solution, checks, hints, run };
+  return { step, starter, solution, checks, hints, run, ...(scripted ? { runs } : {}) };
 }
 
 function parseMeasure(v: unknown, path: string, issues: Issues): Measure | null {

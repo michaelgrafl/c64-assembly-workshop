@@ -2,6 +2,7 @@
 // run (which restores the boot snapshot) never disturbs the C64 the learner is watching.
 import { ProgramRunner } from '../../checks';
 import { runCheckRequest, loadCourse } from '../../course';
+import { loadFixtures } from '../../course/fixtures';
 import { createMachine } from '../../emulator';
 import { fetchRoms } from '../../runtime/roms';
 import type { CheckerReply, CheckerRequest } from './checker';
@@ -27,7 +28,8 @@ self.addEventListener('message', (event: MessageEvent<CheckerRequest>) => {
   const request = event.data.request;
   runner
     .then((r) => {
-      const res = runCheckRequest(r, loadCourse(), request);
+      // the fixture lessons (T-070) are only ever asked for when the page shows them (?fixtures)
+      const res = runCheckRequest(r, [...loadCourse(), ...loadFixtures()], request);
       reply({ id, ok: true, value: res }, res.prg ? [res.prg.buffer as ArrayBuffer] : []);
     })
     .catch(fail);
