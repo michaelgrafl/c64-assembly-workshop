@@ -120,6 +120,7 @@ describe('ToolTabs', () => {
       'Raster',
       'Sprites',
       'Characters',
+      'SID',
     ]);
     expect(new Set(TOOLS.map((t) => t.id)).size).toBe(TOOLS.length);
   });

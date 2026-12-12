@@ -315,6 +315,98 @@ EXPORT(c64w_rec_last_header) rec_header_t* c64w_rec_last_header(void) { return &
 EXPORT(c64w_rec_last_counts) uint32_t* c64w_rec_last_counts(void) { return rec_last_count; }
 EXPORT(c64w_rec_count_addrs) uint16_t* c64w_rec_count_addrs(void) { return rec_count_addr; }
 
+/* SID write log for the SID view (T-077). Off by default; while off it costs one test per CPU
+   write cycle. While on, every CPU store to the SID ($D400-$D7FF while I/O is mapped in; the SID
+   repeats every 32 bytes) is logged with when it happened and the instruction that did it, in a
+   ring of SID_LOG_SIZE events; sid_log_total counts all logged events. Not part of a snapshot:
+   restore (c64w_load) drops the events later than the restored state, cold start drops all. */
+#define SID_LOG_SIZE (2048)   // 48 KB: what fits in the fixed 4 MB of wasm memory
+typedef struct {
+    double cycles;      // ws.cycles at the store (CPU cycles since cold start)
+    double frame;       // ws.frames at the store
+    uint16_t line;      // raster line 0-311
+    uint8_t cycle;      // cycle in the line 0-62
+    uint8_t reg;        // register 0-31 (address & $1F)
+    uint16_t pc;        // the instruction that stored
+    uint8_t value;
+    uint8_t pad;
+} sid_event_t;
+static uint8_t sid_log_on;
+static sid_event_t sid_log[SID_LOG_SIZE];
+static uint32_t sid_log_total;
+static uint32_t sid_log_valid;  // events at the end of the ring that are still true (<= SID_LOG_SIZE)
+static uint16_t sid_pc;         // the instruction now executing (kept only while the log is on)
+
+static void sid_log_cycle(uint64_t pins, int stalled, uint16_t line, uint8_t cycle) {
+    if ((pins & M6502_SYNC) && !stalled) { sid_pc = M6502_GET_ADDR(pins); return; }
+    if (pins & M6502_RW) { return; }
+    const uint16_t addr = M6502_GET_ADDR(pins);
+    if (!sys.io_mapped || ((addr & 0xFC00) != 0xD400) || M6510_CHECK_IO(pins)) { return; }
+    sid_event_t* e = &sid_log[sid_log_total % SID_LOG_SIZE];
+    e->cycles = ws.cycles;
+    e->frame = ws.frames;
+    e->line = line;
+    e->cycle = cycle;
+    e->reg = (uint8_t)(addr & 0x1F);
+    e->pc = sid_pc;
+    e->value = M6502_GET_DATA(pins);
+    e->pad = 0;
+    sid_log_total++;
+    if (sid_log_valid < SID_LOG_SIZE) { sid_log_valid++; }
+}
+
+/* drop logged events later than the machine's current cycle count (after a restore). Events
+   the ring has already overwritten cannot be told apart, so the log may end up empty; then the
+   count starts again from 0. */
+static void sid_log_truncate(void) {
+    while (sid_log_valid && sid_log[(sid_log_total - 1) % SID_LOG_SIZE].cycles > ws.cycles) {
+        sid_log_total--;
+        sid_log_valid--;
+    }
+    if (sid_log_valid == 0) { sid_log_total = 0; }
+}
+
+EXPORT(c64w_sid_log_enable) void c64w_sid_log_enable(int on) {
+    sid_log_on = on ? 1 : 0;
+    sid_log_total = sid_log_valid = 0;
+    sid_pc = (uint16_t)(ws.last_sync ? M6502_GET_ADDR(sys.pins) : sys.cpu.PC);
+}
+EXPORT(c64w_sid_log) sid_event_t* c64w_sid_log(void) { return sid_log; }
+EXPORT(c64w_sid_log_total) double c64w_sid_log_total(void) { return (double)sid_log_total; }
+EXPORT(c64w_sid_log_valid) int c64w_sid_log_valid(void) { return (int)sid_log_valid; }
+EXPORT(c64w_sid_log_size) int c64w_sid_log_size(void) { return SID_LOG_SIZE; }
+EXPORT(c64w_sid_event_size) int c64w_sid_event_size(void) { return (int)sizeof(sid_event_t); }
+
+/* The SID's registers as the chip holds them (they are write-only for the CPU, T-077), rebuilt
+   from chips' m6581 state, which keeps every written value: 0-24 the registers $D400-$D418
+   (unused bits read 0: bits 4-7 of the pulse width high bytes and bit 3 of $D417, which chips
+   does not keep, and bits 3-7 of $D415), 25-27 each voice's envelope level, 28-30 each voice's
+   envelope state (0 off, 1 attack, 2 decay or sustain, 3 release), 31 voice 3's oscillator
+   ($D41B). */
+static uint8_t sid_out[32];
+EXPORT(c64w_sid_state) uint8_t* c64w_sid_state(void) {
+    for (int i = 0; i < 3; i++) {
+        const m6581_voice_t* v = &sys.sid.voice[i];
+        uint8_t* r = sid_out + i * 7;
+        r[0] = (uint8_t)(v->freq & 0xFF);
+        r[1] = (uint8_t)(v->freq >> 8);
+        r[2] = (uint8_t)(v->pulse_width & 0xFF);
+        r[3] = (uint8_t)((v->pulse_width >> 8) & 0x0F);
+        r[4] = v->ctrl;
+        r[5] = (uint8_t)(((v->env_attack_add & 0x0F) << 4) | (v->env_decay_sub & 0x0F));
+        r[6] = (uint8_t)((((v->env_sustain_level / 0x11) & 0x0F) << 4) | (v->env_release_sub & 0x0F));
+        sid_out[25 + i] = (uint8_t)(v->env_cur_level & 0xFF);
+        sid_out[28 + i] = (uint8_t)v->env_state;
+    }
+    const m6581_filter_t* f = &sys.sid.filter;
+    sid_out[21] = (uint8_t)(f->cutoff & 7);
+    sid_out[22] = (uint8_t)((f->cutoff >> 3) & 0xFF);
+    sid_out[23] = (uint8_t)(((f->resonance & 0x0F) << 4) | (f->voices & 0x07));
+    sid_out[24] = (uint8_t)(((f->mode & 0x0F) << 4) | (f->volume & 0x0F));
+    sid_out[31] = (uint8_t)(sys.sid.voice[2].wav_output >> 4);
+    return sid_out;
+}
+
 static void audio_cb(const float* samples, int num_samples, void* user_data) {
     (void)user_data;
     for (int i = 0; i < num_samples; i++) {
@@ -360,6 +452,7 @@ EXPORT(c64w_cold_start) void c64w_cold_start(void) {
     audio_read = audio_write = 0;
     c64w_clear_written();
     rec_forget();
+    sid_log_total = sid_log_valid = 0;
 }
 
 /* Held keys are a plain 8x8 matrix (plus RESTORE) kept next to chips' kbd_t, which only has
@@ -480,6 +573,10 @@ static inline int tick(void) {
         ws.frames += 1.0;
         key_frame_tick();
         if (rec_on) { rec_frame_end(); }
+    }
+    if (sid_log_on) {
+        if (prev_h) { sid_log_cycle(pins, stalled, prev_v, (uint8_t)prev_h); }
+        else { sid_log_cycle(pins, stalled, sys.vic.rs.v_count, 0); }
     }
     if (rec_on) {
         // the VIC-II starts a new line in the tick where h_count was 0 (_m6569_tick)
@@ -732,5 +829,6 @@ EXPORT(c64w_load) int c64w_load(void) {
     audio_read = audio_write;
     c64w_clear_written();
     rec_forget();
+    sid_log_truncate();
     return 1;
 }

@@ -45,6 +45,7 @@ const { joystickSmoke } = await import('./smoke-joystick.mjs');
 const { projectSmoke } = await import('./smoke-project.mjs');
 const { stepOutSmoke } = await import('./smoke-step-out.mjs');
 const { rasterSmoke } = await import('./smoke-raster.mjs');
+const { sidSmoke } = await import('./smoke-sid.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -132,6 +133,7 @@ try {
     });
     await stepOutSmoke({ browser, url, check }); // T-109: Out finishes plot in lesson 4.5
     await rasterSmoke({ browser, url, check }); // T-076: raster view and frame budget
+    await sidSmoke({ browser, url, check }); // T-077: sound on, the SID view
   }
   // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
   if (!mapOnly && !debuggerOnly) {
@@ -270,12 +272,19 @@ async function workbench(page, url) {
 
   // Real-time pacing, audio and keyboard: run BASIC and type a line on the C64 keyboard.
   await c64Button(page, 'Run').click();
+  // Sound is off by default (T-077), so the worker sends no audio until asked; ask it here as the
+  // Sound control does (smoke-sid.mjs switches sound on through the UI).
   const audioSamples = await page.evaluate(
     () =>
       new Promise((resolve) => {
+        void globalThis.__c64.call({ op: 'setAudio', enabled: true });
         let n = 0;
         const off = globalThis.__c64.onAudio((s) => (n += s.length));
-        setTimeout(() => (off(), resolve(n)), 1000);
+        setTimeout(() => {
+          off();
+          void globalThis.__c64.call({ op: 'setAudio', enabled: false });
+          resolve(n);
+        }, 1000);
       }),
   );
   check(audioSamples > 30000, `audio: ${audioSamples} samples in 1 s (44.1 kHz expected)`);

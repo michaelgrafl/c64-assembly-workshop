@@ -1,0 +1,183 @@
+/* The SID view (T-077, SidTool.tsx). Fits the open tool's ~496 x 280 px: three voice columns,
+   one line of filter and volume, and the list of recent writes taking the rest (it scrolls). */
+.sid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.sid.sempty {
+  color: var(--dim);
+  padding: 12px;
+}
+.sid .smono {
+  font-family: var(--mono);
+}
+.sid .sdim {
+  color: var(--dim);
+}
+.sid .svoices {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sid .svoice {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sid .svoice header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.sid .svoice header b {
+  font-weight: 600;
+}
+.sid .sgate {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--line);
+  color: var(--dim);
+}
+.sid .sgate.on {
+  background: var(--ok);
+  color: var(--bg);
+}
+.sid .sphase {
+  margin-left: auto;
+  color: var(--dim);
+}
+.sid .sphase.attack,
+.sid .sphase.decay,
+.sid .sphase.sustain {
+  color: var(--ok);
+}
+.sid .sphase.release {
+  color: var(--warn);
+}
+.sid .srow {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sid .snote {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sid .swaves span {
+  padding: 0 3px;
+  border-radius: 3px;
+  color: var(--dim);
+  border: 1px solid var(--line);
+  font-size: 10px;
+}
+.sid .swaves span.on {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.sid .swaves span.flag {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+.sid .sadsr {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.sid .sadsr span {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+.sid .sadsr i {
+  font-style: normal;
+  color: var(--dim);
+  font-family: var(--sans);
+}
+.sid .senv {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+.sid .senv polyline {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.sid .senv polyline.on {
+  stroke: var(--ok);
+}
+.sid .senv .level {
+  stroke: var(--accent);
+  stroke-dasharray: 3 2;
+}
+.sid .sctrl {
+  font-size: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sid .sfilter {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  white-space: nowrap;
+}
+.sid .sbar {
+  display: inline-block;
+  vertical-align: middle;
+  width: 40px;
+  height: 5px;
+  margin-left: 4px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sid .sbar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.sid .slog {
+  flex: 1;
+  min-height: 48px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+}
+.sid .slogh {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.sid .slog p {
+  margin: 4px 0;
+}
+.sid .slog table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.sid .slog td {
+  padding: 0 6px 0 0;
+  white-space: nowrap;
+}

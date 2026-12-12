@@ -506,6 +506,15 @@ nothing; the character ROM a new character starts from is read once with `readVi
 4 KB) and kept; "In the C64" watches `$D000-$D02E` and `$DD00-$DD02` and reads the 2 KB the
 VIC-II uses with `readVic` after each status, one call at a time.
 
+The SID tool (T-077, `src/ui/tools/sid/`): the SID's registers are write-only for the CPU, so
+`Machine.sid()` rebuilds them from the emulated chip (always available, also on the check machine)
+and `Machine.recordSid(on)` logs every store to the SID with its frame, beam position and
+instruction (in the core, opt-in like frame recording; the tab turns it on while open). The status
+carries `sidSerial` (null while off) and the tab fetches `sid` with each status. `src/emulator/sid.ts` holds
+the register meanings, the PAL frequency formula and the envelope table with their references;
+`SidTool.css` its styles. The Sound control took the place of the header's "PAL · 50 Hz" pill so
+that the header stays one row at 1440 and 1280 px.
+
 ### Copy for AI chat (T-008)
 
 ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the
