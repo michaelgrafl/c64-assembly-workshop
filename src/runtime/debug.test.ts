@@ -195,7 +195,7 @@ describe('interrupts while stepping', () => {
     expect(entered).toBe(1);
   });
 
-  it('Machine.step() can stop twice at one address when the VIC-II stalls the fetch', () => {
+  it('a step never stops twice at one address when the VIC-II stalls the fetch (T-016)', () => {
     start(FOREVER, 0xc000);
     let stalls = 0;
     for (let i = 0; i < 4000; i++) {
@@ -204,8 +204,8 @@ describe('interrupts while stepping', () => {
       const c1 = m.cpu();
       if (c1.pc === c0.pc && c1.cycles - c0.cycles === 1) stalls++;
     }
-    expect(stalls).toBeGreaterThan(0);
-    // stepInstruction never does.
+    expect(stalls).toBe(0); // fixed in the core by T-016
+    // stepInstruction never did.
     const { dbg } = start(FOREVER, 0xc000);
     void dbg;
     for (let i = 0; i < 4000; i++) {

@@ -1,7 +1,7 @@
 ---
 id: ADR-0016
 title: Debugger moves, step back and trace live in the worker; history is reverse snapshot diffs
-status: proposed
+status: accepted
 date: 2026-12-12
 decided-by: T-006 (proposal)
 ---

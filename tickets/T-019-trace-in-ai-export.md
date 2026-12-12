@@ -1,7 +1,7 @@
 ---
 id: T-019
 title: Pass the debugger's trace to "Copy for AI chat"
-status: review
+status: done
 depends: [T-006, T-008]
 decisions: [ADR-0001]
 ---
@@ -31,3 +31,6 @@ Workbench passes it through `CoursePane` to `CopyForAi`. Verified: `src/ui/debug
 and in the browser (`smoke-debugger.mjs`: checkbox shown, copied text has the paused state and the
 trace).
 
+
+### 2026-12-12 orchestrator
+Integration branch merged to main after T-021 and T-016 (six small conflicts resolved by hand; the trace is passed through `HintsTab` to the Copy button). One debugger test asserted the stall bug that T-016 fixed; it now asserts the opposite. On main: all tests pass, lint, typecheck, format check, build pass. Done.

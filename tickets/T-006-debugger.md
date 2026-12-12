@@ -1,7 +1,7 @@
 ---
 id: T-006
 title: Add the debugger: breakpoints, line highlight, step back
-status: review
+status: done
 depends: [T-005]
 decisions: [ADR-0009, ADR-0016]
 ---
@@ -85,3 +85,6 @@ all 95 checks pass. Screenshot: `docs/progress/T-006-integrated.png`.
 
 Open: T-016, T-022, T-023 as before. The smoke's first page still opens `#/` (fails until T-021).
 
+
+### 2026-12-12 orchestrator
+Integration branch merged to main after T-021 and T-016 (six small conflicts resolved by hand; the trace is passed through `HintsTab` to the Copy button). One debugger test asserted the stall bug that T-016 fixed; it now asserts the opposite. On main: all tests pass, lint, typecheck, format check, build pass. Done.
