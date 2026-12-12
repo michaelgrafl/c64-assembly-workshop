@@ -2,6 +2,7 @@
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
 import type { C64Key, CpuState, StopReason } from '../emulator';
+import type { BreakCondition } from './condition';
 import type { DebugStatus, MoveInfo, TraceEntry } from './debug';
 import type { LaunchPlan } from './launch';
 
@@ -116,7 +117,11 @@ export interface Commands {
   write: { args: { addr: number; bytes: Uint8Array }; result: void };
   snapshot: { args: object; result: Uint8Array };
   restore: { args: { snapshot: Uint8Array }; result: void };
-  setBreakpoints: { args: { addrs: number[] }; result: void };
+  /**
+   * The learner's breakpoints. With `when`, a breakpoint stops only when the condition holds
+   * (T-040, ADR-0017); free running and debugger moves both go on past it otherwise.
+   */
+  setBreakpoints: { args: { addrs: number[]; when?: BreakCondition | null }; result: void };
   typeText: { args: { text: string }; result: void };
   /** Press / release a physical key (Machine.keyDown / keyUp): held until released. */
   keyDown: { args: { key: C64Key }; result: void };

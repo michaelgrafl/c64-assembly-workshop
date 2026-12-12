@@ -157,11 +157,15 @@ Press **Assemble & run**. To see X when the loop ends, put a breakpoint on `rts`
 press **Assemble & run** again: X is `$28`, although the last cell, `$0427`, was written with X =
 `$27`.
 
-To see where the extra 1 comes from, remove that breakpoint, put one on `cpx #40` (line 8) and run
-again. The C64 stops at the end of the first pass: `sta` wrote `$0400` with X = 0, and X is
-already 1, because `inx` comes before the compare. Step twice, through `cpx` and `bne`, and read
-the notes. Every pass is the same; in the last one `inx` turns `$27` into `$28`, and that is when
-`cpx #40` finds them equal.
+To see where the extra 1 comes from, look at the last pass. Remove that breakpoint and put one on
+`sta $0400,x` (line 6). A breakpoint there stops on every pass, 40 times, so tell it which pass
+you want: type `x = $27` into **Stop at breakpoints only when**, under the C64's buttons, and press
+**Assemble & run**. The C64 stops before the last store, and the note says it writes `$0427`. Step
+three times, through `sta`, `inx` and `cpx`, and read the notes: `inx` turns `$27` into `$28`,
+`cpx #40` finds them equal, and `bne` will not branch.
+
+Empty the field again and press **Assemble & run**: without a condition, the breakpoint stops on
+the first pass, with X = 0.
 
 ## Modify
 

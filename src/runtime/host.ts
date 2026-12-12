@@ -2,6 +2,7 @@
 // Pure TS with no worker globals, so it runs under Node in tests; serve.ts wires it to a port.
 
 import { CPU_HZ, CYCLES_PER_FRAME, type CpuState, type Machine } from '../emulator';
+import { conditionHolds, type BreakCondition } from './condition';
 import { Debugger, type MoveInfo, type ProgramReturn } from './debug';
 import { bootToReady, launch } from './launch';
 import {
@@ -89,6 +90,8 @@ export class MachineHost {
   private program: Program | null = null;
   /** The learner's breakpoints; the Machine also gets the program's entry and exit (syncBreakpoints). */
   private userBreakpoints: number[] = [];
+  /** They stop only when this holds (T-040, ADR-0017); null: always. */
+  private when: BreakCondition | null = null;
   private readonly machine: Machine;
   /** Debugger moves, step back and the trace (debug.ts). */
   private readonly dbg: Debugger;
@@ -227,8 +230,9 @@ export class MachineHost {
         return this.publish();
       case 'setBreakpoints':
         this.userBreakpoints = cmd.addrs.map((a) => a & 0xffff);
+        this.when = cmd.when ?? null;
         this.syncBreakpoints();
-        this.dbg.setBreakpoints(cmd.addrs);
+        this.dbg.setBreakpoints(cmd.addrs, this.when);
         return undefined;
       case 'typeText':
         m.typeText(cmd.text);
@@ -448,7 +452,9 @@ export class MachineHost {
 
   /**
    * One frame of free running. A stop at a breakpoint that is only the program's entry or exit
-   * (followed, not the learner's) does not stop it, unless it is an Assemble & step's entry.
+   * (followed, not the learner's) does not stop it, unless it is an Assemble & step's entry; nor
+   * does a learner's breakpoint whose condition does not hold (ADR-0017). Going on from there
+   * needs nothing special: the core fires a breakpoint once per execution (T-016).
    */
   private runFrame(): PauseReason {
     for (;;) {
@@ -458,7 +464,11 @@ export class MachineHost {
       const cpu = this.machine.cpu();
       const event = this.follow(cpu);
       if (event === 'entry') return 'entry';
-      if (event === null || this.userBreakpoints.includes(cpu.pc)) return 'breakpoint';
+      if (this.userBreakpoints.includes(cpu.pc)) {
+        if (conditionHolds(this.when, cpu)) return 'breakpoint';
+        continue;
+      }
+      if (event === null) return 'breakpoint';
     }
   }
 

@@ -89,8 +89,9 @@ exercises:
     hints:
       - check: cell
         text: >-
-          Put a breakpoint on `rts` and press Assemble & run. When the loop has ended, what is Y,
-          and what is in `$0400` (look in the memory view)? Did `sty` ever run with Y = `$1A`?
+          Did `sty` ever run with Y = `$1A`, the screen code of Z? Put a breakpoint on
+          `sty $0400` (line 6), type `y = $1a` into **Stop at breakpoints only when** under the
+          C64's buttons, and press Assemble & run. If the C64 does not stop there, it never did.
       - check: cell
         text: >-
           `bcc` loops only while Y is **below** the compare value, so the compare value itself is
@@ -186,6 +187,10 @@ put a breakpoint on `bcc loop` (line 8) and press **Assemble & run** again. At e
 X, at the C flag, and at `$0400` in the memory view, which holds the digit just stored. The note
 under the line says whether `bcc` will branch. Press ▶ to run on to the next stop, until the
 branch is not taken.
+
+A breakpoint can also wait for one pass. Type `x = $3a` into **Stop at breakpoints only when**,
+under the C64's buttons, and press **Assemble & run** again: this time the C64 stops at `bcc loop`
+only when X is `$3A`, which is the last pass, where the branch is not taken.
 
 ## Modify
 

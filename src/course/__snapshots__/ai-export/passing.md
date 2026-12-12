@@ -11,7 +11,9 @@ is colour `$01`.
 You will see only one of the two on the screen: the other is in a cell that holds a space, and a
 space looks the same in every colour. To find both, put a breakpoint on `rts`, press **Assemble &
 run**, and look at `$D800` in the memory view: the bytes the program stored to are highlighted.
-The check messages also name the cells that are wrong.
+The check messages also name the cells that are wrong. To look at one pass of the colour loop, put
+a breakpoint on `sta $d800,x` and type the X you want into **Stop at breakpoints only when**:
+`x = 40` for the first pass, `x = 1` for the last. The note says which address it stores to.
 
 ## My code
 

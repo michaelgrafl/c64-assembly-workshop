@@ -10,6 +10,7 @@
 //   diff, typically about 30 bytes per instruction), plus the latest full snapshot.
 
 import { CYCLES_PER_FRAME, type CpuState, type Machine } from '../emulator';
+import { conditionHolds, type BreakCondition } from './condition';
 import type { PauseReason } from './protocol';
 
 /** The most moves Back can undo. */
@@ -237,6 +238,7 @@ interface HistoryEntry {
 export class Debugger {
   private readonly m: Machine;
   private breakpoints = new Set<number>();
+  private when: BreakCondition | null = null;
   private source = new Set<number>();
   private pending: Pending | null = null;
   /** Called with the CPU state after every instruction (or interrupt entry) the debugger steps. */
@@ -258,9 +260,13 @@ export class Debugger {
     this.m = machine;
   }
 
-  /** The learner's breakpoints (the Machine's own breakpoints are not used while a move runs). */
-  setBreakpoints(addrs: readonly number[]): void {
+  /**
+   * The learner's breakpoints (the Machine's own breakpoints are not used while a move runs).
+   * With `when`, a breakpoint stops a move only when the condition holds (ADR-0017).
+   */
+  setBreakpoints(addrs: readonly number[], when: BreakCondition | null = null): void {
     this.breakpoints = new Set(addrs.map((a) => a & 0xffff));
+    this.when = when;
   }
 
   /** Addresses of the instructions that have a source line (from the assembler's listing). */
@@ -435,7 +441,7 @@ export class Debugger {
         continue;
       }
       if (g.kind === 'into' && !g.ret) return 'goal';
-      if (this.breakpoints.has(c1.pc)) return 'breakpoint';
+      if (this.breakpoints.has(c1.pc) && conditionHolds(this.when, c1)) return 'breakpoint';
       if ((g.kind === 'source' || g.afterIrq) && this.source.has(c1.pc)) return 'goal';
       if (g.exit && atExit(c1, g.exit, (a) => m.read(a, 1)[0]!)) return 'goal';
       c0 = c1;

@@ -321,6 +321,33 @@ export function MachinePane({ machine, labels, debug }: Props) {
           ↺ Reset
         </button>
       </div>
+      {debug && (
+        <div className="trans when">
+          <label
+            htmlFor="bp-when"
+            title="Leave it empty and a breakpoint stops every time the CPU gets there"
+          >
+            Stop at breakpoints only when
+          </label>
+          <input
+            id="bp-when"
+            className={debug.when ? 'on' : undefined}
+            value={debug.whenText}
+            placeholder="e.g. x = $27"
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={debug.whenError ? true : undefined}
+            aria-describedby={debug.whenError ? 'bp-when-error' : undefined}
+            title="A register (A, X or Y), a comparison (=, <>, <, >, <=, >=) and a number. Empty: stop every time."
+            onChange={(e) => debug.setWhenText(e.target.value)}
+          />
+          {debug.whenError && (
+            <span id="bp-when-error" className="bad" role="alert">
+              {debug.whenError}
+            </span>
+          )}
+        </div>
+      )}
       <div className="trans status">
         <span aria-live="polite" data-testid="machine-summary">
           {machineSummary(status)}

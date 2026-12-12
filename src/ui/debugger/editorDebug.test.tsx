@@ -162,5 +162,19 @@ describe('source lines and addresses', () => {
         true,
       ).title,
     ).toBe('Breakpoint.');
+    // T-040: a breakpoint that stopped because its condition held says which.
+    expect(
+      pausedNote(
+        { ...status, stop: 'breakpoint' },
+        () => null,
+        () => null,
+        true,
+        {
+          register: 'x',
+          op: '=',
+          value: 0x27,
+        },
+      ).title,
+    ).toBe('Breakpoint, X = $27.');
   });
 });
