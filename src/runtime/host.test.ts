@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createMachine, type Machine } from '../emulator';
 import { loadRoms } from '../emulator/roms-node';
 import { MachineHost, PAL_FPS } from './host';
-import type { HostMessage, MachineStatus } from './protocol';
+import { MEM_CHANGED, MEM_WRITTEN, type HostMessage, type MachineStatus } from './protocol';
 
 let machine: Machine;
 beforeAll(async () => {
@@ -59,5 +59,44 @@ describe('MachineHost pacing', () => {
     expect(paused.cpu.atBoundary).toBe(true);
     advance(500);
     expect(statuses.at(-1)!.cpu).toEqual(paused.cpu);
+  });
+});
+
+describe('MachineHost keyboard', () => {
+  it('holds keys through keyDown / keyUp / releaseKeys', () => {
+    const { host } = setup();
+    host.handle({ op: 'keyDown', key: 'A' });
+    host.handle({ op: 'keyDown', key: 'SHIFT_LEFT' });
+    expect(machine.heldKeys()).toEqual(['A', 'SHIFT_LEFT']);
+    machine.runFrames(2);
+    host.handle({ op: 'keyUp', key: 'A' });
+    expect(machine.heldKeys()).toEqual(['SHIFT_LEFT']);
+    host.handle({ op: 'releaseKeys' });
+    expect(machine.heldKeys()).toEqual([]);
+  });
+});
+
+describe('MachineHost memory highlighting', () => {
+  it('marks stores of an unchanged value as written and I/O changes without a store as changed', () => {
+    const { host, statuses, advance } = setup();
+    host.handle({
+      op: 'watch',
+      ranges: [
+        { addr: 0x07e0, length: 8 },
+        { addr: 0xd012, length: 1 },
+      ],
+    });
+    // $C000: LDA #$20; STA $07E7 (already $20 after boot); RTS
+    const prg = new Uint8Array([0x00, 0xc0, 0xa9, 0x20, 0x8d, 0xe7, 0x07, 0x60]);
+    host.handle({ op: 'launch', prg, plan: { command: 'SYS 49152', entry: 0xc000 } });
+    advance(500);
+    host.handle({ op: 'pause' });
+    const s = statuses.at(-1)!;
+    expect(s.memory[0]!.bytes[7]).toBe(0x20);
+    expect([...s.memory[0]!.changed]).toEqual([0, 0, 0, 0, 0, 0, 0, MEM_WRITTEN]);
+    expect(s.memory[1]!.changed[0]).toBe(MEM_CHANGED); // the raster line moved; nobody stored to it
+    // a step starts a new comparison: nothing stored yet
+    host.handle({ op: 'step' });
+    expect(statuses.at(-1)!.memory[0]!.changed[7]).toBe(0);
   });
 });

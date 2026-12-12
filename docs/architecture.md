@@ -66,7 +66,7 @@ export const OPCODES: Record<Mnemonic, Partial<Record<Mode, number>>>;       // 
 ### Machine (T-002, final)
 
 Implemented in `src/emulator/machine.ts` on the floooh/chips core (ADR-0008). Files:
-`machine.ts` (interface and `createMachine`), `keyboard.ts` (text → key codes), `c64.wasm` (built by
+`machine.ts` (interface and `createMachine`), `keyboard.ts` (text → key codes, the key matrix), `c64.wasm` (built by
 `tools/emulator/build.sh`), `roms-node.ts` (Node-only: `loadRoms()` reads `roms/`, ADR-0007).
 
 ```ts
@@ -90,20 +90,28 @@ export interface Machine {
   readRam(addr: number, length: number): Uint8Array;
   readColorRam(): Uint8Array;                      // 1 KB, low nibbles meaningful
   write(addr: number, bytes: Uint8Array): void;    // like CPU stores, I/O side effects included
+  written(addr: number, length: number): Uint8Array; // 1 where the CPU stored since clearWritten (T-015)
+  clearWritten(): void;
   loadPrg(prg: Uint8Array): { start: number; end: number };  // end = first byte after the program
   setBreakpoints(addrs: number[]): void;           // stop before executing an instruction there
   typeText(text: string): void;                    // keyboard matrix, 2 frames down / 2 up per key
   pendingKeys(): number;
+  keyDown(key: C64Key): void;                      // hold a physical key (T-014); min 2 frames down / 2 up
+  keyUp(key: C64Key): void;
+  releaseKeys(): void;                             // all held keys up now
+  heldKeys(): C64Key[];
   setJoystick(port: 1 | 2, mask: number): void;    // JOY_UP 1, DOWN 2, LEFT 4, RIGHT 8, FIRE 16
   raster(): { line: number; cycle: number };
   framebuffer(): { width: number; height: number; rgba: Uint8ClampedArray };  // 392 x 272
   framebufferIndexed(): Uint8Array;                // colour indices 0-15, same area
   audio(): Float32Array;                           // mono samples since the last call
-  snapshot(): Uint8Array;                          // ~256 KB, full machine state incl. key queue
+  snapshot(): Uint8Array;                          // ~256 KB, full machine state incl. key queue and held keys
   restore(snapshot: Uint8Array): void;
 }
 export function createMachine(roms: Roms, options?: MachineOptions): Promise<Machine>;
 export function palette(): Promise<Uint8Array[]>;  // RGBA of colour indices 0-15
+// keyboard.ts: type C64Key ('A', '1', ':', 'DEL', 'RETURN', 'CRSR_DOWN', 'SHIFT_LEFT', 'CBM', 'RESTORE', …),
+// KEY_MATRIX (key → line * 8 + port B bit; RESTORE 64), C64_KEYS, charToChord(ch) → { key, shift } | null
 // constants: SCREEN_WIDTH 392, SCREEN_HEIGHT 272, FIRST_VISIBLE_LINE 15 (raster line of row 0),
 // CYCLES_PER_LINE 63, LINES_PER_FRAME 312, CYCLES_PER_FRAME 19656, CPU_HZ 985248
 ```
@@ -118,6 +126,21 @@ Notes:
   next `step()` runs the 7-cycle interrupt entry and stops at the handler.
 - `jam` means the CPU hit a JAM/KIL opcode. Only `reset()` or `restore()` gets it going again.
 - Breakpoints are debugger state and are not part of snapshots; the keyboard queue is.
+- Write tracking (`written`/`clearWritten`) is a 64 KB map in the core, set on every CPU write
+  cycle (by CPU address, whatever the banking; the dummy write of read-modify-write instructions
+  counts, `write()` and `loadPrg()` do not). Like breakpoints it is debugger state: not in
+  snapshots (it does not affect emulation, and snapshots stay byte-identical whatever it holds),
+  and cleared by `reset()` and `restore()`. The runtime clears it whenever a run or step begins.
+- Two ways to press keys, both through the CIA 1 matrix: `typeText` queues characters (each held
+  2 frames, then up 2; for scripted input), `keyDown`/`keyUp` hold physical keys like a real
+  keyboard (for the live keyboard and games that scan $DC00/$DC01). Held keys keep a minimum of
+  2 frames down and 2 frames up so a tap shorter than the KERNAL's scan interval registers; events
+  that must wait are applied at later frame starts, in call order. The held keys, the waiting events
+  and their timing are machine input state and are part of snapshots (restoring gives the same
+  frames); `releaseKeys` drops them. RESTORE pulls the NMI line while held (chips' wiring; a real
+  C64 is said to send only a short pulse (not verified here), and while RESTORE is held CIA 2 NMIs cannot get through
+  here). No ghosting with three or more keys is modelled. The matrix positions are checked against
+  the KERNAL's decode table at $EB81 and by holding every key (`keyboard.test.ts`).
 
 In the browser the machine lives in a web worker; the UI talks to it through an async wrapper
 (`src/runtime/`, below).
@@ -143,7 +166,7 @@ export class MachineClient {
 export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
-// setJoystick, watch, setAudio, refresh.
+// keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh.
 ```
 
 The check engine can use either a `Machine` directly (Node tests) or a `MachineClient` (the

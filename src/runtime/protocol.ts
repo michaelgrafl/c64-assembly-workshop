@@ -1,7 +1,7 @@
 // Messages between the UI thread (MachineClient) and the web worker that owns the Machine
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
-import type { CpuState, StopReason } from '../emulator';
+import type { C64Key, CpuState, StopReason } from '../emulator';
 import type { LaunchPlan } from './launch';
 
 export interface MemoryRange {
@@ -9,11 +9,19 @@ export interface MemoryRange {
   length: number;
 }
 
+/** `changed` value: the CPU stored to this address since the last run or step began (any value). */
+export const MEM_WRITTEN = 1;
+/** `changed` value: no CPU store, but the value differs (an I/O register such as $D012, or a host write). */
+export const MEM_CHANGED = 2;
+
 export interface WatchedBytes {
   addr: number;
   /** As the CPU sees them now (read(), banking applied). */
   bytes: Uint8Array;
-  /** 1 where the byte differs from its value when the last run or step began. */
+  /**
+   * Per byte, compared with the moment the last run or step began: MEM_WRITTEN (1) if the CPU stored
+   * to it, even the value it already held; else MEM_CHANGED (2) if its value differs; else 0.
+   */
   changed: Uint8Array;
 }
 
@@ -74,6 +82,11 @@ export interface Commands {
   restore: { args: { snapshot: Uint8Array }; result: void };
   setBreakpoints: { args: { addrs: number[] }; result: void };
   typeText: { args: { text: string }; result: void };
+  /** Press / release a physical key (Machine.keyDown / keyUp): held until released. */
+  keyDown: { args: { key: C64Key }; result: void };
+  keyUp: { args: { key: C64Key }; result: void };
+  /** Release every held key (e.g. when the screen loses focus). */
+  releaseKeys: { args: object; result: void };
   setJoystick: { args: { port: 1 | 2; mask: number }; result: void };
   /** Replace the memory ranges included in every status. */
   watch: { args: { ranges: MemoryRange[] }; result: void };

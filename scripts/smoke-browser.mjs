@@ -170,6 +170,48 @@ try {
     screenText.includes('PRINT 6*7') && screenText.includes(' 42 '),
     'typing PRINT 6*7 on the C64 keyboard prints 42',
   );
+  // Held keys (T-014): Backspace is DEL, the arrow keys move the cursor.
+  // $D3 = cursor column, $D6 = cursor row ("Mapping the Commodore 64", locations 211 and 214).
+  const cursor = () =>
+    page.evaluate(async () => {
+      const c = globalThis.__c64;
+      const [row] = await c.read(0xd6, 1);
+      const [col] = await c.read(0xd3, 1);
+      const line = [...(await c.read(0x0400 + row * 40, 40))]
+        .map((b) =>
+          (b & 0x7f) >= 1 && (b & 0x7f) <= 26 ? String.fromCharCode(64 + (b & 0x7f)) : ' ',
+        )
+        .join('')
+        .trimEnd();
+      return { row, col, line };
+    });
+  await page.keyboard.type('ab');
+  await page.waitForTimeout(300);
+  const typed = await cursor();
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  const deleted = await cursor();
+  check(
+    typed.line === 'AB' && deleted.line === 'A' && deleted.col === 1,
+    `DEL deletes a typed character: "${typed.line}" → "${deleted.line}", column ${deleted.col}`,
+  );
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  const moved = await cursor();
+  check(
+    moved.row === deleted.row - 2 && moved.col === 3,
+    `cursor keys move the cursor: row ${deleted.row} → ${moved.row}, column 1 → ${moved.col}`,
+  );
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(300);
+  const home = await cursor();
+  check(
+    home.row === 0 && home.col === 0,
+    `HOME homes the cursor (row ${home.row}, column ${home.col})`,
+  );
   await page.getByLabel('Keys').selectOption('joystick');
   await page.locator('canvas.scr').focus();
   await page.keyboard.down('ArrowUp');
@@ -182,6 +224,35 @@ try {
     (up & 1) === 0 && (released & 1) === 1,
     `joystick 2 up: $DC00 bit 0 is ${up & 1} held, ${released & 1} released`,
   );
+
+  // Write highlighting (T-015): a store of the value a cell already holds is highlighted.
+  // $C000: LDA #$20; STA $04FF; RTS. $04FF (row 6, column 15) is blank: SYS 49152 is echoed on row 6.
+  const before = await page.evaluate(async () => [...(await globalThis.__c64.read(0x04fe, 2))]);
+  await page.evaluate(() =>
+    globalThis.__c64.call({
+      op: 'launch',
+      prg: new Uint8Array([0x00, 0xc0, 0xa9, 0x20, 0x8d, 0xff, 0x04, 0x60]),
+      plan: { command: 'SYS 49152', entry: 0xc000 },
+    }),
+  );
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByTestId('machine-summary').filter({ hasText: 'paused at' }).waitFor();
+  await page.waitForTimeout(100);
+  const storeCells = await page
+    .locator('.hex [role=cell]')
+    .evaluateAll((cells) =>
+      cells.slice(254, 256).map((c) => ({ text: c.textContent.trim(), cls: c.className })),
+    );
+  check(
+    before[1] === 0x20 &&
+      storeCells[1].text === '20' &&
+      storeCells[1].cls === 'w' &&
+      storeCells[0].text === '20' &&
+      storeCells[0].cls === '',
+    `a store of $20 into $04FF (already $20) is highlighted, its unwritten neighbour is not: ${JSON.stringify(storeCells)}`,
+  );
+  await page.getByRole('button', { name: '▶ Run' }).click();
 
   // Emulator speed in this browser: 500 frames flat out.
   const { ms } = await page.evaluate(() => globalThis.__c64.call({ op: 'runFrames', n: 500 }));

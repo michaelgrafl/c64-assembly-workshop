@@ -38,6 +38,13 @@
 #define KEY_DOWN_FRAMES (2)
 #define KEY_UP_FRAMES   (2)
 #define KEY_QUEUE_SIZE  (256)
+// held keys (c64w_key_event): a key stays down at least HOLD_MIN_DOWN frames and up at least
+// HOLD_MIN_UP frames, so a short tap still reaches the KERNAL's keyboard scan (about 60 per second)
+#define HOLD_MIN_DOWN   (2)
+#define HOLD_MIN_UP     (2)
+#define HOLD_KEYS       (65)    // 64 matrix positions (line*8 + column) and RESTORE (64)
+#define HOLD_RESTORE    (64)
+#define HOLD_QUEUE_SIZE (128)
 // one PAL frame (312 lines x 63 cycles) in microseconds, for kbd_update()
 #define FRAME_US        (19950)
 
@@ -55,15 +62,25 @@ typedef struct {
     uint32_t key_frames;        // frames left in the current phase
     int32_t key_current;
     uint8_t key_queue[KEY_QUEUE_SIZE];
+    // held keys: the matrix the CIA sees, the state after all queued events, and the queue
+    uint8_t held[HOLD_KEYS];        // 1: down now
+    uint8_t want[HOLD_KEYS];        // 1: down once the queue has drained
+    double held_since[HOLD_KEYS];   // ws.frames when held[] last changed
+    uint32_t hold_head, hold_tail;
+    uint8_t hold_queue[HOLD_QUEUE_SIZE];   // bit 7: down, bits 0-6: key index
 } wrapper_state_t;
 
 #define SNAPSHOT_MAGIC   (0x34364343)  // "CC64"
-#define SNAPSHOT_VERSION (1)
+#define SNAPSHOT_VERSION (2)
 
 static c64_t sys;
 static c64_t snap;          // scratch for c64_save_snapshot / c64_load_snapshot
 static wrapper_state_t ws;
 static uint8_t breakpoints[1<<16];
+/* Write tracking: written[addr] = 1 after the CPU stored to addr (CPU address space, any bank;
+   dummy writes of read-modify-write instructions included) since the last c64w_clear_written().
+   Debugger state like breakpoints: not part of a snapshot, cleared by cold start and restore. */
+static uint8_t written[1<<16];
 static uint32_t num_breakpoints;
 
 static uint8_t rom_staging[0x1000 + 0x2000 + 0x2000];   // chargen, basic, kernal
@@ -98,6 +115,8 @@ EXPORT(c64w_io_buffer) uint8_t* c64w_io_buffer(void) { return io_buf; }
 EXPORT(c64w_ram) uint8_t* c64w_ram(void) { return sys.ram; }
 EXPORT(c64w_color_ram) uint8_t* c64w_color_ram(void) { return sys.color_ram; }
 EXPORT(c64w_breakpoints) uint8_t* c64w_breakpoints(void) { return breakpoints; }
+EXPORT(c64w_written) uint8_t* c64w_written(void) { return written; }
+EXPORT(c64w_clear_written) void c64w_clear_written(void) { memset(written, 0, sizeof(written)); }
 EXPORT(c64w_palette) const uint32_t* c64w_palette(void) { return (const uint32_t*)m6569_palette().ptr; }
 
 EXPORT(c64w_set_sample_rate) void c64w_set_sample_rate(int hz) { audio_sample_rate = hz; }
@@ -122,6 +141,79 @@ EXPORT(c64w_cold_start) void c64w_cold_start(void) {
     ws.version = SNAPSHOT_VERSION;
     ws.key_current = -1;
     audio_read = audio_write = 0;
+    c64w_clear_written();
+}
+
+/* Held keys are a plain 8x8 matrix (plus RESTORE) kept next to chips' kbd_t, which only has
+   four key slots and models keys as characters with a SHIFT flag. After chips recomputes its
+   scanout masks (kbd_key_down/kbd_key_up/kbd_update), OR the held keys in. In chips' terms a
+   "line" is a CIA-1 port A bit ($DC00, driven) and a "column" a port B bit ($DC01, read);
+   _c64_tick reads the masks through kbd_scan_columns() and checks scanout_column_masks[8] bit 0
+   for RESTORE (NMI). No ghosting is modelled, as in chips. */
+static void apply_held(void) {
+    _kbd_update_scanout_masks(&sys.kbd);
+    for (int k = 0; k < 64; k++) {
+        if (ws.held[k]) {
+            const int line = k >> 3, column = k & 7;
+            sys.kbd.scanout_column_masks[line] |= (uint16_t)(1 << column);
+            sys.kbd.scanout_line_masks[column] |= (uint16_t)(1 << line);
+        }
+    }
+    if (ws.held[HOLD_RESTORE]) {
+        sys.kbd.scanout_column_masks[8] |= 1;
+        sys.kbd.scanout_line_masks[0] |= (1 << 8);
+    }
+}
+
+// apply queued key events whose minimum hold time has passed, in order; force = ignore timing
+static int hold_drain(int force) {
+    int changed = 0;
+    while (ws.hold_head != ws.hold_tail) {
+        const uint8_t ev = ws.hold_queue[ws.hold_tail % HOLD_QUEUE_SIZE];
+        const int key = ev & 0x7F, down = (ev & 0x80) ? 1 : 0;
+        if (ws.held[key] != down) {
+            const double min = ws.held[key] ? HOLD_MIN_DOWN : HOLD_MIN_UP;
+            if (!force && (ws.frames - ws.held_since[key] < min)) { break; }
+            ws.held[key] = (uint8_t)down;
+            ws.held_since[key] = ws.frames;
+            changed = 1;
+        }
+        ws.hold_tail++;
+        force = 0;
+    }
+    return changed;
+}
+
+/* Press (down=1) or release (down=0) a key by matrix index (line*8 + column, 64 = RESTORE).
+   Takes effect now if timing allows, else at a later frame start, always in call order.
+   Returns 0 for a bad index. */
+EXPORT(c64w_key_event) int c64w_key_event(int key, int down) {
+    if ((key < 0) || (key >= HOLD_KEYS)) { return 0; }
+    down = down ? 1 : 0;
+    if (ws.want[key] == down) { return 1; }
+    ws.want[key] = (uint8_t)down;
+    if ((uint32_t)(ws.hold_head - ws.hold_tail) >= HOLD_QUEUE_SIZE) {
+        hold_drain(1);   // queue full: apply the oldest event now
+    }
+    ws.hold_queue[ws.hold_head % HOLD_QUEUE_SIZE] = (uint8_t)(key | (down << 7));
+    ws.hold_head++;
+    if (hold_drain(0)) { apply_held(); }
+    return 1;
+}
+
+// release every held key now and drop queued events
+EXPORT(c64w_release_keys) void c64w_release_keys(void) {
+    for (int k = 0; k < HOLD_KEYS; k++) {
+        if (ws.held[k]) { ws.held_since[k] = ws.frames; }
+        ws.held[k] = ws.want[k] = 0;
+    }
+    ws.hold_head = ws.hold_tail = 0;
+    apply_held();
+}
+
+// 1 if the key (matrix index) is down in the matrix now
+EXPORT(c64w_key_held) int c64w_key_held(int key) {
+    return ((key >= 0) && (key < HOLD_KEYS)) ? ws.held[key] : 0;
 }
 
 static void key_frame_tick(void) {
@@ -146,6 +238,8 @@ static void key_frame_tick(void) {
         ws.key_frames = KEY_DOWN_FRAMES;
     }
     kbd_update(&sys.kbd, FRAME_US);
+    hold_drain(0);
+    apply_held();
 }
 
 // one clock tick; returns a STOP_* reason or -1 to continue
@@ -157,6 +251,9 @@ static inline int tick(void) {
     if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
         ws.frames += 1.0;
         key_frame_tick();
+    }
+    if (!(pins & M6502_RW)) {
+        written[M6502_GET_ADDR(pins)] = 1;
     }
     ws.last_sync = (pins & M6502_SYNC) ? 1 : 0;
     if (ws.last_sync) {
@@ -367,5 +464,6 @@ EXPORT(c64w_load) int c64w_load(void) {
     if (!c64_load_snapshot(&sys, C64_SNAPSHOT_VERSION, &snap)) { return 0; }
     ws = w;
     audio_read = audio_write;
+    c64w_clear_written();
     return 1;
 }
