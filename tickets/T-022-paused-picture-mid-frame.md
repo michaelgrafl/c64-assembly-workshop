@@ -1,7 +1,7 @@
 ---
 id: T-022
 title: Make clear that the paused C64 picture is mid-frame
-status: review
+status: done
 depends: [T-006]
 decisions: []
 ---
@@ -63,3 +63,6 @@ picture"), debugger.md, architecture.md.
 the whole screen in the default view; the beam view shows the real thing. Lesson text could
 mention the toggle when raster effects are taught.
 
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 994 tests pass with none skipped, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.

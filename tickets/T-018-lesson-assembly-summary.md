@@ -1,7 +1,7 @@
 ---
 id: T-018
 title: Show the learner's program in the assembler summary, not the BASIC stub
-status: review
+status: done
 depends: [T-007]
 decisions: [ADR-0011, ADR-0012]
 ---
@@ -34,3 +34,6 @@ Verified: `src/ui/panes/assemblySummary.test.ts` (lesson 2.3's `row.asm` behind 
 segments; a lesson file with no code); the browser smoke test now expects
 "13 bytes · $0810–$081C" and passes ("✓ assembled in 1 ms · 13 bytes · $0810–$081C · running with
 RUN").
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 994 tests pass with none skipped, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.

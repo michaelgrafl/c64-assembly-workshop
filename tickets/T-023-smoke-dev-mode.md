@@ -1,7 +1,7 @@
 ---
 id: T-023
 title: smoke-browser.mjs --dev times out before the C64 runs
-status: review
+status: done
 depends: [T-005]
 decisions: [ADR-0010]
 ---
@@ -43,3 +43,6 @@ dropped by a pause); `node scripts/smoke-browser.mjs --dev` passed 4 times in a 
 `npx vitest run` loaded all cores (without it: 2 of 3 runs passed, on an otherwise idle machine). `npm run test:browser` passes. docs/runtime.md updated.
 
 **Open.** The dev build stays slower (React dev mode); the option is kept, not dropped.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 994 tests pass with none skipped, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.

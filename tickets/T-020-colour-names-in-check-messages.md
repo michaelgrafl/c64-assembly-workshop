@@ -1,7 +1,7 @@
 ---
 id: T-020
 title: Name colours in memory and unchanged check messages
-status: review
+status: done
 depends: [T-004]
 decisions: [ADR-0011]
 ---
@@ -43,3 +43,6 @@ assertions), `docs/lesson-format.md` (examples and a line under "Masks"), the ex
 `docs/architecture.md`. No lesson file in `content/` quotes these messages, so `content/` is
 untouched. Verified: `npm test` and `npm run test:browser` pass. Left as is: the mockup
 `design/mockups/2-debug-tutor.html` and old ticket text, which show the earlier wording.
+
+### 2026-12-12 orchestrator
+Merged to main without conflicts. On main: 994 tests pass with none skipped, lint, typecheck, format check pass, `npm run test:browser` passes and the lesson walk completes all 13 lessons with 0 notes. Done.
