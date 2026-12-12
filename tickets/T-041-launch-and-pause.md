@@ -1,7 +1,7 @@
 ---
 id: T-041
 title: Assemble and stop at the program's first instruction (or at its return)
-status: todo
+status: review
 depends: [T-006]
 decisions: [ADR-0016]
 ---
@@ -36,3 +36,53 @@ on …" instructions stay valid.
   browser smoke test. Lessons 0.2 and 1.1 updated to use it.
 
 ## Log
+
+### 2026-12-12 (implementation)
+
+Done:
+
+- Worker (`host.ts`, `protocol.ts`): `launch` takes `start: { entry, pause }`. The host follows the
+  program with one-shot Machine breakpoints at its entry and then at SYS's return address ($E147,
+  measured), which free running passes through unless the learner has a breakpoint there; debugger
+  moves report each instruction through `Debugger.onStep`. With `pause` the launch runs up to 10
+  frames at once and stops at the entry with the new stop reason `entry` (measured: 2 frames), so
+  the UI never sees "running". Every status carries `program: { entry, sp, returned }`. Back to
+  before the return makes the program unfinished again; boot, reset, restore and launch forget it.
+- "Pause when it returns", done as a debugger move: `runToReturn` (button **To rts** in the C64
+  transport) runs to the program's final `rts` (SP two below SYS's return address, so a
+  subroutine's `rts` does not stop it). It is in `KEEPS_HISTORY`, traced and undoable like the
+  other moves.
+- Editor: **❚▶ Step** (accessible name "Assemble & step") right of Assemble & run; same assembly,
+  checks and attempt as Assemble & run. The paused note says "Your program starts here." After the
+  program has returned, the off-source bar says it has finished and offers Assemble & step instead
+  of "Run to my code". Transport buttons got 7 px side padding so the row with To rts still fits
+  one line at the default width (measured, including "◀ Back (12)").
+- Lessons 0.2 and 1.1 (Run) use Assemble & step (0.2: then To rts; 1.1: then Step, and breakpoints
+  are introduced there with `tax`); the 1.1 Make hint too. `content/README.md` and
+  `docs/runtime.md`, `docs/debugger.md`, `docs/architecture.md` updated.
+
+Verified:
+
+- `src/runtime/launch-step.test.ts` (real Machine): pause at $0810 within 3 frames and no running
+  status, SYS's return address $E147, Step/Back from the start, a learner breakpoint on the entry
+  still a breakpoint, plain runs and `runFrames` pass through and notice the return, To rts stops
+  on the last rts with A = 7 from the subroutine, Back over the rts.
+- Every UI instruction of the new 0.2 and 1.1 text clicked in Chromium (scratch Playwright
+  script): 0.2 To rts shows A=$05 X=$C8 Y=$0F on `rts`; 1.1 steps lda, ldx, tax, stx, sta to rts,
+  Back, ▶; breakpoint on `tax` + Assemble & run stops at $0814; Make starter pauses on `ldy #$05`.
+- Browser smoke test (`smoke-debugger.mjs`): from fresh lesson 2.4, one press of Assemble & step
+  pauses on `start:  ldx #$00` (stop `entry`), To rts on `rts` at $0826; after stepping past `rts`
+  the bar says finished, "Run to my code" and To rts are not offered; Back re-enables To rts; the
+  bar's Assemble & step pauses on the first line again.
+- `npm test` (1002 passed), `npm run build`, `lint`, `typecheck`, `format:check`,
+  `npm run test:browser` (passed), `node scripts/walk-lessons.mjs` (13 lessons, 0 notes).
+
+Open:
+
+- While paused, the editor header still overflows (T-024); the new button sits after Assemble &
+  run, so it is the part cut off then (Assemble & run is clipped as before, only its shortcut).
+  T-024 should include it.
+- No keyboard shortcut for Assemble & step.
+- "Run to my code" is hidden after the return even when the program's own interrupt handler could
+  reach it: T-060.
+- No ADR: the protocol additions are documented in `docs/runtime.md` like other commands.

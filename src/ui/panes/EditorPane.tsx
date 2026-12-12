@@ -25,6 +25,8 @@ interface Props {
   onRemoveFile: (file: string) => void;
   onResetToStarter: () => void;
   onAssembleRun: () => void;
+  /** Assemble, start the program and pause on its first instruction (T-041). */
+  onAssembleStep?: () => void;
   canRun: boolean;
   /** Show the "+" button that adds a file (default true). Lessons have one file per exercise. */
   canAddFiles?: boolean;
@@ -47,12 +49,14 @@ export interface EditorDebug {
   stale: boolean;
   /** No program has been started since the page loaded. */
   nothingLaunched: boolean;
+  /** The program in the C64 has finished: its last rts returned to BASIC (T-041). */
+  returned: boolean;
   onRunToSource: () => void;
   /** A move is running towards its goal in real time. */
   busy: boolean;
 }
 
-function DebugBar({ d }: { d: EditorDebug }) {
+function DebugBar({ d, onAssembleStep }: { d: EditorDebug; onAssembleStep?: () => void }) {
   if (d.stale && d.pausedAt) {
     return (
       <div className="dbgbar" role="status">
@@ -72,8 +76,20 @@ function DebugBar({ d }: { d: EditorDebug }) {
       {o.routine ? ` (${o.routine})` : ''}: <code>{o.instruction}</code>.{' '}
       {d.nothingLaunched
         ? 'No program of yours is running yet: Assemble & run starts it.'
-        : 'No line of your code is here.'}
-      {!d.nothingLaunched && (
+        : d.returned
+          ? 'Your program has finished: its last rts returned to BASIC, and nothing runs your code again until you start it.'
+          : 'No line of your code is here.'}
+      {d.returned && onAssembleStep && (
+        <button
+          type="button"
+          className="btn"
+          title="Assemble, start the program and pause on its first instruction"
+          onClick={onAssembleStep}
+        >
+          ❚▶ Assemble &amp; step
+        </button>
+      )}
+      {!d.nothingLaunched && !d.returned && (
         <button
           type="button"
           className="btn"
@@ -247,8 +263,21 @@ export function EditorPane(props: Props) {
         >
           ▶ Assemble &amp; run <small>Ctrl+↵</small>
         </button>
+        {/* After the main button: while paused the header overflows (T-024), and this goes first. */}
+        {props.onAssembleStep && (
+          <button
+            type="button"
+            className="btn"
+            onClick={props.onAssembleStep}
+            disabled={!props.canRun}
+            aria-label="Assemble & step"
+            title="Assemble & step: start the program paused on its first instruction, then use Step on the C64"
+          >
+            ❚▶ Step
+          </button>
+        )}
       </div>
-      {props.debug && <DebugBar d={props.debug} />}
+      {props.debug && <DebugBar d={props.debug} onAssembleStep={props.onAssembleStep} />}
       <CodeEditor
         file={file}
         text={project.files[file] ?? ''}

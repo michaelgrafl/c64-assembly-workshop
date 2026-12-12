@@ -34,6 +34,7 @@ const GOAL_TEXT = {
   into: 'running the interrupt to its end',
   over: 'running the subroutine until it returns',
   source: 'running until the CPU reaches your code',
+  return: 'running until your program’s last rts',
   step: 'stepping',
   frame: 'running a frame',
 } as const;
@@ -67,6 +68,11 @@ export function machineSummary(s: MachineStatus | null): string {
   }
 }
 
+/** The program the C64 runs has started and not yet returned to BASIC: "To rts" can go on. */
+export function canRunToReturn(s: MachineStatus | null): boolean {
+  return !!s?.program && s.program.sp !== null && !s.program.returned;
+}
+
 /** What the last debugger move did, for the status line. */
 export function lastMoveText(s: MachineStatus | null): string {
   const m = s && !s.running ? s.debug?.lastMove : null;
@@ -76,6 +82,7 @@ export function lastMoveText(s: MachineStatus | null): string {
     step: 'step',
     over: 'over',
     source: 'run to your code',
+    return: 'to rts',
     frame: 'frame',
   }[m.kind];
   const parts = [`${m.cycles.toLocaleString('en')} cycle${m.cycles === 1 ? '' : 's'}`];
@@ -270,6 +277,15 @@ export function MachinePane({ machine, labels, debug }: Props) {
               onClick={() => debug.act('stepOver')}
             >
               Over
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!ready || running || !canRunToReturn(status)}
+              title="Run until your program's last rts (the one that returns to BASIC) is next, and pause there"
+              onClick={() => debug.act('runToReturn')}
+            >
+              To rts
             </button>
             <button
               type="button"

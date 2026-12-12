@@ -41,6 +41,31 @@ has one, otherwise to its load address. Commands are at most 10 characters inclu
 This path is verified in `launch.test.ts` (lesson 2.3 fills the top row, `SYS 2064` and two
 `READY.` appear, two runs give identical CPU states) and in the browser smoke test.
 
+### Following the program, and Assemble & step (T-041)
+
+`launch` takes an optional `start: { entry, pause }`: the address of the program's first
+instruction (the SYS address: `$0810` for a lesson, not the `$0801` that `RUN` starts at) and
+whether to pause there. The Workbench always passes it. The host then follows the program, the way
+the check machine does (`checks/runner.ts`):
+
+- Until the CPU reaches `entry`, the Machine has a breakpoint there besides the learner's. When it
+  gets there the host reads the return address SYS pushed (`$E146`: SYS's code is in the KERNAL ROM
+  chip, so the final `rts` goes on at `$E147`, measured in `launch-step.test.ts`) and the stack
+  pointer, and swaps that breakpoint for one at the return address, until the CPU is there with the
+  stack pointer back above SYS's two bytes: the program has returned.
+- These breakpoints only follow the program: free running (`run`, `runFrames`, `stepFrame`) goes on
+  through them, unless the learner has a breakpoint at the same address. Debugger moves see every
+  instruction anyway (`Debugger.onStep`). `boot`, `reset`, `restore` and another `launch` forget
+  the program; Back to before the return makes it unfinished again.
+- With `pause`, `launch` runs up to 10 frames at once and stops at `entry` with the stop reason
+  `entry` (measured: 2 frames, for `RUN` and the stub's `SYS`), so the status never says running;
+  it resolves to `paused: true`. If BASIC took longer, the machine runs on and stops there in
+  real time.
+
+Every status carries `program: { entry, sp, returned } | null` (`sp` is null until the CPU got to
+`entry`). The editor uses `returned` to say the program has finished instead of offering "Run to
+my code", and the "To rts" move (`runToReturn`, docs/debugger.md) runs to the final `rts`.
+
 ## The protocol
 
 `client.call({ op, ...args })` returns a promise for the result. Commands (`protocol.ts` has the
@@ -50,7 +75,7 @@ types):
 |---|---|
 | `init { romBase, sampleRate }` | Create the machine, boot it, keep the boot snapshot, start running. |
 | `boot` / `reset` | Restore the boot snapshot (paused) / power-cycle (running). |
-| `launch { prg, plan }` | Assemble & run, as above. |
+| `launch { prg, plan, start? }` | Assemble & run, as above; `start` follows the program and can pause at its first instruction (Assemble & step). |
 | `run`, `pause` | Real-time running at the current speed; pause stops at an instruction boundary. |
 | `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. Both can be undone with `stepBack`. |
 | `runFrames { n }` | n frames as fast as possible (for checks and measurements); returns the stop reason and the time it took. |
@@ -62,7 +87,7 @@ types):
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
 | `setSource { addrs }` | Debugger: addresses of the program's instructions that have a source line. |
-| `stepInto`, `stepOver`, `runToSource` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
+| `stepInto`, `stepOver`, `runToSource`, `runToReturn` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
 | `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
 
 Messages from the worker besides results:
@@ -77,7 +102,7 @@ Messages from the worker besides results:
   `$D012` or the CIA timers, or a `write` command), else 0. The memory view shows stored-to bytes
   highlighted and changed-without-a-store bytes in the same colour with a dotted underline; the
   tooltip says which.
-  `debug` is the debugger's state (docs/debugger.md). `raster` is the VIC-II's beam position
+  `debug` is the debugger's state (docs/debugger.md), `program` the followed program (above). `raster` is the VIC-II's beam position
   (line 0-311, cycle 0-62), read in the same instant as `cpu`.
 - `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status. While paused it
   carries two pictures (T-022): `rgba`, drawn from memory and chip registers as they are now, and

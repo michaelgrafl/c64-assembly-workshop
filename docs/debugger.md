@@ -26,9 +26,16 @@ code, an execution trace and cycle counts per line.
   follows the CPU into an included file. Only the learner's files count: a lesson program is
   assembled behind its BASIC stub (`assembleExercise`, file `(basic stub)`), whose addresses are in
   `addressToLine` but are never shown as a line.
+- **Assemble & step** (T-041, the `❚▶ Step` button right of Assemble & run): assembles, launches
+  and pauses before the program's first instruction, with that line highlighted and the note
+  "Your program starts here." The program is the same as Assemble & run's and is checked the same
+  way.
 - **Not on a line**: in ROM or elsewhere, a bar above the editor says where ("Paused in the KERNAL
   ROM at $E147: php."), names well-known routines ($FFD2 CHROUT, $FF48, $EA31), and offers
-  **Run to my code**.
+  **Run to my code**. Once the program has returned to BASIC (its final `rts` popped SYS's return
+  address, docs/runtime.md), the bar says it has finished and offers Assemble & step instead: BASIC
+  waits for input, and nothing would reach the program again. (A program that installs its own
+  interrupt handler and returns could be reached again; see T-060.)
 - **Changed code**: if the editor text differs from what was assembled at the last Assemble & run,
   no line is highlighted and a bar says so: the C64 still runs the old program.
 - **Cycles column**: base cycles per instruction from the table, `4+` when crossing a page costs
@@ -57,6 +64,7 @@ code, an execution trace and cycle counts per line.
 | Step | One instruction of the program. If the CPU takes an interrupt first, the handler runs to its `rti` in one go and then the instruction executes, unless the handler reaches a breakpoint or a line of the program (a learner's own IRQ handler), where it stops. |
 | Over | Like Step, but a `jsr` runs until the subroutine returns (PC = the address after the `jsr` and SP back to its value). Breakpoints inside stop it. |
 | Run to my code | Runs until the PC is the address of an instruction that has a source line. |
+| To rts | Runs until the program's final `rts` (the one that returns to BASIC: SP two below SYS's return address) is next, or the program has returned some other way. Only while a launched program has started and not returned. |
 | Frame | Step frame: to the start of the next frame (T-005). Undoable. |
 | ◀ Back | Undoes the last move exactly (see below). |
 | ❚❚ | Stops a move that is still running. |
@@ -81,7 +89,7 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
 
 ## Step back: limits
 
-- Back undoes **Step, Over, Run to my code, Frame** and the protocol's `step`, up to
+- Back undoes **Step, Over, Run to my code, To rts, Frame** and the protocol's `step`, up to
   **1000 moves** (`HISTORY_MAX_MOVES`) and 16 MB of history (`HISTORY_MAX_BYTES`; oldest first).
 - It cannot go back past anything else that changed the machine: **Run, Assemble & run, Reset,
   typing on the C64, the joystick, writing memory, restoring a snapshot**. Those start a new
@@ -104,7 +112,7 @@ about 85% of `runFrames` speed (measured: 1 s of emulated time in 319 ms, agains
 
 ## Protocol additions
 
-`setSource { addrs }`, `stepInto`, `stepOver`, `runToSource` (resolve to `MoveInfo`, or `null`
+`setSource { addrs }`, `stepInto`, `stepOver`, `runToSource`, `runToReturn` (resolve to `MoveInfo`, or `null`
 while the move goes on in real time), `stepBack` (boolean), `trace` (the entries). Every status
 carries `debug: { next, back, goal, traceVersion, lastMove }`. `setBreakpoints` also sets the
 debugger's breakpoints. See `src/runtime/protocol.ts`.

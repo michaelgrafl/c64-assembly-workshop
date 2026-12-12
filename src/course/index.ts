@@ -22,6 +22,7 @@ export {
 export {
   assembleExercise,
   assembleScratch,
+  SCRATCH_ENTRY,
   runCheckRequest,
   type CheckRequest,
   type CheckResponse,

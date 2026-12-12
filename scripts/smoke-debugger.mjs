@@ -4,6 +4,10 @@
 // X = 0 and Z set, and Back restores the previous state exactly. Done on lesson 2.4 as a lesson
 // (the Make step, whose starter is that program, run with RUN behind its BASIC stub), together with
 // the course pane on the same page: the checks, a hint and "Copy for AI chat" with the trace.
+//
+// T-041: from the fresh lesson, one press of Assemble & step starts the program paused on its first
+// line; To rts runs it to its last rts; after the program has returned, "Run to my code" is not
+// offered, and the bar's Assemble & step starts it paused again.
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 
@@ -84,6 +88,33 @@ export async function debuggerSmoke({ browser, url, check, screenshot, pictureSc
       [before, summaryStart],
     );
   };
+
+  // T-041 acceptance: a fresh lesson, one button press, paused on the program's first line.
+  await page.getByRole('button', { name: 'Assemble & step' }).click();
+  await summary.filter({ hasText: 'paused at $0810' }).waitFor();
+  const startLine = await page.locator('.cm-paused-line').textContent();
+  check(
+    startLine.includes('start:  ldx #$00'),
+    `Assemble & step pauses on the first line: "${startLine.trim()}"`,
+  );
+  const startNote = await page.getByTestId('paused-note').textContent();
+  check(startNote.startsWith('Your program starts here.'), `its note: "${startNote}"`);
+  const startStop = await page.evaluate(() => globalThis.__c64.lastStatus.stop);
+  check(startStop === 'entry', `the worker stopped it at the entry (stop "${startStop}")`);
+  const startOut = await page.getByRole('status', { name: 'Assembler output' }).textContent();
+  check(
+    /started with RUN, paused at its first instruction/.test(startOut),
+    `the output says so: "${startOut.trim()}"`,
+  );
+  await press(/^To rts$/);
+  const toRts = await regsAgree('To rts');
+  const rtsNow = await page.locator('.cm-paused-line').textContent();
+  check(
+    rtsNow.includes('rts') && toRts.pc === 0x0826 && toRts.x === 0,
+    `To rts stops on the last rts ($${hex(toRts.pc, 4)}) with X = $${hex(toRts.x, 2)}`,
+  );
+  await c64.getByRole('button', { name: 'Run', exact: true }).click();
+  await summary.filter({ hasText: 'running' }).waitFor();
 
   // A breakpoint on line 15 (bne colour), set by clicking its line number.
   await page.locator('.cm-lineNumbers .cm-gutterElement', { hasText: /^15$/ }).click();
@@ -222,18 +253,36 @@ export async function debuggerSmoke({ browser, url, check, screenshot, pictureSc
     'then Back is disabled: it cannot undo the Run before',
   );
 
-  // Out of the program: Step past rts lands in ROM, and "Run to my code" is offered.
+  // Out of the program: Step past rts lands in ROM. The program has returned to BASIC, so "Run to
+  // my code" is not offered (nothing would reach it again, T-041); Assemble & step is.
   for (let i = 0; i < 6; i++) await press(/^Step$/);
   const off = await page.getByTestId('off-source').textContent();
   // SYS returns into $E147: BASIC's SYS code sits in the KERNAL ROM chip (verified here).
   check(/Paused in the KERNAL ROM at \$E147/.test(off), `after rts: "${off.trim()}"`);
+  check(/Your program has finished/.test(off), 'the bar says the program has finished');
   check((await page.locator('.cm-paused-line').count()) === 0, 'and no line is highlighted');
-  await page.getByRole('button', { name: /Run to my code/ }).click();
-  await summary.filter({ hasText: 'running until the CPU reaches your code' }).waitFor();
-  check(true, 'Run to my code runs on (BASIC waits for input, so the program never comes back)');
-  await c64.getByRole('button', { name: 'Pause' }).click();
-  await summary.filter({ hasText: 'paused at' }).waitFor();
-  check(true, 'and Pause stops it');
+  check(
+    (await page.getByRole('button', { name: /Run to my code/ }).count()) === 0,
+    'Run to my code is not offered after the program returned',
+  );
+  check(await c64.getByRole('button', { name: 'To rts' }).isDisabled(), 'nor is To rts');
+  // Back over the rts: in that state the program has not returned, so To rts is offered again.
+  await press(/Back/);
+  check(
+    (await page.getByTestId('off-source').count()) === 0 &&
+      !(await c64.getByRole('button', { name: 'To rts' }).isDisabled()),
+    'Back over the rts: on the rts line again, To rts enabled',
+  );
+  await press(/^Step$/);
+  await page
+    .getByTestId('off-source')
+    .getByRole('button', { name: /Assemble & step/ })
+    .click();
+  await summary.filter({ hasText: 'paused at $0810' }).waitFor();
+  check(
+    (await page.locator('.cm-paused-line').textContent()).includes('start:'),
+    "the bar's Assemble & step starts the program paused on its first line again",
+  );
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await page.close();

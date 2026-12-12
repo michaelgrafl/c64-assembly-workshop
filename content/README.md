@@ -40,8 +40,11 @@ module list and landmarks of the whole course are in `src/course/modules.ts`.
 
 A lesson program returns to BASIC within a frame, so "press Assemble & run, then Step" steps
 through BASIC in the ROM, and after a plain run the register boxes show BASIC's values. Lessons use
-one sequence, checked in the browser (T-030, T-031):
+these sequences, checked in the browser (T-030, T-031, T-041):
 
+- "Press **❚▶ Step** at the top of the editor (Assemble & step)": the program starts paused before
+  its first instruction. **To rts** under the C64 screen then runs it to just before its last
+  `rts` (the one that returns to BASIC).
 - "Put a breakpoint on `<instruction>` (line n) and press **Assemble & run**": the C64 stops before
   that line. Name the instruction, not only the line number; a breakpoint on a comment, blank or
   `* =` line never stops.
@@ -50,6 +53,6 @@ one sequence, checked in the browser (T-030, T-031):
 - To read what a program leaves in A, X, Y and the flags, a breakpoint on `rts`.
 - To see memory the program stored to, the memory view while paused: stored bytes are highlighted.
 
-Lesson 0.2 (Run) introduces breakpoints and 1.1 (Run) teaches the sequence with Step; later lessons
-refer to it briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on
+Lesson 0.2 (Run) introduces Assemble & step and To rts, 1.1 (Run) teaches Step and breakpoints;
+later lessons refer to them briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on
 the exact wording of check messages.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  SCRATCH_ENTRY,
   SCRATCH_FILE,
   SCRATCH_STARTER,
   assembleExercise,
@@ -234,27 +235,44 @@ function LessonPanes({
     }
   }, [exStep, lp, lesson, code, runChecks]);
 
-  const assembleAndRun = useCallback(() => {
-    audioOut.unlock(); // a click or Ctrl+Enter is a user gesture: sound may start now
-    const a = assembleCode(lesson, exStep, code);
-    setAssembly(a);
-    const prg = a.result.ok ? a.result.prg : null;
-    const plan = prg ? launchPlan(a.result) : null;
-    if (!a.result.ok) setRunNote('fix the errors, then run');
-    else if (!plan || !prg) setRunNote('nothing to run: the program has no code');
-    else if (!client || phase !== 'ready') setRunNote('the C64 is not ready');
-    else {
-      setRunNote(`running with ${plan.command}`);
-      prepareLaunch(a.result, project.files);
-      client
-        .call({ op: 'launch', prg: prg.slice(), plan })
-        .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
-    }
-    if (!exStep) return; // the scratchpad: nothing to check
-    // The checks judge every attempt, including one that does not assemble.
-    setCheck((s) => ({ ...s, checking: true }));
-    runChecks(code, true, plan ? prg : null);
-  }, [lesson, exStep, code, client, phase, runChecks, prepareLaunch, project.files]);
+  /** Where the program's first instruction is (behind the BASIC stub that RUN starts). */
+  const entry = exercise?.run.entry ?? SCRATCH_ENTRY;
+
+  /** Assemble & run; with `pause` (Assemble & step) it stops on the program's first instruction. */
+  const launchProgram = useCallback(
+    (pause: boolean) => {
+      audioOut.unlock(); // a click or Ctrl+Enter is a user gesture: sound may start now
+      const a = assembleCode(lesson, exStep, code);
+      setAssembly(a);
+      const prg = a.result.ok ? a.result.prg : null;
+      const plan = prg ? launchPlan(a.result) : null;
+      if (!a.result.ok) setRunNote('fix the errors, then run');
+      else if (!plan || !prg) setRunNote('nothing to run: the program has no code');
+      else if (!client || phase !== 'ready') setRunNote('the C64 is not ready');
+      else {
+        setRunNote(`running with ${plan.command}`);
+        prepareLaunch(a.result, project.files);
+        client
+          .call({ op: 'launch', prg: prg.slice(), plan, start: { entry, pause } })
+          .then((r) => {
+            // (The check result may have been appended to the note meanwhile: keep it.)
+            const was = `running with ${plan.command}`;
+            const now = r.paused
+              ? `started with ${plan.command}, paused at its first instruction`
+              : `${was}; it pauses at its first instruction`;
+            if (pause) setRunNote((n) => (n?.startsWith(was) ? now + n.slice(was.length) : n));
+          })
+          .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
+      }
+      if (!exStep) return; // the scratchpad: nothing to check
+      // The checks judge every attempt, including one that does not assemble.
+      setCheck((s) => ({ ...s, checking: true }));
+      runChecks(code, true, plan ? prg : null);
+    },
+    [lesson, exStep, code, entry, client, phase, runChecks, prepareLaunch, project.files],
+  );
+  const assembleAndRun = useCallback(() => launchProgram(false), [launchProgram]);
+  const assembleAndStep = useCallback(() => launchProgram(true), [launchProgram]);
 
   const resetToStarter = useCallback(() => {
     if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
@@ -275,6 +293,7 @@ function LessonPanes({
     offSource: debug.offSource,
     stale: debug.stale,
     nothingLaunched: !debug.launched,
+    returned: !!status?.program?.returned,
     onRunToSource: () => act('runToSource'),
     busy: !!status?.debug.goal,
   };
@@ -298,6 +317,7 @@ function LessonPanes({
         canAddFiles={false}
         onResetToStarter={resetToStarter}
         onAssembleRun={assembleAndRun}
+        onAssembleStep={assembleAndStep}
         canRun={phase === 'ready'}
         runNote={runNote}
         debug={editorDebug}
