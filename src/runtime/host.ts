@@ -47,8 +47,11 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'stepOver',
   'runToSource',
   'runToReturn',
+  'stepOut',
   'stepBack',
   'trace',
+  'recordFrames',
+  'lastFrame',
 ]);
 /** Commands that start the machine afresh: the trace goes too. */
 const CLEARS_TRACE = new Set<Command['op']>(['boot', 'reset', 'launch', 'restore']);
@@ -286,6 +289,8 @@ export class MachineHost {
         if (!p?.exit || p.returnedAt !== null) return null;
         return this.move('return', p.exit);
       }
+      case 'stepOut':
+        return this.move('out');
       case 'stepBack': {
         this.halt('pause');
         this.rebase();
@@ -299,12 +304,17 @@ export class MachineHost {
       }
       case 'trace':
         return this.dbg.getTrace();
+      case 'recordFrames':
+        m.recordFrames(cmd.map);
+        return this.publishStatus();
+      case 'lastFrame':
+        return m.lastFrame();
     }
   }
 
   /** A debugger move: done now, or continued in real time by tick() until it reaches its goal. */
   private move(
-    kind: 'into' | 'over' | 'source' | 'return',
+    kind: 'into' | 'over' | 'source' | 'return' | 'out',
     exit: ProgramReturn | null = null,
   ): MoveInfo | null {
     this.halt('pause');
@@ -386,6 +396,7 @@ export class MachineHost {
       debug: this.dbg.status(),
       program: this.programState(),
       raster: m.raster(),
+      frameSerial: m.lastFrameSerial(),
       memory: this.ranges.map(({ addr, length }) => {
         const bytes = m.read(addr, length);
         const changed = m.written(addr, length); // 1 = MEM_WRITTEN

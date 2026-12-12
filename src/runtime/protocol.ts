@@ -1,7 +1,7 @@
 // Messages between the UI thread (MachineClient) and the web worker that owns the Machine
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
-import type { C64Key, CpuState, StopReason } from '../emulator';
+import type { C64Key, CpuState, FrameRecord, StopReason } from '../emulator';
 import type { BreakCondition } from './condition';
 import type { DebugStatus, MoveInfo, TraceEntry } from './debug';
 import type { LaunchPlan } from './launch';
@@ -86,6 +86,11 @@ export interface MachineStatus {
   program: ProgramState | null;
   /** Where the VIC-II's raster beam is (line 0-311, cycle 0-62), read in the same instant as `cpu`. */
   raster: { line: number; cycle: number };
+  /**
+   * While frame recording is on (`recordFrames`, T-076): the serial of the last whole frame
+   * recorded (0 until one has ended), fetched with `lastFrame`. Null while it is off.
+   */
+  frameSerial: number | null;
 }
 
 export interface InitOptions {
@@ -165,6 +170,19 @@ export interface Commands {
    * Null result also when there is no started, unfinished program to follow (nothing happens).
    */
   runToReturn: { args: object; result: MoveInfo | null };
+  /**
+   * Run until the current subroutine has returned: an `rts` (or `rti`) leaves SP above its value
+   * at the start (T-109). Breakpoints stop it.
+   */
+  stepOut: { args: object; result: MoveInfo | null };
+  /**
+   * Frame recording for the raster view and frame budget (T-076): a 64 KB map of the program
+   * (MAP_* bits per address, `programMap` in frame-budget.ts) switches it on, null off. The
+   * raster tool turns it on while its tab is open; off, it costs nothing.
+   */
+  recordFrames: { args: { map: Uint8Array | null }; result: void };
+  /** The last whole frame recorded, or null (recording off, or no frame has ended yet). */
+  lastFrame: { args: object; result: FrameRecord | null };
   /** Undo the newest move (step, stepFrame or one of the above). False if there is none. */
   stepBack: { args: object; result: boolean };
   /** The last TRACE_SIZE traced instructions, oldest first. */

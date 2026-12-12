@@ -91,6 +91,10 @@ these sequences, checked in the browser (T-030, T-031, T-041, T-040):
   `* =` line never stops.
 - Then **Step** (one instruction, with a note on what changed), **◀ Back**, or ▶ (runs on to the
   next stop: once per pass in a loop, or to the end).
+- Inside a subroutine (after **Step** on a `jsr`): "press **Out** to finish `plot` and stop on the
+  line after the `jsr`" (T-109). Name it **Out**, and say where it stops. **Over** pressed _on_ a
+  `jsr` runs the whole call; **Out** is for when the learner is already inside. **To rts** is not
+  the same: it runs to the program's last `rts`, not the subroutine's.
 - To stop on one pass of a loop (T-040): "type `x = $27` into **Stop at breakpoints only when**,
   under the C64's buttons, and press **Assemble & run**". A register (A, X or Y), a comparison
   (`=`, `<>`, `<`, `>`, `<=`, `>=`) and a number; it applies to every breakpoint, and an empty field
@@ -98,6 +102,12 @@ these sequences, checked in the browser (T-030, T-031, T-041, T-040):
 - To read what a program leaves in A, X, Y and the flags, a breakpoint on `rts`.
 - To see memory the program stored to, the memory view while paused: stored bytes are highlighted.
   For another address: "type `$FB` into the address field above the memory view" (3.3).
+
+The **Raster** tab under the C64 screen (T-076, docs/raster.md) shows the last frame: "open the
+**Raster** tab: the frame budget says how many of the frame's 19 656 cycles your code used". A
+wait loop that only reads (`lda $d012` / `cmp` / `bne`) shows as _waiting_, not as your code; the
+list says how often each label ran in the frame ("work 1×"). Name the tab **Raster**; quote the
+budget as "your code uses … of 19 656 cycles".
 
 Lesson 0.2 (Run) introduces Assemble & step and To rts, 1.1 (Run) teaches Step and breakpoints;
 later lessons refer to them briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on

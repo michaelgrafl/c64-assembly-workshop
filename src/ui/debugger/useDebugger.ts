@@ -372,7 +372,7 @@ export function useDebugger(opts: Options) {
   );
 
   const act = useCallback(
-    (op: 'stepInto' | 'stepOver' | 'runToSource' | 'runToReturn' | 'stepBack') => {
+    (op: 'stepInto' | 'stepOver' | 'stepOut' | 'runToSource' | 'runToReturn' | 'stepBack') => {
       void client?.call({ op }).catch(() => {});
     },
     [client],

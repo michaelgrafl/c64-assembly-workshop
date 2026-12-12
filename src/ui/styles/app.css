@@ -595,9 +595,12 @@ p {
 .trans .sp {
   flex: 1;
 }
-/* Room for the debugger's moves in one row at the default pane width. */
+/* Room for the debugger's moves in one row at the default pane width (1280 px: T-109). */
+.trans[aria-label='Transport'] {
+  gap: 4px;
+}
 .trans .btn {
-  padding: 5px 7px;
+  padding: 5px 6px;
 }
 .regs {
   display: flex;

@@ -176,7 +176,7 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
-// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041).
+// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109).
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
 // setBreakpoints { addrs, when? }: when = { register, op, value } (condition.ts, T-040, ADR-0017).
 
@@ -479,6 +479,11 @@ in jsdom with a fake status). What the next tool author needs to know:
   of its own at the end of the file), so export and import carry it. Write it with
   `progressStore.update` (synchronous), read it with `useProgress`.
 - Adding a tab changes the tab list `scripts/smoke-tools.mjs` and `ToolTabs.test.tsx` expect.
+
+The Raster tool (T-076, docs/raster.md) is the first that needs per-frame data: `recordFrames`
+turns the core's per-cycle recording on with a map of the program while its tab is open, the
+status carries `frameSerial`, and the tool fetches each new frame with `lastFrame`. Its styles
+are in its own `RasterTool.css`, imported by the component.
 
 ### Copy for AI chat (T-008)
 

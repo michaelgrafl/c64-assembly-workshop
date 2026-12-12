@@ -112,7 +112,14 @@ describe('ToolTabs', () => {
   });
 
   it('lists the existing views in their old order, with unique ids', () => {
-    expect(TOOLS.map((t) => t.title)).toEqual(['Memory', 'Watch', 'Stack', 'Trace', 'Sprites']);
+    expect(TOOLS.map((t) => t.title)).toEqual([
+      'Memory',
+      'Watch',
+      'Stack',
+      'Trace',
+      'Raster',
+      'Sprites',
+    ]);
     expect(new Set(TOOLS.map((t) => t.id)).size).toBe(TOOLS.length);
   });
 

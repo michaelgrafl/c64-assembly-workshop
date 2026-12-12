@@ -101,6 +101,220 @@ static const uint8_t jam_opcodes[12] = {
 };
 static uint8_t is_jam[256];
 
+/* Frame recording for the raster view and frame budget (T-076). Off by default; while off it
+   costs one test per tick. While on, every cycle of the frame gets a tag saying what the CPU
+   did in it (rec_tags[line * 63 + cycle]), writes to VIC-II registers and interrupt entries and
+   exits are logged as events, and at each frame start (raster line 0) the finished frame is
+   copied to the rec_last_* buffers the TypeScript side reads. Like breakpoints, nothing here is
+   part of a snapshot; cold start and restore forget where the CPU is (the context stack).
+
+   rec_map[addr] says what the program has at addr (filled by the TypeScript side):
+   bits 0-5: the part (label) 1-56 of an instruction of the program, 0 for not the program;
+   bit 6: count executions of the instruction here (a label); bit 7: an idle-wait loop.
+
+   Tag of a cycle: bits 0-5 the class (REC_*, or REC_PART + part - 1 for the program's own code),
+   bit 6 set while an interrupt is being served (any interrupt context on the stack). */
+#define REC_CYCLES      (63 * 312)
+#define REC_EVENTS      (256)
+#define REC_COUNTS      (256)
+#define REC_OTHER       (0)     // not the program, nor called by it (BASIC, the KERNAL's own loop)
+#define REC_STOLEN      (1)     // the VIC-II held the CPU (bad line, sprite DMA)
+#define REC_IRQ         (2)     // serving an interrupt outside the program's code (KERNAL handler)
+#define REC_CALL        (3)     // a subroutine outside the program that the program called (jsr)
+#define REC_WAIT        (4)     // the program's own idle-wait loop
+#define REC_PART        (8)     // first tag of the program's own code: part 1
+#define REC_IN_IRQ      (0x40)
+#define REC_EV_WRITE    (1)     // a: register ($00-$3F), b: raster IRQ line after it, value
+#define REC_EV_IRQ      (2)     // a: address of the handler's first instruction, value: $D019 latch
+#define REC_EV_RTI      (3)     // a: where it returned to
+#define REC_CTX_MAX     (16)
+#define REC_CTX_IRQ     (1)
+#define REC_CTX_CALL    (2)
+
+typedef struct {
+    uint16_t line;
+    uint8_t cycle;
+    uint8_t kind;
+    uint16_t a;
+    uint16_t b;
+    uint16_t pc;        // the instruction that caused it (writes), or the interrupted one (irq)
+    uint8_t value;
+    uint8_t pad;
+} rec_event_t;
+
+typedef struct {
+    uint32_t serial;        // frames finished since recording started
+    uint32_t complete;      // 1: recorded from its first cycle
+    uint32_t num_events;
+    uint32_t lost_events;
+    uint32_t irq_line;      // the raster IRQ line at the frame's start ($D011 bit 7, $D012)
+    uint32_t irq_mask;      // $D01A at the frame's start
+    uint32_t num_counts;
+    double frame;           // ws.frames when it finished
+} rec_header_t;
+
+static uint8_t rec_on;
+static uint8_t rec_map[1<<16];
+static uint8_t rec_tags[REC_CYCLES];
+static rec_event_t rec_events[REC_EVENTS];
+static rec_header_t rec_hdr;
+static uint16_t rec_count_addr[REC_COUNTS];
+static uint32_t rec_count[REC_COUNTS];
+static uint32_t rec_num_counts;
+static uint16_t rec_count_index[1<<16]; // index + 1 into rec_count for counted addresses
+// the finished frame
+static uint8_t rec_last_tags[REC_CYCLES];
+static rec_event_t rec_last_events[REC_EVENTS];
+static rec_header_t rec_last_hdr;
+static uint32_t rec_last_count[REC_COUNTS];
+// where the CPU is: the instruction now executing and the interrupt/call contexts around it
+static struct { uint8_t kind, sp; } rec_ctx[REC_CTX_MAX];
+static int rec_nctx;
+static int rec_valid;           // rec_pc etc. describe the instruction now executing
+static uint16_t rec_pc;
+static uint8_t rec_sp, rec_op;
+static uint32_t rec_start;      // its first cycle (index into rec_tags)
+static uint8_t rec_tag;         // the tag of its cycles
+
+static void rec_forget(void) { rec_nctx = 0; rec_valid = 0; rec_tag = REC_OTHER; }
+
+static void rec_event(int kind, uint32_t idx, uint16_t a, uint16_t b, uint16_t pc, uint8_t value) {
+    if (rec_hdr.num_events >= REC_EVENTS) { rec_hdr.lost_events++; return; }
+    rec_event_t* e = &rec_events[rec_hdr.num_events++];
+    e->line = (uint16_t)(idx / 63);
+    e->cycle = (uint8_t)(idx % 63);
+    e->kind = (uint8_t)kind;
+    e->a = a; e->b = b; e->pc = pc; e->value = value; e->pad = 0;
+}
+
+static void rec_frame_start(void) {
+    rec_hdr.irq_line = sys.vic.rs.v_irqline;
+    rec_hdr.irq_mask = sys.vic.reg.int_mask;
+    rec_hdr.num_events = 0;
+    rec_hdr.lost_events = 0;
+    rec_hdr.complete = 1;
+    for (uint32_t i = 0; i < rec_num_counts; i++) { rec_count[i] = 0; }
+}
+
+// the beam reached line 0: the frame that just ended becomes the last frame
+static void rec_frame_end(void) {
+    rec_hdr.serial++;
+    rec_hdr.frame = ws.frames;
+    rec_hdr.num_counts = rec_num_counts;
+    memcpy(rec_last_tags, rec_tags, sizeof(rec_tags));
+    memcpy(rec_last_events, rec_events, rec_hdr.num_events * sizeof(rec_event_t));
+    memcpy(rec_last_count, rec_count, rec_num_counts * sizeof(uint32_t));
+    rec_last_hdr = rec_hdr;
+    rec_frame_start();
+}
+
+static inline uint8_t rec_stack(uint8_t sp) { return sys.ram[0x100 + sp]; }
+
+// an instruction boundary: the CPU is about to execute the instruction at pc
+static void rec_boundary(uint16_t pc, uint32_t idx) {
+    const uint8_t sp = sys.cpu.S;
+    if (rec_valid) {
+        // contexts end when SP is back to where it was before them (rts, rti, or a reset stack)
+        while (rec_nctx && sp >= rec_ctx[rec_nctx - 1].sp) {
+            if (rec_ctx[rec_nctx - 1].kind == REC_CTX_IRQ) {
+                rec_event(REC_EV_RTI, idx, pc, 0, rec_pc, 0);
+            }
+            rec_nctx--;
+        }
+        const uint8_t entry_sp = (uint8_t)(rec_sp - 3);
+        const uint16_t pushed = (uint16_t)(rec_stack((uint8_t)(sp + 2)) | (rec_stack((uint8_t)(sp + 3)) << 8));
+        if ((sp == entry_sp) && (pushed == rec_pc)) {
+            // the CPU took an interrupt instead of the instruction at rec_pc (the same test as the
+            // debugger's isInterruptEntry): its 7 cycles were the interrupt's
+            if (rec_start <= idx) {
+                for (uint32_t i = rec_start; i < idx; i++) {
+                    rec_tags[i] = (rec_tags[i] == (REC_STOLEN | (rec_tags[i] & REC_IN_IRQ)))
+                        ? (REC_STOLEN | REC_IN_IRQ) : (REC_IRQ | REC_IN_IRQ);
+                }
+            }
+            if (rec_nctx < REC_CTX_MAX) {
+                rec_ctx[rec_nctx].kind = REC_CTX_IRQ;
+                rec_ctx[rec_nctx].sp = rec_sp;
+                rec_nctx++;
+            }
+            rec_event(REC_EV_IRQ, rec_start, pc, 0, rec_pc, sys.vic.reg.int_latch);
+        } else if ((rec_op == 0x20) && (rec_map[rec_pc] & 0x3F) && !(rec_map[pc] & 0x3F)) {
+            // the program called a subroutine outside itself
+            if (rec_nctx < REC_CTX_MAX) {
+                rec_ctx[rec_nctx].kind = REC_CTX_CALL;
+                rec_ctx[rec_nctx].sp = rec_sp;
+                rec_nctx++;
+            }
+        }
+    }
+    const uint8_t m = rec_map[pc];
+    uint8_t tag;
+    if (m & 0x80) { tag = REC_WAIT; }
+    else if (m & 0x3F) { tag = (uint8_t)(REC_PART - 1 + (m & 0x3F)); }
+    else if (rec_nctx && rec_ctx[rec_nctx - 1].kind == REC_CTX_CALL) { tag = REC_CALL; }
+    else if (rec_nctx) { tag = REC_IRQ; }
+    else { tag = REC_OTHER; }
+    for (int i = 0; i < rec_nctx; i++) {
+        if (rec_ctx[i].kind == REC_CTX_IRQ) { tag |= REC_IN_IRQ; break; }
+    }
+    if (m & 0x40) {
+        const uint16_t k = rec_count_index[pc];
+        if (k) { rec_count[k - 1]++; }
+    }
+    rec_tag = tag;
+    rec_pc = pc;
+    rec_sp = sp;
+    rec_op = mem_rd(&sys.mem_cpu, pc);
+    rec_start = idx;
+    rec_valid = 1;
+}
+
+/* One recorded cycle: tick() calls this after _c64_tick() with the beam position the cycle had
+   (line, cycle) and whether the VIC-II held the CPU in it. */
+static void rec_cycle(uint64_t pins, int stalled, uint32_t idx) {
+    if (idx >= REC_CYCLES) { return; }
+    if ((pins & M6502_SYNC) && !stalled) {
+        rec_boundary(M6502_GET_ADDR(pins), idx);
+    }
+    rec_tags[idx] = stalled ? (uint8_t)(REC_STOLEN | (rec_tag & REC_IN_IRQ)) : rec_tag;
+    if (!(pins & M6502_RW)) {
+        const uint16_t addr = M6502_GET_ADDR(pins);
+        if (sys.io_mapped && ((addr & 0xFC00) == 0xD000) && !M6510_CHECK_IO(pins)) {
+            rec_event(REC_EV_WRITE, idx, addr & 0x3F, sys.vic.rs.v_irqline, rec_pc, M6502_GET_DATA(pins));
+        }
+    }
+}
+
+/* Recording on (1) or off (0). On: rec_map must be filled first (c64w_rec_map) and
+   c64w_rec_counted() called; the first frame is marked incomplete. */
+EXPORT(c64w_rec_enable) void c64w_rec_enable(int on) {
+    rec_on = on ? 1 : 0;
+    rec_forget();
+    memset(&rec_hdr, 0, sizeof(rec_hdr));
+    memset(&rec_last_hdr, 0, sizeof(rec_last_hdr));
+    rec_frame_start();
+    rec_hdr.complete = 0;
+}
+EXPORT(c64w_rec_map) uint8_t* c64w_rec_map(void) { return rec_map; }
+// after filling rec_map: collect the addresses whose executions are counted (bit 6)
+EXPORT(c64w_rec_counted) int c64w_rec_counted(void) {
+    memset(rec_count_index, 0, sizeof(rec_count_index));
+    rec_num_counts = 0;
+    for (uint32_t a = 0; a < 0x10000 && rec_num_counts < REC_COUNTS; a++) {
+        if (rec_map[a] & 0x40) {
+            rec_count_addr[rec_num_counts] = (uint16_t)a;
+            rec_num_counts++;
+            rec_count_index[a] = (uint16_t)rec_num_counts;
+        }
+    }
+    return (int)rec_num_counts;
+}
+EXPORT(c64w_rec_last_tags) uint8_t* c64w_rec_last_tags(void) { return rec_last_tags; }
+EXPORT(c64w_rec_last_events) rec_event_t* c64w_rec_last_events(void) { return rec_last_events; }
+EXPORT(c64w_rec_last_header) rec_header_t* c64w_rec_last_header(void) { return &rec_last_hdr; }
+EXPORT(c64w_rec_last_counts) uint32_t* c64w_rec_last_counts(void) { return rec_last_count; }
+EXPORT(c64w_rec_count_addrs) uint16_t* c64w_rec_count_addrs(void) { return rec_count_addr; }
+
 static void audio_cb(const float* samples, int num_samples, void* user_data) {
     (void)user_data;
     for (int i = 0; i < num_samples; i++) {
@@ -145,6 +359,7 @@ EXPORT(c64w_cold_start) void c64w_cold_start(void) {
     ws.key_current = -1;
     audio_read = audio_write = 0;
     c64w_clear_written();
+    rec_forget();
 }
 
 /* Held keys are a plain 8x8 matrix (plus RESTORE) kept next to chips' kbd_t, which only has
@@ -256,6 +471,7 @@ static void key_frame_tick(void) {
    pins going in (RW and RDY both set), which are part of c64_t and so of every snapshot. */
 static inline int tick(void) {
     const uint16_t prev_v = sys.vic.rs.v_count;
+    const uint8_t prev_h = sys.vic.rs.h_count;
     const bool stalled = (sys.pins & (M6502_RW|M6502_RDY)) == (M6502_RW|M6502_RDY);
     uint64_t pins = _c64_tick(&sys, sys.pins);
     sys.pins = pins;
@@ -263,6 +479,12 @@ static inline int tick(void) {
     if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
         ws.frames += 1.0;
         key_frame_tick();
+        if (rec_on) { rec_frame_end(); }
+    }
+    if (rec_on) {
+        // the VIC-II starts a new line in the tick where h_count was 0 (_m6569_tick)
+        const uint32_t idx = prev_h ? (uint32_t)prev_v * 63u + prev_h : (uint32_t)sys.vic.rs.v_count * 63u;
+        rec_cycle(pins, stalled, idx);
     }
     if (!(pins & M6502_RW)) {
         written[M6502_GET_ADDR(pins)] = 1;
@@ -509,5 +731,6 @@ EXPORT(c64w_load) int c64w_load(void) {
     ws = w;
     audio_read = audio_write;
     c64w_clear_written();
+    rec_forget();
     return 1;
 }

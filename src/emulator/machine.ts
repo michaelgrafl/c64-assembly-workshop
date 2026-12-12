@@ -66,6 +66,65 @@ export const LINES_PER_FRAME = 312;
 export const CYCLES_PER_FRAME = CYCLES_PER_LINE * LINES_PER_FRAME;
 export const CPU_HZ = 985248;
 
+/**
+ * What the CPU did in one cycle of a recorded frame (T-076): `FrameRecord.tags[line * 63 + cycle]`.
+ * Bits 0-5 are the class: TAG_OTHER and the rest below, or TAG_PART + n - 1 for the program's
+ * own code in part n (`recordFrames`); TAG_IN_IRQ is set while an interrupt is being served.
+ */
+export const TAG_OTHER = 0; // not the program and not called by it: BASIC, the KERNAL's own loop
+export const TAG_STOLEN = 1; // the VIC-II held the CPU (bad line, sprites)
+export const TAG_IRQ = 2; // serving an interrupt outside the program (the KERNAL's handler)
+export const TAG_CALL = 3; // a subroutine outside the program that the program called with jsr
+export const TAG_WAIT = 4; // the program's own idle-wait loop
+export const TAG_PART = 8; // the program's own code, part 1
+export const TAG_IN_IRQ = 0x40;
+export const TAG_CLASS = 0x3f;
+/** The most parts `recordFrames` tells apart. */
+export const MAX_PARTS = 56;
+
+/** recordFrames' map, per address: the part (1-MAX_PARTS) of an instruction of the program. */
+export const MAP_PART = 0x3f;
+/** Count the executions of the instruction at this address (a label). At most 256 addresses. */
+export const MAP_COUNT = 0x40;
+/** The instruction belongs to an idle-wait loop: its cycles are waiting, not work. */
+export const MAP_WAIT = 0x80;
+
+export type FrameEvent =
+  /** The CPU wrote `value` to VIC-II register `reg` ($00-$3F); `irqLine`: the raster IRQ line after it. */
+  | {
+      kind: 'write';
+      line: number;
+      cycle: number;
+      reg: number;
+      value: number;
+      pc: number;
+      irqLine: number;
+    }
+  /** The CPU took an interrupt; `handler`: where it went, `pc`: the instruction it interrupted, `latch`: $D019. */
+  | { kind: 'irq'; line: number; cycle: number; handler: number; pc: number; latch: number }
+  /** An interrupt's handler returned (rti) to `to`. */
+  | { kind: 'rti'; line: number; cycle: number; to: number };
+
+/** One whole frame (raster line 0 to 311) as recorded by `recordFrames`. */
+export interface FrameRecord {
+  /** Frames recorded since recording was switched on; increases by one per frame. */
+  serial: number;
+  /** The machine's frame count when it ended. */
+  frame: number;
+  /** False for the first frame, which recording joined midway. */
+  complete: boolean;
+  /** CYCLES_PER_FRAME tags, index `line * CYCLES_PER_LINE + cycle` (cycle 0-62). */
+  tags: Uint8Array;
+  /** In order; at most 256 (`lostEvents` more were dropped). */
+  events: FrameEvent[];
+  lostEvents: number;
+  /** At the frame's start: the raster IRQ line ($D011 bit 7 and $D012) and $D01A. */
+  irqLine: number;
+  irqMask: number;
+  /** Executions in the frame of each address marked MAP_COUNT. */
+  counts: Map<number, number>;
+}
+
 export interface Machine {
   /** Cold start: power-on RAM pattern, all chips reset, cycle counter 0. Breakpoints are kept. */
   reset(): void;
@@ -139,6 +198,16 @@ export interface Machine {
   /** Full machine state, for step-back and resets. Restoring it and running reproduces the same states. */
   snapshot(): Uint8Array;
   restore(snapshot: Uint8Array): void;
+  /**
+   * Frame recording for the raster view and frame budget (T-076): with a 64 KB map (MAP_* bits
+   * per address) every cycle of every frame is tagged and video register writes and interrupts
+   * are logged; null switches it off (then it costs nothing). Not part of snapshots.
+   */
+  recordFrames(map: Uint8Array | null): void;
+  /** The last whole frame recorded, or null if recording is off or no frame has ended yet. */
+  lastFrame(): FrameRecord | null;
+  /** Its serial (0: none yet), cheaply; null while recording is off. */
+  lastFrameSerial(): number | null;
 }
 
 interface Exports {
@@ -188,6 +257,14 @@ interface Exports {
   c64w_snapshot_out(): number;
   c64w_save(): void;
   c64w_load(): number;
+  c64w_rec_enable(on: number): void;
+  c64w_rec_map(): number;
+  c64w_rec_counted(): number;
+  c64w_rec_last_tags(): number;
+  c64w_rec_last_events(): number;
+  c64w_rec_last_header(): number;
+  c64w_rec_last_counts(): number;
+  c64w_rec_count_addrs(): number;
 }
 
 const STOP: StopReason[] = ['limit', 'breakpoint', 'jam', 'step'];
@@ -238,6 +315,7 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
   w.c64w_cold_start();
 
   let breakpoints: number[] = [];
+  let recording = false;
   const stop = (code: number): StopReason => STOP[code] ?? 'limit';
   const IO_MAX = 0x10000;
 
@@ -399,6 +477,61 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
       }
       mem().set(snapshot, w.c64w_snapshot_out());
       if (!w.c64w_load()) throw new Error('not a snapshot from this emulator build');
+    },
+    recordFrames(map) {
+      if (map && map.length !== 0x10000) throw new Error('the frame map must have 65536 bytes');
+      recording = !!map;
+      if (map) {
+        mem().set(map, w.c64w_rec_map());
+        w.c64w_rec_counted();
+      }
+      w.c64w_rec_enable(map ? 1 : 0);
+    },
+    lastFrameSerial() {
+      if (!recording) return null;
+      return new DataView(w.memory.buffer, w.c64w_rec_last_header(), 4).getUint32(0, true);
+    },
+    lastFrame() {
+      if (!recording) return null;
+      const buf = w.memory.buffer;
+      const h = new DataView(buf, w.c64w_rec_last_header(), 40); // rec_header_t
+      const serial = h.getUint32(0, true);
+      if (serial === 0) return null;
+      const numEvents = h.getUint32(8, true);
+      const numCounts = h.getUint32(24, true);
+      const tagsPtr = w.c64w_rec_last_tags();
+      const tags = new Uint8Array(buf, tagsPtr, CYCLES_PER_FRAME).slice();
+      const ev = new DataView(buf, w.c64w_rec_last_events(), numEvents * 12);
+      const events: FrameEvent[] = [];
+      for (let i = 0; i < numEvents; i++) {
+        const o = i * 12;
+        const line = ev.getUint16(o, true);
+        const cycle = ev.getUint8(o + 2);
+        const kind = ev.getUint8(o + 3);
+        const a = ev.getUint16(o + 4, true);
+        const b = ev.getUint16(o + 6, true);
+        const pc = ev.getUint16(o + 8, true);
+        const value = ev.getUint8(o + 10);
+        if (kind === 1) events.push({ kind: 'write', line, cycle, reg: a, value, pc, irqLine: b });
+        else if (kind === 2)
+          events.push({ kind: 'irq', line, cycle, handler: a, pc, latch: value });
+        else if (kind === 3) events.push({ kind: 'rti', line, cycle, to: a });
+      }
+      const counts = new Map<number, number>();
+      const addrs = new Uint16Array(buf, w.c64w_rec_count_addrs(), numCounts);
+      const n = new Uint32Array(buf, w.c64w_rec_last_counts(), numCounts);
+      for (let i = 0; i < numCounts; i++) counts.set(addrs[i]!, n[i]!);
+      return {
+        serial,
+        frame: h.getFloat64(32, true),
+        complete: h.getUint32(4, true) !== 0,
+        tags,
+        events,
+        lostEvents: h.getUint32(12, true),
+        irqLine: h.getUint32(16, true),
+        irqMask: h.getUint32(20, true),
+        counts,
+      };
     },
   };
   return machine;
