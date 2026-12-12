@@ -3,13 +3,16 @@
 // complete it like a learner who knows the answers. Answers every quiz question, locks in the
 // predictions, passes every exercise with its reference solution, screenshots every step, and
 // reports rendering problems in the course pane: content wider than the pane, and Markdown that
-// was left unrendered.
+// was left unrendered. Exercises with scripted runs (module 5 on) are also played: for each run
+// that holds a joystick direction or a key for a while, the walk holds the matching key on the C64
+// screen and checks that the program reacts as the run's first `change` or `memory` check says.
 //
 // Usage: npm run build && node scripts/walk-lessons.mjs [--fixtures] [<out-dir>]
 //   Screenshots go to <out-dir>, by default walk/ in the repo root (gitignored).
 //   Project lessons (T-073) are walked milestone by milestone (walk-project.mjs, T-114).
 //   --fixtures walks the fixture projects in src/course/fixtures/ (app opened with ?fixtures)
 //   instead of content/.
+//   WALK_ONLY=5. walks only the lessons whose id starts with that text (while writing a module).
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -46,6 +49,65 @@ lessons.sort((a, b) => {
   const [bm, bn] = b.id.split('.').map(Number);
   return am - bm || an - bn;
 });
+if (process.env.WALK_ONLY) {
+  lessons.splice(
+    0,
+    lessons.length,
+    ...lessons.filter((l) => l.id.startsWith(process.env.WALK_ONLY)),
+  );
+}
+
+// Scripted-run input -> the key the learner presses on the C64 screen (docs/lesson-format.md,
+// "What the keys do": arrows are joystick 2, SPACE is fire in `keys: joystick`).
+const JOY_KEYS = {
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  fire: ' ',
+};
+const keyFor = (hold) => {
+  if (hold.joy2) return JOY_KEYS[String(hold.joy2).split(/[\s,+]+/)[0]];
+  if (hold.keys) {
+    const k = String(Array.isArray(hold.keys) ? hold.keys[0] : hold.keys).toLowerCase();
+    return k === 'space' ? ' ' : k.length === 1 ? k : null;
+  }
+  return null;
+};
+const num = (v) => (typeof v === 'number' ? v : parseInt(String(v).replace('$', ''), 16));
+
+/** Play the runs of an exercise on the running program; returns problems found. */
+async function play(page, ex) {
+  const found = [];
+  const read = async (a) => (await page.evaluate((x) => globalThis.__c64.read(x, 1), a))[0];
+  for (const run of ex.runs ?? []) {
+    const hold = run.input?.[0];
+    if (!hold || /-$/.test(String(hold.frames))) continue; // held "all the time": a wall run
+    const key = keyFor(hold);
+    const c =
+      run.checks.find((x) => x.kind === 'change' && x.amount) ??
+      run.checks.find((x) => x.kind === 'memory' && x.every);
+    if (!key || !c) continue;
+    const addr = num(c.address ?? String(c.range).split('-')[0]);
+    const mask = addr >= 0xd800 && addr <= 0xdbff ? 0x0f : 0xff;
+    await page.locator('canvas.scr').focus();
+    await page.waitForTimeout(200);
+    const before = (await read(addr)) & mask;
+    await page.keyboard.down(key);
+    await page.waitForTimeout(250);
+    const during = (await read(addr)) & mask;
+    await page.keyboard.up(key);
+    await page.waitForTimeout(200);
+    const ok =
+      c.kind === 'change'
+        ? Math.sign(during - before) === Math.sign(c.amount)
+        : during === (num(c.equals) & mask);
+    const what = `${run.id}: holding ${JSON.stringify(key)}, $${addr.toString(16)} went ${before} -> ${during}`;
+    console.log(`  played ${what}`);
+    if (!ok) found.push(`${what} (${c.title})`);
+  }
+  return found;
+}
 
 const server = await preview({ root, preview: { port: 0, strictPort: false } });
 const url = server.resolvedUrls.local[0];
@@ -145,6 +207,7 @@ try {
           )
           .catch(() => note(l.id, step, 'the reference solution did not pass in the browser'));
         await page.waitForTimeout(400);
+        if (ex.runs) for (const p of await play(page, ex)) note(l.id, step, `played ${p}`);
       }
       await page
         .getByRole('region', { name: 'Course' })

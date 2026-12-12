@@ -6,42 +6,46 @@ programs. The format is documented in `docs/lesson-format.md`.
 
 `npm test` runs every reference solution in the emulator against its own checks, checks that every
 Modify and Make starter fails, and measures every prediction's answer on the machine (ADR-0003).
-`src/course/facts-modules-0-2.test.ts`, `src/course/facts-module-3.test.ts` and
-`src/course/facts-module-4.test.ts` check the C64 facts
+`src/course/facts-modules-0-2.test.ts` and `src/course/facts-module-3.test.ts` to
+`src/course/facts-module-5.test.ts` check the C64 facts
 the lesson text states (screen-code glyphs, the colours after boot, flag behaviour, decimal mode)
 against the emulator and its ROMs.
 
-## Outline: modules 0 to 4
+## Outline: modules 0 to 5
 
 Each lesson may use only what it or an earlier lesson introduces. "New" lists what a lesson
 introduces; everything else it uses comes from an earlier row.
 
-| Lesson | Title                           | New                                                                                                                                                                                     | Exercises                                                |
-| ------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 0.1    | Counting in hex and binary      | bit, byte, binary `%`, hex `$`, nibble, 0-255, 16-bit addresses                                                                                                                         | quiz only (no program)                                   |
-| 0.2    | Memory and registers            | memory map, address, register A/X/Y, PC, `lda #` `ldx #` `ldy #`, `rts`, `* = $0810`, a program is bytes                                                                                | Run, Modify, Make                                        |
-| 0.3    | Your first store: the border    | `sta` absolute, `$D020` / `$D021`, the 16 colours, I/O registers keep 4 bits                                                                                                            | Run, Modify, Make: **project**, border and background    |
-| 1.1    | Store and copy                  | `stx` `sty`, `tax` `tay` `txa` `tya` (a copy, source unchanged), free RAM at `$C000`                                                                                                    | Run, Modify, Make                                        |
-| 1.2    | With or without `#`             | addressing modes: immediate, absolute, zero page; `lda $c000`; zero page `$FB`; instruction sizes                                                                                       | Run, Modify, Make: debugging (`lda $02`)                 |
-| 1.3    | Screen memory                   | screen RAM `$0400`, row × 40 + column, screen codes vs. letters, `.enc "screen"`, `'h'`                                                                                                 | Run, Modify, Make                                        |
-| 1.4    | Colour RAM: your name in colour | colour RAM `$D800`, light blue after boot                                                                                                                                               | Run, Modify, Make: **project**, your name on the screen  |
-| 2.1    | Flags and branches              | flags N and Z, which instructions set them, `inx` `dex` `iny` `dey` `inc` `dec`, labels, `bne` `beq`, a loop                                                                            | Run, Modify, Make                                        |
-| 2.2    | Compare and count up            | `cmp` `cpx` `cpy`, flag C after a compare, `bcc` `bcs`, counting up                                                                                                                     | Run, Modify, Make: debugging (off by one)                |
-| 2.3    | Indexing with X                 | `sta $0400,x`, filling a row                                                                                                                                                            | Run, Modify, Make                                        |
-| 2.4    | Counting down                   | counting down to 0 without `cpx`, the `$03ff,x` base, off-by-one                                                                                                                        | Run, Modify, Make: debugging (off by one)                |
-| 2.5    | Text from a table               | `.text` data and labels on data, `lda msg,y`, a loop that stops at a 0 byte                                                                                                             | Run, Modify, Make                                        |
-| 2.6    | Colour bars                     | reverse characters (`$A0`, a solid block), one loop filling five bands of 200 cells                                                                                                     | Run, Modify, Make: **project**, colour bars              |
-| 3.1    | Adding with carry               | `clc` `adc`, flag C as the carry out of bit 7, results wrap past 255                                                                                                                    | Run, Modify, Make: debugging (forgotten `clc`)           |
-| 3.2    | Subtracting with borrow         | `sec` `sbc`, C clear means a borrow, why a compare sets C, dividing by subtracting                                                                                                      | Run, Modify, Make                                        |
-| 3.3    | Numbers bigger than 255         | 16-bit numbers in two bytes, low byte first; add and subtract the low byte first, the carry links them                                                                                  | Run, Modify, Make                                        |
-| 3.4    | Masks                           | `and` `ora` `eor`: keep, set and flip bits; masks such as `#$0f` and `#$80`                                                                                                             | Run, Modify, Make                                        |
-| 3.5    | Shifts                          | `asl` `lsr` `rol` `ror`, the bit that falls out goes into C; × 2, × 8, × 40 = × 32 + × 8                                                                                                | Run, Modify, Make                                        |
-| 3.6    | Decimal mode: a score           | `sed` `cld`, BCD (one digit per nibble), Z after a decimal add on the 6502, printing a BCD byte as two digits, `lda $fa,x` (zero page with X)                                           | Run, Modify, Make: **project**, a 6-digit score          |
-| 4.1    | Subroutines                     | `jsr`, `rts` returns to the line after the `jsr`, values passed in registers, a header saying what goes in and what changes, subroutines after the main `rts`, **Over** in the debugger | Run, Modify, Make                                        |
-| 4.2    | The stack                       | the stack page `$0100`–`$01FF`, SP, a push goes down; what `jsr` pushes (the address of its last byte, high byte first); `pha` `pla` `php` `plp`; the Stack tab                         | Run, Modify, Make: debugging (a `pha` without its `pla`) |
-| 4.3    | Pointers                        | `sta ($fb),y`: a pointer in two zero-page cells, low byte first; Y is added with the carry; moving a pointer down a row with a 16-bit add                                               | Run, Modify, Make                                        |
-| 4.4    | Tables of addresses             | `<` and `>` (low and high byte), two tables `rowlo` and `rowhi` of the 25 row addresses, `lda rowlo,x`; colour RAM is `$D400` above the screen                                          | Run, Modify, Make                                        |
-| 4.5    | `plot` and a playfield          | the `plot` subroutine (below), keeping registers with `sty`/`ldy` and the stack, `clear`, drawing a frame with two loops                                                                | Run, Modify, Make: **project**, a playfield border       |
+| Lesson | Title                           | New                                                                                                                                                                                        | Exercises                                                |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| 0.1    | Counting in hex and binary      | bit, byte, binary `%`, hex `$`, nibble, 0-255, 16-bit addresses                                                                                                                            | quiz only (no program)                                   |
+| 0.2    | Memory and registers            | memory map, address, register A/X/Y, PC, `lda #` `ldx #` `ldy #`, `rts`, `* = $0810`, a program is bytes                                                                                   | Run, Modify, Make                                        |
+| 0.3    | Your first store: the border    | `sta` absolute, `$D020` / `$D021`, the 16 colours, I/O registers keep 4 bits                                                                                                               | Run, Modify, Make: **project**, border and background    |
+| 1.1    | Store and copy                  | `stx` `sty`, `tax` `tay` `txa` `tya` (a copy, source unchanged), free RAM at `$C000`                                                                                                       | Run, Modify, Make                                        |
+| 1.2    | With or without `#`             | addressing modes: immediate, absolute, zero page; `lda $c000`; zero page `$FB`; instruction sizes                                                                                          | Run, Modify, Make: debugging (`lda $02`)                 |
+| 1.3    | Screen memory                   | screen RAM `$0400`, row × 40 + column, screen codes vs. letters, `.enc "screen"`, `'h'`                                                                                                    | Run, Modify, Make                                        |
+| 1.4    | Colour RAM: your name in colour | colour RAM `$D800`, light blue after boot                                                                                                                                                  | Run, Modify, Make: **project**, your name on the screen  |
+| 2.1    | Flags and branches              | flags N and Z, which instructions set them, `inx` `dex` `iny` `dey` `inc` `dec`, labels, `bne` `beq`, a loop                                                                               | Run, Modify, Make                                        |
+| 2.2    | Compare and count up            | `cmp` `cpx` `cpy`, flag C after a compare, `bcc` `bcs`, counting up                                                                                                                        | Run, Modify, Make: debugging (off by one)                |
+| 2.3    | Indexing with X                 | `sta $0400,x`, filling a row                                                                                                                                                               | Run, Modify, Make                                        |
+| 2.4    | Counting down                   | counting down to 0 without `cpx`, the `$03ff,x` base, off-by-one                                                                                                                           | Run, Modify, Make: debugging (off by one)                |
+| 2.5    | Text from a table               | `.text` data and labels on data, `lda msg,y`, a loop that stops at a 0 byte                                                                                                                | Run, Modify, Make                                        |
+| 2.6    | Colour bars                     | reverse characters (`$A0`, a solid block), one loop filling five bands of 200 cells                                                                                                        | Run, Modify, Make: **project**, colour bars              |
+| 3.1    | Adding with carry               | `clc` `adc`, flag C as the carry out of bit 7, results wrap past 255                                                                                                                       | Run, Modify, Make: debugging (forgotten `clc`)           |
+| 3.2    | Subtracting with borrow         | `sec` `sbc`, C clear means a borrow, why a compare sets C, dividing by subtracting                                                                                                         | Run, Modify, Make                                        |
+| 3.3    | Numbers bigger than 255         | 16-bit numbers in two bytes, low byte first; add and subtract the low byte first, the carry links them                                                                                     | Run, Modify, Make                                        |
+| 3.4    | Masks                           | `and` `ora` `eor`: keep, set and flip bits; masks such as `#$0f` and `#$80`                                                                                                                | Run, Modify, Make                                        |
+| 3.5    | Shifts                          | `asl` `lsr` `rol` `ror`, the bit that falls out goes into C; × 2, × 8, × 40 = × 32 + × 8                                                                                                   | Run, Modify, Make                                        |
+| 3.6    | Decimal mode: a score           | `sed` `cld`, BCD (one digit per nibble), Z after a decimal add on the 6502, printing a BCD byte as two digits, `lda $fa,x` (zero page with X)                                              | Run, Modify, Make: **project**, a 6-digit score          |
+| 4.1    | Subroutines                     | `jsr`, `rts` returns to the line after the `jsr`, values passed in registers, a header saying what goes in and what changes, subroutines after the main `rts`, **Over** in the debugger    | Run, Modify, Make                                        |
+| 4.2    | The stack                       | the stack page `$0100`–`$01FF`, SP, a push goes down; what `jsr` pushes (the address of its last byte, high byte first); `pha` `pla` `php` `plp`; the Stack tab                            | Run, Modify, Make: debugging (a `pha` without its `pla`) |
+| 4.3    | Pointers                        | `sta ($fb),y`: a pointer in two zero-page cells, low byte first; Y is added with the carry; moving a pointer down a row with a 16-bit add                                                  | Run, Modify, Make                                        |
+| 4.4    | Tables of addresses             | `<` and `>` (low and high byte), two tables `rowlo` and `rowhi` of the 25 row addresses, `lda rowlo,x`; colour RAM is `$D400` above the screen                                             | Run, Modify, Make                                        |
+| 4.5    | `plot` and a playfield          | the `plot` subroutine (below), keeping registers with `sty`/`ldy` and the stack, `clear`, drawing a frame with two loops                                                                   | Run, Modify, Make: **project**, a playfield border       |
+| 5.1    | The frame loop                  | a program that never returns, `jmp`; the raster beam, `$D012`, 312 lines, 50 frames a second, `$D011` bit 7; `wait` for line 250; `sei`; a named byte `col = $c000`; `.include "plot.asm"` | Run, Modify, Make                                        |
+| 5.2    | The joystick                    | joystick 2 in `$DC00`, bits 0–4 up down left right fire, 0 while held; one bit at a time with `and`; held means every frame; the arrow keys in the app                                     | Run, Modify, Make                                        |
+| 5.3    | The keyboard                    | the key matrix: select a line in `$DC00`, read `$DC01`, 0 while held; a table of six keys; why not `GETIN`                                                                                 | Run, Modify, Make                                        |
+| 5.4    | A paddle                        | `field` in `field.asm`; a paddle of five characters on row 23; where it may go (columns 1 to 34); rub out, move, draw                                                                      | Run, Modify, Make: **project**, a paddle at 50 Hz        |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
 and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
@@ -51,11 +55,20 @@ module list and landmarks of the whole course are in `src/course/modules.ts`.
 
 ## Shared routines: `plot`, `clear` and the row tables (module 4)
 
-Lesson 4.5 fixes these routines; modules 5 to 8, Pong and Breakout reuse them as they are. Copy
-them from `content/module-4/4.5-plot-and-a-playfield/playfield-solution.asm` (everything from
-`; clear:` on). Until multi-file projects exist (T-071), a lesson that uses them carries a copy at
-the end of its program, after the main program's `rts`. Checked in
-`src/course/facts-module-4.test.ts` ("plot and clear").
+Lesson 4.5 fixes these routines; modules 5 to 8, Pong and Breakout reuse them as they are.
+
+**From module 5 on they are a provided library file** (decided in T-082; ADR-0019): every lesson
+directory that uses them holds a copy of `plot.asm` (two comment lines, then everything from
+`; clear:` on in `content/module-4/4.5-plot-and-a-playfield/playfield-solution.asm`), lists it in
+each exercise's `library`, and its programs end with `.include "plot.asm"`, after the main loop
+and its subroutines. Lesson 5.1 introduces `.include` and the locked tab. `facts-module-5.test.ts`
+checks that every module 5 copy equals the 4.5 routines; extend that test, or copy the file
+unchanged, in later modules. Checked in `src/course/facts-module-4.test.ts` ("plot and clear").
+
+**`field`** (`field.asm`, from lesson 5.4 on, a second library file): the 4.5 Make as a subroutine.
+Clears the screen and draws the light grey frame of solid blocks (rows 0 and 24, columns 0 and
+39). Changes A, X, Y, the flags, and leaves `$02` at 15. Include it after `plot.asm`. Its labels
+`field`, `ftop` and `fside` are taken, as are `clear`, `cloop`, `plot`, `rowlo` and `rowhi`.
 
 **`plot`**: put a character on the screen, in a colour.
 
@@ -74,8 +87,42 @@ row, `$0400` + row × 40, written as `.byte <$0400, <$0428, …` and `.byte >$04
 row is the same address + `$D400` (high byte + `$D4`).
 
 Zero page: `plot` uses `$02` and `$FB`–`$FD`; `$FE` is the only free zero-page byte left
-(C64-Wiki, Zeropage, lists `$02` and `$FB`–`$FE` as unused). Keep game variables, such as a
-paddle's column, in `$FE` or in labelled bytes of the program (`.byte`), not in `$FB`–`$FD`.
+(C64-Wiki, Zeropage, lists `$02` and `$FB`–`$FE` as unused).
+
+## Game variables (module 5 on)
+
+Game variables live in the free RAM at `$C000` (lesson 1.1), each named with a constant at the top
+of the program: `col = $c000`. Not in labelled `.byte`s inside the program: checks need a fixed
+address (`change` and `memory` checks on the variable), and a `.byte` moves whenever the learner's
+code above it changes. Lesson 5.1 teaches the named byte. Used so far, per exercise (the programs
+are separate, so later lessons may reuse the addresses):
+
+| Address | Name     | Meaning                                    | Lessons    |
+| ------- | -------- | ------------------------------------------ | ---------- |
+| `$C000` | `col`    | the ball's column (0–39)                   | 5.1–5.3    |
+| `$C001` | `dir`    | 0 = moving right, 1 = moving left          | 5.1 Make   |
+| `$C001` | `row`    | the ball's row (0–24)                      | 5.2 Modify |
+| `$C000` | `paddle` | the column of the paddle's left end (1–34) | 5.4        |
+
+The paddle of the project (5.4): five solid blocks (`$A0`), white, on row 23 of the playfield, from
+column `paddle` to `paddle` + 4, moved one column per frame by joystick 2.
+
+## Programs that never return (module 5 on)
+
+- The frame loop: `sei` first, then `loop: jsr wait`, the frame's work, `jmp loop`. `wait` waits
+  for raster line 250 (it first lets line 250 go by, so a short pass cannot run twice in a frame).
+  Each lesson program carries its own copy of `wait` after the main loop.
+- Exercises use `stop: frames`; keep the runs of one exercise well under 300 frames in total
+  (about 5 ms of emulation per frame). Joystick exercises set `keys: joystick`; the lesson text
+  still says "click the C64 screen", the arrow keys and SPACE or Ctrl for fire.
+- Keys: lessons read the matrix (`$DC00` line, `$DC01` keys), never `GETIN`, which needs the
+  KERNAL interrupt that `sei` turned off and reports a key once instead of while held (5.3,
+  checked in `facts-module-5.test.ts`). Note that a line value written to `$DC00` also shows in
+  `$DC00`'s bits when the joystick is read afterwards (e.g. `%11111101` reads as "down" held):
+  rewrite `$DC00` or read the joystick first when a program uses both.
+- Frame-exact checks: a waited-for line comes once per frame, but where in the frame depends on
+  the program, so leave a frame of slack after the input changes (`every: 6-14` for input on
+  frames 5–14), and allow 2–3 frames at the start for the first drawing.
 
 ## Using the debugger in lesson text
 
@@ -108,6 +155,11 @@ The **Raster** tab under the C64 screen (T-076, docs/raster.md) shows the last f
 wait loop that only reads (`lda $d012` / `cmp` / `bne`) shows as _waiting_, not as your code; the
 list says how often each label ran in the frame ("work 1×"). Name the tab **Raster**; quote the
 budget as "your code uses … of 19 656 cycles".
+
+In a program that never returns (module 5 on), **To rts** runs until Pause: don't send the learner
+to it. A breakpoint inside the frame loop stops once per frame, and ▶ runs to the next frame. A
+breakpoint condition such as `a = $7b` on the `and` after `lda $dc00` stops only when the joystick
+is held (5.2, 5.3): the learner presses Assemble & run, clicks the C64 screen and holds the key.
 
 Lesson 0.2 (Run) introduces Assemble & step and To rts, 1.1 (Run) teaches Step and breakpoints;
 later lessons refer to them briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on
