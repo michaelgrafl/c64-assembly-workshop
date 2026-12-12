@@ -70,7 +70,8 @@ describe('coverage', () => {
     expect(c).toHaveLength(56);
     expect(c.every((x) => x.coverage === 'not-yet')).toBe(true);
     expect(c.find((x) => x.item === 'cpx')!.lesson!.id).toBe('2.2');
-    expect(c.find((x) => x.item === 'adc')!.lesson).toBeNull();
+    expect(c.find((x) => x.item === 'adc')!.lesson!.id).toBe('3.1');
+    expect(c.find((x) => x.item === 'jsr')!.lesson).toBeNull();
   });
 
   it('introduced when the lesson is complete, fluent when its review bank reached box 3', () => {
