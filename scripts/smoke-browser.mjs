@@ -126,8 +126,9 @@ async function workbench(page, url) {
   await page.getByRole('button', { name: /Assemble & run/ }).click();
   await page.getByText('✓ assembled').waitFor();
   const out = await page.getByRole('status', { name: 'Assembler output' }).textContent();
-  // Lesson programs run behind their `10 SYS 2064` BASIC stub (ADR-0011): 12 + 13 bytes.
-  check(/25 bytes · \$0801–\$081C/.test(out), `assembler output: ${out.trim()}`);
+  // Lesson programs run behind their `10 SYS 2064` BASIC stub (ADR-0011); the summary counts
+  // only the learner's 13 bytes (T-018).
+  check(/ 13 bytes · \$0810–\$081C/.test(out), `assembler output: ${out.trim()}`);
   check(/running with RUN/.test(out), 'started with RUN');
   const gutter = await page.locator('.cm-listing-gutter').textContent();
   check(gutter.includes('0814  9D 00 04'), 'the gutter shows address and bytes');
