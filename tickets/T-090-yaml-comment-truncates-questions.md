@@ -1,7 +1,7 @@
 ---
 id: T-090
 title: 'Lesson front matter: " #" starts a YAML comment and cuts questions short'
-status: review
+status: done
 depends: []
 decisions: [ADR-0011]
 ---
@@ -69,3 +69,9 @@ Verified:
   (145 tests). lint and typecheck pass on the changed files.
 
 Open: nothing.
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts. On main: 1319 tests pass with none skipped, lint, typecheck,
+format check and build pass, `npm run test:browser` passes and the lesson walk completes all 24
+lessons with 0 notes. Done.

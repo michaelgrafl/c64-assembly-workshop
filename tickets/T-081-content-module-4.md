@@ -1,7 +1,7 @@
 ---
 id: T-081
 title: Write module 4: structure, `plot(x, y, char)` and a playfield
-status: review
+status: done
 depends: [T-080]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -108,3 +108,10 @@ Open:
 - No human has worked through module 4.
 - Lessons carry their own copies of `plot` and the tables until multi-file projects (T-071) land;
   module 5 will need a decision on whether to `.include` a shared file.
+
+### 2026-12-12 orchestrator
+
+Merged to main without conflicts. On main: 1319 tests pass with none skipped, lint, typecheck,
+format check and build pass, `npm run test:browser` passes and the lesson walk completes all 24
+lessons with 0 notes. Done.
+Follow-up: T-109 (step out), given to the T-076 agent. Zero page: only `$FE` is free beside `plot`'s bytes; later modules keep game variables in labelled bytes.
