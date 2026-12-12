@@ -11,7 +11,7 @@ A static single-page app (ADR-0002, ADR-0005). No backend.
 | `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface, `runtime/launch.ts` (boot and launch) |
 | `src/course/` | Lesson format, loader, progress and its storage, the check service, review queue. | checks |
 | `src/runtime/` | Running programs: boot snapshot and launch, the web worker that owns the `Machine`, its message protocol and the async `MachineClient`. Pure TS apart from the worker entry. | assembler (types), emulator |
-| `src/ui/` | The three panes, course map, debugger views. | everything above |
+| `src/ui/` | The three panes, course map, debugger views, the tools in the C64 pane (`src/ui/tools/`). | everything above |
 | `content/` | Lessons: Markdown with front matter, plus reference solutions. | lesson format |
 
 Rule: `assembler`, `emulator`, `checks` and `course` must run under Node without a DOM, so the test
@@ -346,6 +346,70 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
   bar, the other tabs, the editor and the C64 keep working; the Workbench wraps the whole lesson in
   one more as a last resort. `src/ui/AllLessons.test.tsx` opens every lesson in `content/` and
   renders every step and tab, before and after answering.
+
+### Tools in the C64 pane (T-079)
+
+The C64 pane is, top to bottom: the screen, the transport (Run, Pause, Step, the debugger's moves,
+Frame, Reset), the breakpoint condition, the status line, the registers and flags, and then one tab
+strip with the open tool under it. Everything above the tab strip stays visible whichever tool is
+open. The tools are the Memory, Watch, Stack and Trace views and the game tools to come (raster view,
+sprites, character set, SID). Tabs wrap to a second row when the pane is narrow; none is hidden.
+The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
+pane cannot show falls back to the first tab.
+
+A tool is one file under `src/ui/tools/` and one line in `TOOLS` (`src/ui/tools/index.ts`):
+
+```ts
+// src/ui/tools/kit.tsx
+export interface MachineTool {
+  id: string;                       // stable: remembered tab, DOM ids. Never rename.
+  title: string;                    // the tab text and its accessible name
+  Component: ComponentType<ToolProps>;
+  needs?: {
+    debugger?: boolean;             // shown only when the pane has a debugger
+    memory?: readonly MemoryRange[];// read with every status while the tab is open
+  };
+}
+export interface ToolProps {
+  client: MachineClient | null;     // the visible C64; null while booting or failed
+  status: MachineStatus | null;     // CPU, raster, and the watched memory (bytesAt)
+  running: boolean;
+  labels: Record<string, number>;   // the program's labels, for address inputs
+  debug: DebuggerState | null;
+}
+export function useWatch(ranges: readonly MemoryRange[]): void;  // memory that depends on tool state
+export function useToolState<T>(key: string, initial: T | (() => T)); // useState that outlives a closed tab
+export function ToolBar(props: { children: ReactNode }): ReactNode;   // controls at the right of the strip
+
+// src/ui/tools/index.ts
+export const TOOLS: readonly MachineTool[] = [
+  { id: 'memory', title: 'Memory', Component: MemoryTool },
+  …
+  { id: 'sprites', title: 'Sprites', Component: SpriteTool, needs: { memory: [VIC_SPRITES] } }, // T-074, say
+];
+```
+
+How a tool gets machine data, and why a closed tool costs the worker nothing:
+
+- Only the open tool is mounted (`ToolTabs`, `src/ui/tools/ToolTabs.tsx`). The pane sends the
+  worker one `watch` command with its `needs.memory`, whatever it passes to `useWatch`, and the
+  debugger's own ranges (`useDebugger().ranges`); the worker reads just those ranges with each
+  status. Closing the tab unmounts the tool, which drops its ranges. A tool reads its bytes with
+  `bytesAt(status, addr, length)` (`src/ui/machine/format.ts`), which returns null until a status
+  with them has arrived, and also gives the changed/written marks.
+- Statuses come about 10 times a second while the C64 runs and after every move while it is
+  paused (T-023). That is enough for views of memory and registers.
+- Data that the status does not carry (per-frame records such as raster writes, SID register
+  writes, cycle counts by label) needs a new worker command in `src/runtime/protocol.ts` and
+  `host.ts`. Make it opt-in: the tool's component turns the recording on in an effect and off in
+  its cleanup, so the worker does the work only while the tab is open, and the tool asks for the
+  data with a `client.call` (like `TraceView` does with `trace`) or a new status field that is
+  empty while recording is off. Read-only commands must be added to `KEEPS_HISTORY` (`host.ts`).
+- State the learner sets in a tool (an address, a selected sprite) goes in `useToolState` with
+  a key prefixed by the tool's id, so it is kept when the tab closes; work they must not lose
+  (drawings) goes in progress or localStorage.
+
+Four tools added in parallel touch disjoint files apart from one line each in `TOOLS`.
 
 ### Copy for AI chat (T-008)
 

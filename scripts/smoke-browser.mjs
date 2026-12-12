@@ -9,7 +9,7 @@
 // "Copy for AI chat" (T-008) on a failing attempt. Finally the course map and a review session
 // (T-009) on seeded progress. Then the debugger (T-006) on lesson 2.4
 // (smoke-debugger.mjs, on a page of its own), and the editor header at three widths (T-024,
-// smoke-header.mjs).
+// smoke-header.mjs), and the tool tabs of the C64 pane at two widths (T-079, smoke-tools.mjs).
 //
 // Usage: npm run test:browser            (builds first)
 //        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev] [--map-only] [--map-screenshots]
@@ -19,6 +19,8 @@
 //   --debug-screenshot <png>  save a screenshot of lesson 2.4 paused in the debugger
 //   --picture-screenshot <png>  save lesson 2.4 at its first breakpoint stop (the paused picture, T-022)
 //   --header-screenshots  save docs/progress/T-024-*.png: the editor header in each state and width
+//   --tools-only       only the tool tabs of the C64 pane (T-079)
+//   --tools-screenshots  save docs/progress/T-079-*.png: the C64 pane running and paused, two widths
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -32,6 +34,7 @@ const { preview, createServer } = await import('vite');
 const { debuggerSmoke, lastPassSmoke } = await import('./smoke-debugger.mjs');
 const { headerSmoke } = await import('./smoke-header.mjs');
 const { scriptedSmoke } = await import('./smoke-scripted.mjs');
+const { toolsSmoke } = await import('./smoke-tools.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -46,6 +49,8 @@ const debuggerOnly = args.includes('--debugger-only');
 const debugShotIndex = args.indexOf('--debug-screenshot');
 const debugScreenshot = debugShotIndex >= 0 ? args[debugShotIndex + 1] : null;
 const headerShots = args.includes('--header-screenshots'); // docs/progress/T-024-*.png
+const toolsOnly = args.includes('--tools-only');
+const toolsShots = args.includes('--tools-screenshots'); // docs/progress/T-079-*.png
 const pictureShotIndex = args.indexOf('--picture-screenshot');
 const pictureScreenshot = pictureShotIndex >= 0 ? args[pictureShotIndex + 1] : null;
 
@@ -79,7 +84,7 @@ try {
       globalThis.sessionStorage.setItem('smoke', '1');
     }
   });
-  if (!debuggerOnly) {
+  if (!debuggerOnly && !toolsOnly) {
     await page.goto(url + (mapOnly ? '#/map' : ''));
     if (mapOnly) {
       await mapAndReview(page, url);
@@ -89,7 +94,7 @@ try {
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   }
   // The debugger (T-006), on a fresh page with lesson 2.4.
-  if (!mapOnly) {
+  if (!mapOnly && !toolsOnly) {
     await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot, pictureScreenshot });
     // T-040: a breakpoint condition reaches the last pass of lesson 2.3's loop.
     await lastPassSmoke({ browser, url, check });
@@ -102,6 +107,15 @@ try {
     });
     // T-070: scripted runs with joystick input, on the fixture lesson (?fixtures).
     await scriptedSmoke({ browser, url, check });
+  }
+  // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
+  if (!mapOnly && !debuggerOnly) {
+    await toolsSmoke({
+      browser,
+      url,
+      check,
+      screenshotDir: toolsShots ? `${root}docs/progress` : null,
+    });
   }
 } finally {
   await browser.close();
