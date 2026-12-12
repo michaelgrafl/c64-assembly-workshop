@@ -33,12 +33,14 @@ describe('App shell', () => {
 
 describe('parseRoute', () => {
   it.each([
-    ['', 'workbench'],
-    ['#/', 'workbench'],
-    ['#/map', 'map'],
-    ['#map', 'map'],
-    ['#/nope', 'workbench'],
-  ])('%j → %s', (hash, route) => expect(parseRoute(hash)).toBe(route));
+    ['', { page: 'lesson', lesson: null }],
+    ['#/', { page: 'lesson', lesson: null }],
+    ['#/map', { page: 'map' }],
+    ['#map', { page: 'map' }],
+    ['#/lesson/2.3', { page: 'lesson', lesson: '2.3' }],
+    ['#/lesson/2.10/', { page: 'lesson', lesson: '2.10' }],
+    ['#/nope', { page: 'lesson', lesson: null }],
+  ])('%j → %j', (hash, route) => expect(parseRoute(hash)).toEqual(route));
 });
 
 describe('clampWidths', () => {

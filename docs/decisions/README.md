@@ -38,3 +38,6 @@ Rules:
 | 0009 | One C64 in a web worker behind a message protocol; launch via boot snapshot and keyboard buffer | accepted |
 | 0010 | Browser smoke tests with Playwright and a project-local headless Chromium | accepted |
 | 0011 | Lessons are directories of Markdown with YAML front matter plus .asm files; checks run from a boot snapshot | accepted |
+| 0012 | In the app, checks run on a second C64 in a second web worker | proposed |
+| 0013 | Progress is one versioned JSON document in localStorage, exported and imported as a file | proposed |
+| 0014 | Lesson Markdown is rendered with the marked library | proposed |

@@ -12,3 +12,17 @@ export {
   type Measured,
 } from './exercise';
 export { DIAGNOSTIC_CODES } from './diagnostic-codes';
+export * from './progress';
+export {
+  ProgressStore,
+  memoryStorage,
+  PROGRESS_KEY,
+  DAMAGED_KEY,
+  type KeyValueStorage,
+} from './store';
+export {
+  assembleExercise,
+  runCheckRequest,
+  type CheckRequest,
+  type CheckResponse,
+} from './check-service';

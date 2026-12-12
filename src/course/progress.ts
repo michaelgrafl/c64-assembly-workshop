@@ -1,0 +1,442 @@
+// The learner's progress: code per lesson and step, steps done, prediction answers, attempts,
+// hints revealed, notes. Pure TS: the state is plain JSON, changed only by the functions below
+// (each returns a new object), stored by ProgressStore (store.ts) through a small storage adapter.
+//
+// The stored shape carries a version number. Later tickets (review queue, course map) extend it:
+// add optional fields where you can (old data stays valid), otherwise bump PROGRESS_VERSION and
+// add a step to `migrate`. The shape is documented in docs/progress-format.md.
+
+import type { Diagnostic } from '../assembler';
+import type { CheckResult } from '../checks';
+import { hintsFor } from './exercise';
+import {
+  EXERCISE_STEPS,
+  STEPS,
+  type Exercise,
+  type ExerciseStep,
+  type Lesson,
+  type Step,
+} from './lesson';
+
+export const PROGRESS_VERSION = 1;
+/** Marks an exported file, so importing some other JSON file gives a clear message. */
+export const PROGRESS_FORMAT = 'c64-assembly-workshop/progress';
+/** Failed check runs before the reference solution of a Modify or Make exercise unlocks. */
+export const SOLUTION_AFTER_ATTEMPTS = 3;
+
+export interface PredictionAnswer {
+  /** What the learner typed, e.g. "$27" or "40". */
+  guess: string;
+  /** Locked in: the guess can no longer change and the machine's value may be revealed. */
+  locked: boolean;
+}
+
+export interface ExerciseProgress {
+  /** Check runs (each "Assemble & run" of this exercise). */
+  attempts: number;
+  /** All checks passed at least once. */
+  passed: boolean;
+  /** Indexes into the exercise's `hints`, in the order the learner revealed them. */
+  hints: number[];
+  /** The learner opened the reference solution. */
+  solutionSeen: boolean;
+  /** Results of the latest check run, shown again after a reload. */
+  results?: CheckResult[];
+  /** Assembler diagnostic codes of the latest check run (hints can be keyed to them). */
+  diagnostics?: string[];
+}
+
+export interface LessonProgress {
+  /** The step the learner is on. */
+  step: Step;
+  /** Steps completed, in lesson-loop order. */
+  done: Step[];
+  /** The learner's code per exercise; missing means the exercise's starter, unchanged. */
+  code: Partial<Record<ExerciseStep, string>>;
+  /** By prediction id. */
+  predictions: Record<string, PredictionAnswer>;
+  exercises: Partial<Record<ExerciseStep, ExerciseProgress>>;
+  /** Free text, the learner's own. */
+  notes: string;
+  /** Last change, ms since 1970. */
+  updated: number;
+}
+
+export interface Progress {
+  version: typeof PROGRESS_VERSION;
+  /** The lesson opened last, for "continue where you left off". */
+  current: string | null;
+  /** By lesson id ("2.3"). */
+  lessons: Record<string, LessonProgress>;
+}
+
+export function emptyProgress(): Progress {
+  return { version: PROGRESS_VERSION, current: null, lessons: {} };
+}
+
+export function emptyLessonProgress(lesson?: Lesson): LessonProgress {
+  return {
+    step: lesson?.sections[0]?.step ?? 'recall',
+    done: [],
+    code: {},
+    predictions: {},
+    exercises: {},
+    notes: '',
+    updated: 0,
+  };
+}
+
+export function emptyExerciseProgress(): ExerciseProgress {
+  return { attempts: 0, passed: false, hints: [], solutionSeen: false };
+}
+
+// ---- reading -------------------------------------------------------------------------------
+
+export function lessonProgress(p: Progress, lesson: Lesson): LessonProgress {
+  return p.lessons[lesson.id] ?? emptyLessonProgress(lesson);
+}
+
+export function exerciseProgress(lp: LessonProgress, step: ExerciseStep): ExerciseProgress {
+  return lp.exercises[step] ?? emptyExerciseProgress();
+}
+
+/** The steps a lesson has, in order. */
+export function lessonSteps(lesson: Lesson): Step[] {
+  return lesson.sections.map((s) => s.step);
+}
+
+export function isExerciseStep(step: Step): step is ExerciseStep {
+  return (EXERCISE_STEPS as readonly string[]).includes(step);
+}
+
+/**
+ * The exercise whose code the editor shows on `step`: the step's own exercise, or for Recall,
+ * Learn and Predict the next exercise in the lesson (normally Run: "read the program before you
+ * run it").
+ */
+export function exerciseStepFor(lesson: Lesson, step: Step): ExerciseStep {
+  if (isExerciseStep(step) && lesson.exercises[step]) return step;
+  const from = STEPS.indexOf(step);
+  const later = EXERCISE_STEPS.find((s) => STEPS.indexOf(s) >= from && lesson.exercises[s]);
+  const any = later ?? EXERCISE_STEPS.find((s) => lesson.exercises[s]);
+  if (!any) throw new Error(`lesson ${lesson.id} has no exercise`);
+  return any;
+}
+
+/** The learner's code for an exercise (the starter until they change it). */
+export function codeFor(lesson: Lesson, lp: LessonProgress, step: ExerciseStep): string {
+  const saved = lp.code[step];
+  if (saved !== undefined) return saved;
+  const e = lesson.exercises[step];
+  if (!e) throw new Error(`lesson ${lesson.id} has no ${step} exercise`);
+  return lesson.files[e.starter] ?? '';
+}
+
+export function nextStep(lesson: Lesson, step: Step): Step | null {
+  const steps = lessonSteps(lesson);
+  return steps[steps.indexOf(step) + 1] ?? null;
+}
+
+/** A lesson is complete when every exercise in it has passed. */
+export function lessonComplete(lesson: Lesson, lp: LessonProgress | undefined): boolean {
+  if (!lp) return false;
+  return EXERCISE_STEPS.every((s) => !lesson.exercises[s] || lp.exercises[s]?.passed === true);
+}
+
+/**
+ * May the learner finish `step` and go on? Exercise steps need their checks to pass, Predict
+ * needs every prediction locked in; reading steps can always be finished.
+ */
+export function canComplete(lesson: Lesson, lp: LessonProgress, step: Step): boolean {
+  if (isExerciseStep(step) && lesson.exercises[step]) {
+    return exerciseProgress(lp, step).passed;
+  }
+  if (step === 'predict') return lesson.predictions.every((p) => lp.predictions[p.id]?.locked);
+  return true;
+}
+
+/** The reference solution may be shown: the exercise passed, or it failed often enough. */
+export function solutionUnlocked(e: ExerciseProgress): boolean {
+  return e.passed || e.attempts >= SOLUTION_AFTER_ATTEMPTS;
+}
+
+/** Where "continue" goes: the lesson opened last, else the first lesson not complete. */
+export function continueLesson(lessons: readonly Lesson[], p: Progress): Lesson | null {
+  const current = p.current ? lessons.find((l) => l.id === p.current) : undefined;
+  if (current) return current;
+  return lessons.find((l) => !lessonComplete(l, p.lessons[l.id])) ?? lessons[0] ?? null;
+}
+
+/**
+ * The hints that apply to the latest check run, as indexes into `e.hints`, in reveal order
+ * (`hintsFor`: keyed to a failing check or a reported diagnostic first, then the general ones).
+ */
+export function applicableHints(
+  e: Exercise,
+  results: readonly CheckResult[],
+  diagnosticCodes: readonly string[],
+): number[] {
+  // hintsFor only looks at a diagnostic's code and file; stored progress keeps just the codes.
+  const diagnostics = diagnosticCodes.map((code) => ({ code, file: '' }) as unknown as Diagnostic);
+  return hintsFor(e, results, diagnostics).map((h) => e.hints.indexOf(h));
+}
+
+/** The next hint to reveal, or null when every applicable hint is shown. */
+export function nextHint(
+  e: Exercise,
+  ep: ExerciseProgress,
+  results: readonly CheckResult[],
+  diagnosticCodes: readonly string[],
+): number | null {
+  return applicableHints(e, results, diagnosticCodes).find((i) => !ep.hints.includes(i)) ?? null;
+}
+
+/**
+ * Parse a prediction guess the way lessons write numbers: `$28`, `%101`, `40`. Also accepts
+ * `0x28`. Returns null for anything else.
+ */
+export function parseGuess(text: string): number | null {
+  const t = text.trim().toLowerCase();
+  let m: RegExpExecArray | null;
+  if ((m = /^(?:\$|0x)([0-9a-f]+)$/.exec(t))) return parseInt(m[1]!, 16);
+  if ((m = /^%([01]+)$/.exec(t))) return parseInt(m[1]!, 2);
+  if (/^[0-9]+$/.test(t)) return parseInt(t, 10);
+  return null;
+}
+
+// ---- changing --------------------------------------------------------------------------------
+
+/** A change to one lesson's progress; apply it with `updateLesson`. */
+export type LessonUpdate = (lp: LessonProgress) => LessonProgress;
+
+/** Apply `f` to one lesson's progress. `now` stamps `updated`. */
+export function updateLesson(
+  p: Progress,
+  lesson: Lesson,
+  f: LessonUpdate,
+  now = Date.now(),
+): Progress {
+  const lp = f(lessonProgress(p, lesson));
+  return { ...p, lessons: { ...p.lessons, [lesson.id]: { ...lp, updated: now } } };
+}
+
+function updateExercise(
+  lp: LessonProgress,
+  step: ExerciseStep,
+  f: (e: ExerciseProgress) => ExerciseProgress,
+): LessonProgress {
+  return { ...lp, exercises: { ...lp.exercises, [step]: f(exerciseProgress(lp, step)) } };
+}
+
+function withDone(lesson: Lesson, done: readonly Step[], step: Step): Step[] {
+  const set = new Set([...done, step]);
+  return lessonSteps(lesson).filter((s) => set.has(s));
+}
+
+/** Open a lesson (and optionally a step): it becomes the one to continue with. */
+export function openLesson(p: Progress, lesson: Lesson, step?: Step, now = Date.now()): Progress {
+  const valid = step && lessonSteps(lesson).includes(step) ? step : undefined;
+  const next = valid ? updateLesson(p, lesson, (lp) => ({ ...lp, step: valid }), now) : p;
+  return { ...next, current: lesson.id };
+}
+
+export const goToStep =
+  (lesson: Lesson, step: Step): LessonUpdate =>
+  (lp) =>
+    lessonSteps(lesson).includes(step) ? { ...lp, step } : lp;
+
+/** Mark `step` done (if it can be) and move to the next step. */
+export const completeStep =
+  (lesson: Lesson, step: Step): LessonUpdate =>
+  (lp) => {
+    if (!canComplete(lesson, lp, step)) return lp;
+    return { ...lp, done: withDone(lesson, lp.done, step), step: nextStep(lesson, step) ?? step };
+  };
+
+export const setCode =
+  (lesson: Lesson, step: ExerciseStep, code: string): LessonUpdate =>
+  (lp) => {
+    const starter = lesson.files[lesson.exercises[step]?.starter ?? ''];
+    const next = { ...lp.code };
+    if (code === starter) delete next[step];
+    else next[step] = code;
+    return { ...lp, code: next };
+  };
+
+export const setGuess =
+  (id: string, guess: string): LessonUpdate =>
+  (lp) =>
+    lp.predictions[id]?.locked
+      ? lp
+      : { ...lp, predictions: { ...lp.predictions, [id]: { guess, locked: false } } };
+
+/** Lock in every prediction that has a guess that parses. Done when all are locked. */
+export const lockPredictions =
+  (lesson: Lesson): LessonUpdate =>
+  (lp) => {
+    const predictions = { ...lp.predictions };
+    for (const p of lesson.predictions) {
+      const a = predictions[p.id];
+      if (a && !a.locked && parseGuess(a.guess) !== null)
+        predictions[p.id] = { ...a, locked: true };
+    }
+    const next = { ...lp, predictions };
+    return canComplete(lesson, next, 'predict') && lessonSteps(lesson).includes('predict')
+      ? { ...next, done: withDone(lesson, next.done, 'predict') }
+      : next;
+  };
+
+/** Record a check run of an exercise. A pass marks the step done. */
+export const recordCheckRun =
+  (
+    lesson: Lesson,
+    step: ExerciseStep,
+    run: { passed: boolean; results: CheckResult[]; diagnostics: string[] },
+  ): LessonUpdate =>
+  (lp) => {
+    const next = updateExercise(lp, step, (e) => ({
+      ...e,
+      attempts: e.attempts + 1,
+      passed: e.passed || run.passed,
+      results: run.results,
+      diagnostics: run.diagnostics,
+    }));
+    return run.passed ? { ...next, done: withDone(lesson, next.done, step) } : next;
+  };
+
+export const revealHint =
+  (step: ExerciseStep, index: number): LessonUpdate =>
+  (lp) =>
+    updateExercise(lp, step, (e) =>
+      e.hints.includes(index) ? e : { ...e, hints: [...e.hints, index] },
+    );
+
+export const seeSolution =
+  (step: ExerciseStep): LessonUpdate =>
+  (lp) =>
+    updateExercise(lp, step, (e) => (solutionUnlocked(e) ? { ...e, solutionSeen: true } : e));
+
+export const setNotes =
+  (notes: string): LessonUpdate =>
+  (lp) => ({ ...lp, notes });
+
+// ---- loading, export and import -----------------------------------------------------------
+
+export class ProgressError extends Error {}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStep = (v: unknown): v is Step => (STEPS as readonly unknown[]).includes(v);
+const isExStep = (v: unknown): v is ExerciseStep =>
+  (EXERCISE_STEPS as readonly unknown[]).includes(v);
+const nat = (v: unknown): number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
+
+function cleanResults(v: unknown): CheckResult[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const ok = v.every(
+    (r) =>
+      isObj(r) &&
+      typeof r.id === 'string' &&
+      typeof r.title === 'string' &&
+      typeof r.kind === 'string' &&
+      ['pass', 'fail', 'skipped'].includes(r.status as string) &&
+      typeof r.expected === 'string' &&
+      typeof r.detail === 'string',
+  );
+  return ok ? (v as CheckResult[]) : undefined;
+}
+
+function cleanExercise(v: unknown): ExerciseProgress {
+  const e = emptyExerciseProgress();
+  if (!isObj(v)) return e;
+  e.attempts = nat(v.attempts);
+  e.passed = v.passed === true;
+  e.solutionSeen = v.solutionSeen === true;
+  if (Array.isArray(v.hints)) e.hints = [...new Set(v.hints.filter((h) => nat(h) === h))];
+  const results = cleanResults(v.results);
+  if (results) e.results = results;
+  if (Array.isArray(v.diagnostics)) {
+    e.diagnostics = v.diagnostics.filter((d): d is string => typeof d === 'string');
+  }
+  return e;
+}
+
+function cleanLesson(v: unknown): LessonProgress {
+  const lp = emptyLessonProgress();
+  if (!isObj(v)) return lp;
+  if (isStep(v.step)) lp.step = v.step;
+  if (Array.isArray(v.done)) lp.done = STEPS.filter((s) => (v.done as unknown[]).includes(s));
+  if (isObj(v.code)) {
+    for (const [k, c] of Object.entries(v.code))
+      if (isExStep(k) && typeof c === 'string') lp.code[k] = c;
+  }
+  if (isObj(v.predictions)) {
+    for (const [id, a] of Object.entries(v.predictions)) {
+      if (isObj(a) && typeof a.guess === 'string') {
+        lp.predictions[id] = { guess: a.guess, locked: a.locked === true };
+      }
+    }
+  }
+  if (isObj(v.exercises)) {
+    for (const [k, e] of Object.entries(v.exercises))
+      if (isExStep(k)) lp.exercises[k] = cleanExercise(e);
+  }
+  if (typeof v.notes === 'string') lp.notes = v.notes;
+  lp.updated = nat(v.updated);
+  return lp;
+}
+
+/** Bring older stored versions up to PROGRESS_VERSION. Version 1 is the first. */
+function migrate(data: Record<string, unknown>): Record<string, unknown> {
+  return data;
+}
+
+/**
+ * Read progress from parsed JSON (local storage or an exported file). Throws ProgressError if it
+ * is not progress data or was written by a newer version of the app. Unknown fields and
+ * malformed entries are dropped, so a damaged lesson entry does not lose the others.
+ */
+export function parseProgress(data: unknown): Progress {
+  if (!isObj(data)) throw new ProgressError('this is not a progress file (expected a JSON object)');
+  if ('format' in data && data.format !== PROGRESS_FORMAT) {
+    throw new ProgressError(`this is not a progress file (format "${String(data.format)}")`);
+  }
+  const version = data.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    throw new ProgressError('this is not a progress file (no version number)');
+  }
+  if (version > PROGRESS_VERSION) {
+    throw new ProgressError(
+      `this progress was saved by a newer version of the app (format ${version}; this app reads up to ${PROGRESS_VERSION})`,
+    );
+  }
+  const d = migrate(data);
+  const p = emptyProgress();
+  if (typeof d.current === 'string') p.current = d.current;
+  if (isObj(d.lessons)) {
+    for (const [id, lp] of Object.entries(d.lessons)) p.lessons[id] = cleanLesson(lp);
+  }
+  return p;
+}
+
+/** The text of an export file. */
+export function exportProgress(p: Progress, now = new Date()): string {
+  return JSON.stringify({ format: PROGRESS_FORMAT, exported: now.toISOString(), ...p }, null, 2);
+}
+
+/** Parse the text of an export file. Throws ProgressError with a message for the learner. */
+export function importProgress(text: string): Progress {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new ProgressError('this file is not JSON');
+  }
+  return parseProgress(data);
+}
+
+/** File name for an export, e.g. c64-workshop-progress-2026-12-12.json. */
+export function exportFileName(now = new Date()): string {
+  return `c64-workshop-progress-${now.toISOString().slice(0, 10)}.json`;
+}

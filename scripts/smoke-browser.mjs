@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Browser smoke test of the workbench: build output served by `vite preview`, driven by Playwright's
 // headless Chromium. Assembles and runs the lesson 2.3 starter, pauses, and checks that the
-// registers and memory on screen agree with the machine in the worker.
+// registers and memory on screen agree with the machine in the worker. Then plays both sample
+// lessons through the course pane (T-007): predictions, checks on the check machine, a failing
+// attempt with its hint, a reload that keeps progress, and every exercise passed.
 //
 // Usage: npm run test:browser            (builds first)
 //        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev]
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -18,6 +21,7 @@ const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
 const screenshot = shotIndex >= 0 ? args[shotIndex + 1] : null;
 const dev = args.includes('--dev');
+const lessonShot = args.includes('--course-screenshots'); // docs/progress/T-007-*.png
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -38,7 +42,13 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.addInitScript(() => globalThis.localStorage.clear());
+  // Start from empty storage once; reloads later in the test must keep the learner's progress.
+  await page.addInitScript(() => {
+    if (!globalThis.sessionStorage.getItem('smoke')) {
+      globalThis.localStorage.clear();
+      globalThis.sessionStorage.setItem('smoke', '1');
+    }
+  });
   await page.goto(url);
 
   // The worker boots the C64 to READY. and starts running.
@@ -49,8 +59,9 @@ try {
   await page.getByRole('button', { name: /Assemble & run/ }).click();
   await page.getByText('✓ assembled').waitFor();
   const out = await page.getByRole('status', { name: 'Assembler output' }).textContent();
-  check(/13 bytes · \$0810–\$081C/.test(out), `assembler output: ${out.trim()}`);
-  check(/SYS 2064/.test(out), 'started with SYS 2064');
+  // Lesson programs run behind their `10 SYS 2064` BASIC stub (ADR-0011): 12 + 13 bytes.
+  check(/25 bytes · \$0801–\$081C/.test(out), `assembler output: ${out.trim()}`);
+  check(/running with RUN/.test(out), 'started with RUN');
   const gutter = await page.locator('.cm-listing-gutter').textContent();
   check(gutter.includes('0814  9D 00 04'), 'the gutter shows address and bytes');
 
@@ -179,6 +190,8 @@ try {
     `speed: 500 frames in ${ms.toFixed(0)} ms = ${(realtime / ms).toFixed(1)}x real time`,
   );
 
+  await course(page, url);
+
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 } finally {
   await browser.close();
@@ -189,3 +202,194 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('browser smoke test passed');
+
+/** Both sample lessons, start to finish, through the course pane. */
+async function course(page, url) {
+  const lessonFile = (dir, f) => readFileSync(`${root}content/module-2/${dir}/${f}`, 'utf8');
+  const L23 = '2.3-indexing-with-x';
+  const L24 = '2.4-counting-down';
+  const stored = () =>
+    page.evaluate(() => JSON.parse(globalThis.localStorage.getItem('c64-workshop.progress')));
+  const attempts = async (id, step) =>
+    (await stored())?.lessons?.[id]?.exercises?.[step]?.attempts ?? 0;
+  const checkTimes = [];
+
+  /** Assemble & run, and wait until the check machine has judged it. Returns status per check. */
+  const assembleAndRun = async (id, step) => {
+    const n = await attempts(id, step);
+    await page.getByRole('button', { name: /Assemble & run/ }).click();
+    await page.waitForFunction(
+      ([id, step, n]) =>
+        (JSON.parse(globalThis.localStorage.getItem('c64-workshop.progress'))?.lessons?.[id]
+          ?.exercises?.[step]?.attempts ?? 0) > n,
+      [id, step, n],
+    );
+    const t = await page.getByTestId('check-time').textContent();
+    checkTimes.push(Number(/(\d+) ms/.exec(t)[1]));
+    return page.$$eval('[data-check]', (els) =>
+      Object.fromEntries(els.map((e) => [e.dataset.check, e.dataset.status])),
+    );
+  };
+  const allPass = (s) => Object.values(s).every((v) => v === 'pass');
+  const setCode = async (text) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(text);
+  };
+  const go = (name) =>
+    page.getByRole('button', { name: new RegExp(`^Continue → ${name}`) }).click();
+  const currentStep = () => page.locator('nav.steps [aria-current=step]').textContent();
+  const predict = async (answers) => {
+    for (const [id, guess] of Object.entries(answers)) {
+      await page.locator(`[data-prediction="${id}"] input`).fill(guess);
+    }
+    await page.getByRole('button', { name: 'Lock in my answers' }).click();
+    const locked = await page.$$eval('[data-prediction] input', (els) =>
+      els.every((e) => e.disabled),
+    );
+    check(locked, `predictions locked in before running (${Object.values(answers).join(', ')})`);
+  };
+  const verdicts = () =>
+    page.$$eval('[data-prediction]', (els) =>
+      Object.fromEntries(
+        els.map((e) => [
+          e.dataset.prediction,
+          e.querySelector('.verdict')?.textContent.trim() ?? null,
+        ]),
+      ),
+    );
+
+  // ---- 2.3: Recall → Learn → Predict → Run --------------------------------------------------
+  await page.goto(url + '#/lesson/2.3');
+  await page.getByRole('heading', { name: 'Indexing with X' }).waitFor();
+  check((await currentStep()) === 'Recall', 'lesson 2.3 opens at Recall');
+  await go('Learn');
+  await go('Predict');
+  await predict({ 'loop-count': '40', 'x-at-end': '$27' });
+  await go('Run');
+  let s = await assembleAndRun('2.3', 'run');
+  check(allPass(s), `2.3 Run: all checks pass ${JSON.stringify(s)}`);
+  await page.locator('[data-prediction="x-at-end"] .verdict').waitFor();
+  const v = await verdicts();
+  check(
+    v['loop-count'] === '✓' && v['x-at-end'] === '→ actual $28',
+    `predictions vs. the machine: ${JSON.stringify(v)}`,
+  );
+  if (lessonShot) {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${root}docs/progress/T-007-lesson.png` });
+  }
+
+  // ---- 2.3 Modify: a failing attempt, a hint, a reload, then the fix -------------------------
+  await go('Modify');
+  s = await assembleAndRun('2.3', 'modify');
+  check(
+    s['second-row'] === 'fail' && s.rest === 'fail' && s.returns === 'pass',
+    `2.3 Modify with the unchanged program fails the right checks ${JSON.stringify(s)}`,
+  );
+  const detail = await page.locator('[data-check="second-row"] small').textContent();
+  check(
+    /^0 of 40 cells correct; \$0428–\$042B \(row 1, columns 0–3\) are all \$20, expected \$51/.test(
+      detail,
+    ),
+    `check message: ${detail}`,
+  );
+  await page.getByRole('button', { name: /^Show a hint/ }).click();
+  const hint = await page.locator('[data-hint]').last().textContent();
+  check(
+    /about “Second row is filled with ●”.*the second row starts 40 bytes after \$0400/.test(hint),
+    `first hint is the one about the failing check: ${hint}`,
+  );
+  await page.reload();
+  await page.getByRole('heading', { name: 'Indexing with X' }).waitFor();
+  await page.locator('[data-hint]').waitFor();
+  const after = await stored();
+  check(
+    (await currentStep()) === 'Modify' &&
+      (await page.locator('[data-check="second-row"]').getAttribute('data-status')) === 'fail' &&
+      (await page.locator('[data-hint]').count()) === 1 &&
+      after.lessons['2.3'].exercises.modify.attempts === 1 &&
+      after.lessons['2.3'].done.join() === 'recall,learn,predict,run',
+    'after a reload: still at Modify, with the failed checks, the hint and the steps done',
+  );
+  await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
+  await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
+  await setCode(lessonFile(L23, 'row2.asm'));
+  s = await assembleAndRun('2.3', 'modify');
+  check(allPass(s), `2.3 Modify fixed: all checks pass`);
+  const msg = await page.locator('[data-hint]').textContent();
+  check(/no longer applies/.test(msg), 'the hint about the now-passing check is marked stale');
+
+  // ---- 2.3 Make --------------------------------------------------------------------------
+  await go('Make');
+  s = await assembleAndRun('2.3', 'make');
+  check(s['bottom-row'] === 'fail', '2.3 Make starter fails');
+  await setCode(lessonFile(L23, 'hearts-solution.asm'));
+  s = await assembleAndRun('2.3', 'make');
+  check(allPass(s), '2.3 Make: all checks pass');
+  await page.getByText('✓ Lesson complete').waitFor();
+  check(true, 'lesson 2.3 is complete');
+
+  // ---- 2.4: the Make exercise first, failing, with its hint ----------------------------------
+  await page.getByRole('link', { name: /Next lesson: 2.4/ }).click();
+  await page.getByRole('heading', { name: 'Counting down' }).waitFor();
+  await page.getByRole('button', { name: 'Make', exact: true }).click();
+  s = await assembleAndRun('2.4', 'make');
+  check(
+    s['top-row'] === 'pass' && s.white === 'fail' && s.rest === 'fail',
+    `2.4 Make starter: white and rest fail ${JSON.stringify(s)}`,
+  );
+  const white = await page.locator('[data-check="white"] small').textContent();
+  check(/\$D800 .*is \$0E, expected \$01/.test(white), `check message: ${white}`);
+  await page.getByRole('button', { name: /^Show a hint/ }).click();
+  const hint24 = await page.locator('[data-hint]').last().textContent();
+  check(/about “Top row is white”.*Your loop body runs 40 times/.test(hint24), `hint: ${hint24}`);
+  if (lessonShot) {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${root}docs/progress/T-007-failing.png` });
+  }
+
+  // ---- 2.4 from the start --------------------------------------------------------------------
+  await page.getByRole('button', { name: 'Recall', exact: true }).click();
+  await go('Learn');
+  await go('Predict');
+  await predict({ 'dex-count': '40', 'x-at-end': '$00', 'z-at-end': '1' });
+  await go('Run');
+  s = await assembleAndRun('2.4', 'run');
+  check(allPass(s), '2.4 Run: all checks pass');
+  await page.locator('[data-prediction="z-at-end"] .verdict').waitFor();
+  const v24 = await verdicts();
+  check(
+    Object.values(v24).every((x) => x === '✓'),
+    `2.4 predictions all right: ${JSON.stringify(v24)}`,
+  );
+  await go('Modify');
+  await setCode(lessonFile(L24, 'half.asm'));
+  s = await assembleAndRun('2.4', 'modify');
+  check(allPass(s), '2.4 Modify: all checks pass');
+  await go('Make');
+  await setCode(lessonFile(L24, 'colour-fixed.asm'));
+  s = await assembleAndRun('2.4', 'make');
+  check(allPass(s), '2.4 Make: all checks pass');
+  await page.getByText('✓ Lesson complete').waitFor();
+  check(true, 'lesson 2.4 is complete');
+
+  // ---- the lesson list and the top bar agree ----------------------------------------------------
+  await page.goto(url + '#/map');
+  const rows = await page.locator('.lessons li').allTextContents();
+  check(
+    rows.length === 2 && rows.every((r) => r.includes('✓ complete')),
+    `lesson list: ${rows.join(' | ')}`,
+  );
+  const count = await page.locator('header .crumb').last().textContent();
+  check(count === 'Back to lesson', 'map shows the way back');
+  await page.goto(url + '#/');
+  await page.getByRole('heading', { name: 'Counting down' }).waitFor();
+  check(true, '#/ continues with the lesson opened last (2.4)');
+  const top = await page.locator('header a.crumb').last().textContent();
+  check(top === '2 / 2 lessons', `top bar: ${top}`);
+  checkTimes.sort((a, b) => a - b);
+  console.log(
+    `check runs in the browser: ${checkTimes.length} runs, median ${checkTimes[checkTimes.length >> 1]} ms, max ${checkTimes.at(-1)} ms`,
+  );
+}

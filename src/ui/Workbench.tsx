@@ -1,21 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { assemble } from '../assembler';
+import {
+  assembleExercise,
+  codeFor,
+  exerciseStepFor,
+  lessonProgress,
+  recordCheckRun,
+  setCode,
+  updateLesson,
+  type ExerciseStep,
+  type Lesson,
+} from '../course';
 import { launchPlan } from '../runtime/launch';
+import { checker } from './course/checker';
+import { progressStore, useProgress } from './course/progressStore';
 import { audioOut, useMachine } from './machine/useMachine';
-import { CoursePane } from './panes/CoursePane';
+import { CoursePane, type CheckState } from './panes/CoursePane';
 import { EditorPane, type Assembly } from './panes/EditorPane';
 import { MachinePane } from './panes/MachinePane';
-import { entryFile, useProject, type Project } from './project';
+import type { Project } from './project';
 import { Splitter } from './Splitter';
 
 /** Live assembly runs this long after the last keystroke. */
 const ASSEMBLE_DELAY_MS = 250;
 
-export function assembleProject(p: Project): Assembly {
+function assembleCode(lesson: Lesson, step: ExerciseStep, code: string): Assembly {
   const t0 = performance.now();
-  const result = assemble(p.files, entryFile(p));
+  const result = assembleExercise(lesson, step, code);
   return { result, ms: performance.now() - t0 };
 }
+
+const sameBytes = (a: Uint8Array | null, b: Uint8Array | null) =>
+  a === b || (a !== null && b !== null && a.length === b.length && a.every((x, i) => x === b[i]));
 
 /** Default widths of the outer panes, from the mockups (1440 px wide: 410 | 1fr | 496). */
 export const DEFAULT_WIDTHS = { course: 410, machine: 496 } as const;
@@ -48,37 +63,9 @@ export function clampWidths(w: Widths, total: number): Widths {
   return { course, machine };
 }
 
-export function Workbench() {
+export function Workbench({ lesson }: { lesson: Lesson | null }) {
   const mainRef = useRef<HTMLElement>(null);
   const [widths, setWidths] = useState<Widths>(loadWidths);
-  const { project, setText, select, addFile, removeFile, resetToStarter } = useProject();
-  const [assembly, setAssembly] = useState<Assembly>(() => assembleProject(project));
-  const [runNote, setRunNote] = useState<string | null>(null);
-  const machine = useMachine();
-  const { client, phase } = machine;
-
-  // Assemble as the learner types, for the gutter and the squiggles.
-  const files = project.files;
-  useEffect(() => {
-    const t = setTimeout(() => setAssembly(assembleProject(project)), ASSEMBLE_DELAY_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files]);
-
-  const assembleAndRun = useCallback(() => {
-    audioOut.unlock(); // a click or Ctrl+Enter is a user gesture: sound may start now
-    const a = assembleProject(project);
-    setAssembly(a);
-    if (!a.result.ok) return setRunNote('fix the errors, then run');
-    const plan = launchPlan(a.result);
-    if (!plan || !a.result.prg) return setRunNote('nothing to run: the program has no code');
-    if (!client || phase !== 'ready') return setRunNote('the C64 is not ready');
-    setRunNote(`running with ${plan.command}`);
-    client
-      .call({ op: 'launch', prg: a.result.prg.slice(), plan })
-      .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
-  }, [project, client, phase]);
-
   const update = useCallback((next: (w: Widths) => Widths) => {
     setWidths((w) => clampWidths(next(w), mainRef.current?.clientWidth || Infinity));
   }, []);
@@ -104,24 +91,162 @@ export function Workbench() {
       className="main"
       style={{ gridTemplateColumns: `${widths.course}px 0 minmax(0, 1fr) 0 ${widths.machine}px` }}
     >
-      <CoursePane />
+      {lesson ? (
+        <LessonPanes key={lesson.id} lesson={lesson} update={update} />
+      ) : (
+        <section className="pane" aria-label="Course">
+          <div className="body">
+            <h1>No lessons</h1>
+            <p>There are no lessons in content/ yet.</p>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function LessonPanes({
+  lesson,
+  update,
+}: {
+  lesson: Lesson;
+  update: (next: (w: Widths) => Widths) => void;
+}) {
+  const progress = useProgress();
+  const lp = lessonProgress(progress, lesson);
+  const exStep = exerciseStepFor(lesson, lp.step);
+  const exercise = lesson.exercises[exStep]!;
+  const code = codeFor(lesson, lp, exStep);
+  const project: Project = { files: { [exercise.starter]: code }, active: exercise.starter };
+
+  const [assembly, setAssembly] = useState<Assembly>(() => assembleCode(lesson, exStep, code));
+  const [runNote, setRunNote] = useState<string | null>(null);
+  const [check, setCheck] = useState<CheckState>({ checking: false, response: null });
+  const checkSeq = useRef(0);
+  const machine = useMachine();
+  const { client, phase } = machine;
+
+  // Assemble as the learner types, for the gutter and the squiggles.
+  useEffect(() => {
+    const t = setTimeout(() => setAssembly(assembleCode(lesson, exStep, code)), ASSEMBLE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [lesson, exStep, code]);
+
+  // A different exercise on screen: results of the previous one no longer apply. (State adjusted
+  // while rendering, as React recommends, rather than in an effect.)
+  const [shownStep, setShownStep] = useState(exStep);
+  if (shownStep !== exStep) {
+    setShownStep(exStep);
+    setCheck({ checking: false, response: null });
+    setRunNote(null);
+    setAssembly(assembleCode(lesson, exStep, code));
+  }
+
+  const onText = useCallback(
+    (_file: string, text: string) =>
+      progressStore.update((p) => updateLesson(p, lesson, setCode(lesson, exStep, text))),
+    [lesson, exStep],
+  );
+
+  /**
+   * Run the exercise's checks (and measure predictions for Run) on the check machine. `record`
+   * counts it as an attempt; without it, it only refreshes what is shown (e.g. after a reload).
+   */
+  const runChecks = useCallback(
+    (source: string, record: boolean, launched: Uint8Array | null) => {
+      const c = checker();
+      if (!c) return;
+      const seq = ++checkSeq.current;
+      c.check({ lesson: lesson.id, step: exStep, code: source, measure: exStep === 'run' })
+        .then((response) => {
+          if (seq !== checkSeq.current) return; // a newer run started meanwhile
+          setCheck({ checking: false, response });
+          if (record) {
+            const passing = response.results.filter((r) => r.status === 'pass').length;
+            setRunNote(
+              (n) =>
+                (n ? n + ' · ' : '') + `${passing} / ${response.results.length} checks passing`,
+            );
+            progressStore.update((p) =>
+              updateLesson(
+                p,
+                lesson,
+                recordCheckRun(lesson, exStep, {
+                  passed: response.passed,
+                  results: response.results,
+                  diagnostics: response.diagnostics.map((d) => d.code),
+                }),
+              ),
+            );
+          }
+          if (launched && !sameBytes(launched, response.prg)) {
+            setRunNote('the checked program differs from the one that ran (please report this)');
+          }
+        })
+        .catch((e: Error) => {
+          if (seq !== checkSeq.current) return;
+          setCheck({ checking: false, response: null, error: e.message });
+        });
+    },
+    [lesson, exStep],
+  );
+
+  // After a reload, locked predictions of a lesson that was already run show the machine's values.
+  const remeasured = useRef(false);
+  useEffect(() => {
+    if (remeasured.current || exStep !== 'run') return;
+    const ran = (lp.exercises.run?.attempts ?? 0) > 0;
+    const locked = lesson.predictions.some((p) => lp.predictions[p.id]?.locked);
+    if (ran && locked) {
+      remeasured.current = true;
+      runChecks(code, false, null);
+    }
+  }, [exStep, lp, lesson, code, runChecks]);
+
+  const assembleAndRun = useCallback(() => {
+    audioOut.unlock(); // a click or Ctrl+Enter is a user gesture: sound may start now
+    const a = assembleCode(lesson, exStep, code);
+    setAssembly(a);
+    const prg = a.result.ok ? a.result.prg : null;
+    const plan = prg ? launchPlan(a.result) : null;
+    if (!a.result.ok) setRunNote('fix the errors, then run');
+    else if (!plan || !prg) setRunNote('nothing to run: the program has no code');
+    else if (!client || phase !== 'ready') setRunNote('the C64 is not ready');
+    else {
+      setRunNote(`running with ${plan.command}`);
+      client
+        .call({ op: 'launch', prg: prg.slice(), plan })
+        .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
+    }
+    // The checks judge every attempt, including one that does not assemble.
+    setCheck((s) => ({ ...s, checking: true }));
+    runChecks(code, true, plan ? prg : null);
+  }, [lesson, exStep, code, client, phase, runChecks]);
+
+  const resetToStarter = useCallback(() => {
+    if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
+      onText(exercise.starter, lesson.files[exercise.starter] ?? '');
+    }
+  }, [onText, exercise, lesson]);
+
+  return (
+    <>
+      <CoursePane lesson={lesson} progress={lp} check={check} />
       <Splitter
         label="Resize course pane"
         onDrag={(dx) => update((w) => ({ ...w, course: w.course + dx }))}
         onReset={() => update((w) => ({ ...w, course: DEFAULT_WIDTHS.course }))}
       />
       <EditorPane
+        key={exStep}
         project={project}
         assembly={assembly}
-        onText={setText}
-        onSelect={select}
-        onAddFile={addFile}
-        onRemoveFile={removeFile}
-        onResetToStarter={() => {
-          if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
-            resetToStarter();
-          }
-        }}
+        onText={onText}
+        onSelect={() => {}}
+        onAddFile={() => {}}
+        onRemoveFile={() => {}}
+        canAddFiles={false}
+        onResetToStarter={resetToStarter}
         onAssembleRun={assembleAndRun}
         canRun={phase === 'ready'}
         runNote={runNote}
@@ -132,6 +257,6 @@ export function Workbench() {
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
       <MachinePane machine={machine} labels={assembly.result.labels} />
-    </main>
+    </>
   );
 }

@@ -1,6 +1,8 @@
 // Runs a lesson program on a freshly booted machine, deterministically. The procedure is described
 // in docs/lesson-format.md, "How a program is run"; keep the two in step.
+import { BASIC_START } from '../assembler';
 import { CYCLES_PER_FRAME, type CpuState, type Machine } from '../emulator';
+import { bootToReady as bootMachine, launch, type LaunchPlan } from '../runtime/launch';
 import type { RunOptions } from './spec';
 
 /** The machine state a condition is evaluated against. */
@@ -46,38 +48,19 @@ export interface RunHooks {
 
 /** Frames BASIC gets to reach the program after RUN is queued; RUN of a 1-line stub needs ~1. */
 const START_FRAMES = 10;
-/** Frames booted before giving up on seeing READY. (READY. appears after about 109 frames.) */
-const BOOT_FRAMES = 300;
-/** Frames run after READY. so BASIC is waiting for input in its main loop. */
-const SETTLE_FRAMES = 5;
 
-// KERNAL keyboard buffer: KEYD at 631-640 ($0277-$0280) and its length NDX at 198 ($C6)
-// ("Mapping the Commodore 64", S. Leemon, 1984). BASIC's input loop reads from it as if typed.
-const KEYD = 0x0277;
-const NDX = 0x00c6;
-const RUN_KEYS = new Uint8Array([0x52, 0x55, 0x4e, 0x0d]); // PETSCII "RUN" + RETURN
-
-/** Screen codes of "READY." (screen code table, https://sta.c64.org/cbm64scr.html). */
-const READY = [18, 5, 1, 4, 25, 46];
+/** Programs run behind a `10 SYS <entry>` stub at $0801, so BASIC starts them with RUN. */
+const RUN_PLAN: LaunchPlan = { command: 'RUN', entry: BASIC_START };
 
 /**
  * Cold-start the machine and run until BASIC shows READY. and waits for input. Returns the
- * snapshot every check run starts from.
+ * snapshot every check run starts from. Booting is the same as for the machine the learner
+ * watches (`bootToReady` in src/runtime/launch.ts), so both start programs from the same state.
  */
 export function bootToReady(machine: Machine): Uint8Array {
-  machine.reset();
   machine.setBreakpoints([]);
-  for (let f = 0; f < BOOT_FRAMES; f++) {
-    machine.runFrames(1);
-    const screen = machine.readRam(0x0400, 1000);
-    for (let row = 0; row < 25; row++) {
-      if (READY.every((c, i) => screen[row * 40 + i] === c)) {
-        machine.runFrames(SETTLE_FRAMES);
-        return machine.snapshot();
-      }
-    }
-  }
-  throw new Error(`BASIC did not print READY. within ${BOOT_FRAMES} frames`);
+  bootMachine(machine);
+  return machine.snapshot();
 }
 
 export class ProgramRunner {
@@ -90,13 +73,12 @@ export class ProgramRunner {
     this.boot = boot ?? bootToReady(machine);
   }
 
-  /** Load `prg`, type RUN, and run the program as `options` say. */
+  /** Load `prg`, queue RUN, and run the program as `options` say. */
   run(prg: Uint8Array, options: RunOptions, hooks: RunHooks = {}): RunRecord {
     const m = this.machine;
     m.restore(this.boot);
-    m.loadPrg(prg);
-    m.write(KEYD, RUN_KEYS);
-    m.write(NDX, new Uint8Array([RUN_KEYS.length]));
+    // Exactly what "Assemble & run" does on the visible machine (MachineHost's launch command).
+    launch(m, prg, RUN_PLAN);
 
     const executions = new Map<number, number>();
     for (const a of hooks.count ?? []) executions.set(a, 0);
