@@ -119,6 +119,20 @@ body.resizing {
   cursor: col-resize;
   user-select: none;
 }
+/* Between areas stacked top to bottom: the screen and the tools of the C64 pane (T-095). */
+.splitter.rows {
+  width: auto;
+  height: 0;
+  flex: none;
+  cursor: row-resize;
+}
+.splitter.rows::before {
+  inset: -4px 0;
+}
+body.resizing-rows {
+  cursor: row-resize;
+  user-select: none;
+}
 
 .tabs {
   height: 38px;
@@ -159,8 +173,39 @@ body.resizing {
   padding: 3px 10px;
   border-bottom: 1px solid var(--line);
 }
+/* The C64 pane's header also holds Speed and Keys (T-095); in a narrow pane it wraps rather than
+   hide them. */
+.tabs.c64head {
+  height: auto;
+  min-height: 38px;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.tabs.c64head > span:first-child {
+  height: 37px;
+}
+.tabs .machset {
+  border: 0;
+  padding: 0 4px;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--dim);
+  min-height: 37px;
+}
+.machset .btn {
+  padding: 4px 7px;
+}
+.tabs .machset span {
+  padding: 0;
+  border: 0;
+  gap: 4px;
+}
+.machset select {
+  font-family: var(--sans);
+  max-width: 150px;
+}
 .subtabs {
-  margin-top: 12px;
+  margin-top: 8px;
   border-top: 1px solid var(--line);
 }
 /* The tool tabs of the C64 pane (T-079): the tabs wrap to a second row beside the open tool's
@@ -370,6 +415,7 @@ p {
 }
 .tabs input,
 .trans select,
+.machset select,
 .watchadd input {
   font: 12px var(--mono);
   background: var(--bg);
@@ -439,10 +485,9 @@ p {
 
 /* machine */
 .c64 {
-  margin: 14px 18px 0;
+  margin: 10px 18px 0;
   align-self: center;
   width: calc(100% - 36px);
-  max-width: 460px;
   flex: none;
   position: relative;
 }
@@ -475,17 +520,36 @@ p {
   border: 5px solid transparent;
   border-left: 6px solid var(--warn);
 }
+/* In the status line, paused: takes the rest of the row and gives up its text first (T-095). */
 .beamnote {
+  flex: 1 1 220px;
+  min-width: 0;
   display: flex;
   gap: 8px;
   align-items: center;
-  margin: 8px 18px 0;
-  font-size: 12px;
+  font: 12px/1.35 var(--sans);
   color: var(--dim);
-  line-height: 1.35;
 }
-.beamnote span {
+/* One line, cut off; a click shows all of it (T-095). */
+.beamnote .notetext {
   flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.beamnote.open .notetext {
+  white-space: normal;
+}
+.beamnote .notetext:hover {
+  color: var(--text-soft);
 }
 .beamnote .btn {
   flex: none;
@@ -509,7 +573,7 @@ p {
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 10px 18px 8px;
+  padding: 8px 18px 6px;
   font-size: 12px;
   color: var(--dim);
   flex-wrap: wrap;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   CYCLES_PER_FRAME,
   FIRST_VISIBLE_LINE,
@@ -12,6 +12,16 @@ import { hex4 } from '../machine/format';
 import { Registers } from '../machine/Registers';
 import { Screen, type KeyMode, type ScreenView } from '../machine/Screen';
 import type { MachineState } from '../machine/useMachine';
+import {
+  DEFAULT_SCREEN_WIDTH,
+  MIN_TOOL_HEIGHT,
+  fitScreenWidth,
+  loadScreenWidth,
+  minScreenWidth,
+  saveScreenWidth,
+  screenWidthAt,
+} from '../machine/screenSize';
+import { Splitter } from '../Splitter';
 import { ToolTabs } from '../tools/ToolTabs';
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -96,6 +106,59 @@ export function pausedPictureText(s: MachineStatus | null, view: ScreenView): st
   );
 }
 
+/** Horizontal room the screen leaves in the pane (its margins). */
+const SCREEN_MARGIN = 36;
+
+/**
+ * The screen's width (T-095): the learner's choice from the splitter above the tools, shown no
+ * wider than the pane and no taller than leaves the open tool MIN_TOOL_HEIGHT.
+ */
+function useScreenWidth(pane: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(loadScreenWidth);
+  // The widest the screen may be and still leave the tool its minimum height. The screen's and
+  // the tool's heights add up to the same whatever the screen's size, so this does not move when
+  // the screen does.
+  const [tallest, setTallest] = useState(Infinity);
+  const raw = useRef(width);
+
+  useEffect(() => saveScreenWidth(width), [width]);
+
+  useEffect(() => {
+    const el = pane.current;
+    const screen = el?.querySelector<HTMLElement>('.c64');
+    const tool = el?.querySelector<HTMLElement>('.toolpanel');
+    if (!el || !screen || !tool || typeof ResizeObserver === 'undefined') return;
+    const measure = () =>
+      setTallest(screenWidthAt(screen.offsetHeight + tool.offsetHeight - MIN_TOOL_HEIGHT));
+    const ro = new ResizeObserver(measure);
+    ro.observe(screen);
+    ro.observe(tool);
+    measure();
+    return () => ro.disconnect();
+  }, [pane]);
+
+  const dpr = () => globalThis.devicePixelRatio || 1;
+  const shown = Math.max(Math.min(width, tallest), minScreenWidth(dpr()));
+  const limits = () => ({
+    dpr: dpr(),
+    max: Math.min(tallest, (pane.current?.clientWidth ?? Infinity) - SCREEN_MARGIN),
+  });
+
+  const onDrag = (dy: number) => {
+    const lim = limits();
+    // Go on from what is on screen, so a drag acts at once even when a limit holds the screen.
+    if (fitScreenWidth(raw.current, lim) !== shown) raw.current = shown;
+    const min = minScreenWidth(lim.dpr);
+    raw.current = Math.min(Math.max(raw.current + screenWidthAt(dy), min), Math.max(min, lim.max));
+    setWidth(fitScreenWidth(raw.current, lim));
+  };
+  const onReset = () => {
+    raw.current = DEFAULT_SCREEN_WIDTH;
+    setWidth(DEFAULT_SCREEN_WIDTH);
+  };
+  return { shown, onDrag, onReset };
+}
+
 interface Props {
   machine: MachineState;
   labels: Record<string, number>;
@@ -106,6 +169,9 @@ export function MachinePane({ machine, labels, debug }: Props) {
   const { client, status, phase, error } = machine;
   const [keyMode, setKeyMode] = useState<KeyMode>('keyboard');
   const [view, setView] = useState<ScreenView>('now');
+  const [noteOpen, setNoteOpen] = useState(false);
+  const pane = useRef<HTMLElement>(null);
+  const screenSize = useScreenWidth(pane);
 
   // Ask the worker for exactly the memory the views show, read with every status: what the
   // debugger's notes need and what the open tool needs (nothing for the tools that are closed).
@@ -138,14 +204,67 @@ export function MachinePane({ machine, labels, debug }: Props) {
       ? 'C64 screen (the emulator could not start)'
       : 'C64 screen. Focus it to type on the C64 keyboard or use the joystick.';
 
+  // Speed and keys, in the pane's header where they take no height of their own (T-095).
+  const settings = (
+    <span className="machset">
+      <span>
+        Speed{' '}
+        <button
+          type="button"
+          className="btn"
+          disabled={!ready}
+          title="Change the speed (sound plays at 100% only)"
+          onClick={() => call(client?.call({ op: 'setSpeed', speed: nextSpeed }))}
+        >
+          {Math.round(speed * 100)}%
+        </button>
+      </span>
+      <label title="What your keys do while the C64 screen has focus">
+        Keys{' '}
+        <select value={keyMode} onChange={(e) => setKeyMode(e.target.value as KeyMode)}>
+          <option value="keyboard">C64 keyboard</option>
+          <option value="joystick">Joystick 2 (arrows, space)</option>
+        </select>
+      </label>
+    </span>
+  );
+  // Paused, one line in the status line: where the beam is (all of it on a click) and the switch
+  // between the two pictures (T-022, T-095).
+  const beamNote = (
+    <div className={'beamnote' + (noteOpen ? ' open' : '')} data-testid="paused-picture">
+      <button
+        type="button"
+        className="notetext"
+        aria-expanded={noteOpen}
+        title={noteOpen ? undefined : pictureText}
+        onClick={() => setNoteOpen(!noteOpen)}
+      >
+        {pictureText}
+      </button>
+      <button
+        type="button"
+        className="btn"
+        aria-pressed={view === 'beam'}
+        title="Switch between the picture drawn from memory as it is now and what the C64's beam has drawn so far"
+        onClick={() => setView(view === 'now' ? 'beam' : 'now')}
+      >
+        {view === 'now' ? 'Show the beam' : 'Show memory now'}
+      </button>
+    </div>
+  );
+
   return (
-    <section className="pane" aria-label="C64">
-      <div className="tabs">
+    <section className="pane" aria-label="C64" ref={pane}>
+      <div className="tabs c64head">
         <span className="on">C64</span>
         <span className="sp" />
+        {settings}
         <span className="pill">PAL · 50 Hz</span>
       </div>
-      <div className="c64">
+      <div
+        className="c64"
+        style={{ width: `min(${screenSize.shown}px, 100% - ${SCREEN_MARGIN}px)` }}
+      >
         <Screen
           client={ready ? client : null}
           keyMode={keyMode}
@@ -166,20 +285,6 @@ export function MachinePane({ machine, labels, debug }: Props) {
           </div>
         )}
       </div>
-      {pictureText && (
-        <div className="beamnote" data-testid="paused-picture">
-          <span>{pictureText}</span>
-          <button
-            type="button"
-            className="btn"
-            aria-pressed={view === 'beam'}
-            title="Switch between the picture drawn from memory as it is now and what the C64's beam has drawn so far"
-            onClick={() => setView(view === 'now' ? 'beam' : 'now')}
-          >
-            {view === 'now' ? 'Show the beam' : 'Show memory now'}
-          </button>
-        </div>
-      )}
       <div className="trans" aria-label="Transport">
         <button
           type="button"
@@ -302,28 +407,15 @@ export function MachinePane({ machine, labels, debug }: Props) {
             · {lastMoveText(status)}
           </span>
         )}
-        <span className="sp" />
-        <span>
-          Speed{' '}
-          <button
-            type="button"
-            className="btn"
-            disabled={!ready}
-            title="Change the speed (sound plays at 100% only)"
-            onClick={() => call(client?.call({ op: 'setSpeed', speed: nextSpeed }))}
-          >
-            {Math.round(speed * 100)}%
-          </button>
-        </span>
-        <label title="What your keys do while the C64 screen has focus">
-          Keys{' '}
-          <select value={keyMode} onChange={(e) => setKeyMode(e.target.value as KeyMode)}>
-            <option value="keyboard">C64 keyboard</option>
-            <option value="joystick">Joystick 2 (arrows, space)</option>
-          </select>
-        </label>
+        {pictureText && beamNote}
       </div>
       <Registers cpu={status?.cpu ?? null} base={running ? null : (status?.baseCpu ?? null)} />
+      <Splitter
+        label="Resize C64 screen"
+        orientation="horizontal"
+        onDrag={screenSize.onDrag}
+        onReset={screenSize.onReset}
+      />
       <ToolTabs
         client={ready ? client : null}
         status={status}
