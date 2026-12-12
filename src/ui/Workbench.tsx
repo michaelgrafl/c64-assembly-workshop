@@ -10,6 +10,7 @@ import {
   exerciseStepFor,
   filesFor,
   lessonProgress,
+  projectReadsSpaceKey,
   readsSpaceKey,
   recordCheckRun,
   scratchCode,
@@ -371,9 +372,11 @@ function LessonPanes({
     () => ({
       scope: `${lesson.id}/${exStep ?? 'scratch'}`,
       mode: exerciseKeys(exercise),
-      spaceIsKey: readsSpaceKey(exercise),
+      spaceIsKey: lesson.project // T-116: the milestones' runs decide for a project
+        ? projectReadsSpaceKey(lesson.project)
+        : readsSpaceKey(exercise),
     }),
-    [lesson.id, exStep, exercise],
+    [lesson.id, exStep, exercise, lesson.project],
   );
 
   const active = project.active;

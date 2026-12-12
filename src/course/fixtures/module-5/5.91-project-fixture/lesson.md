@@ -5,6 +5,7 @@ project:
   files: [paddle.asm]
   library: [names.asm]
   export: paddle.prg
+  keys: joystick
   stop: frames
   frames: 20
   milestones:

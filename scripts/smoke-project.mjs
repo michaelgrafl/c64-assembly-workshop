@@ -57,6 +57,12 @@ export async function projectSmoke({ browser, url, check, screenshotDir = null }
     .getByRole('button', { name: /^Export / })
     .textContent();
   check(exportName === 'Export paddle.prg', `5.91: the export is named paddle.prg (${exportName})`);
+  // T-116: the project's `keys: joystick` sets the C64 pane's Keys menu.
+  const keyMode = await page.locator('.machset select').inputValue();
+  check(
+    keyMode === 'joystick' && (await page.getByTestId('key-note').isVisible()),
+    `5.91 (keys: joystick on project:) opens with the Keys menu at "${keyMode}" and the note shown`,
+  );
 
   const tab = (name) =>
     editor.getByRole('tab', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
