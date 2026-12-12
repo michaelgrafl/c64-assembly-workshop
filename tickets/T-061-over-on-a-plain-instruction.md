@@ -1,7 +1,7 @@
 ---
 id: T-061
 title: Over on an instruction that is not a jsr runs on instead of stopping after it
-status: review
+status: done
 depends: [T-006]
 decisions: [ADR-0016]
 ---
@@ -45,3 +45,9 @@ one go). Add a test next to the existing Over tests in `debug.test.ts`.
   `npm run typecheck`, `npm run format:check`, `npm run test:browser` (passed, including the two
   new Over checks), `node scripts/walk-lessons.mjs` (13 lessons, 0 notes).
 - **Open**: nothing.
+
+### 2026-12-12 orchestrator
+
+Reviewed the diff of `debug.ts` and merged to main without conflicts. On main: 1015 tests pass with
+none skipped, lint, typecheck, format check and build pass, `npm run test:browser` passes and the
+lesson walk completes all 13 lessons with 0 notes. Done.
