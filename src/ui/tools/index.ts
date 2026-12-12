@@ -2,6 +2,7 @@
 // one line here; docs/architecture.md, "Tools in the C64 pane", says how.
 import type { MachineTool } from './kit';
 import { MemoryTool } from './MemoryTool';
+import { SpriteTool } from './sprites/SpriteTool';
 import { StackTool, STACK } from './StackTool';
 import { TraceTool } from './TraceTool';
 import { WatchTool } from './WatchTool';
@@ -11,6 +12,7 @@ export const TOOLS: readonly MachineTool[] = [
   { id: 'watch', title: 'Watch', Component: WatchTool },
   { id: 'stack', title: 'Stack', Component: StackTool, needs: { memory: [STACK] } },
   { id: 'trace', title: 'Trace', Component: TraceTool, needs: { debugger: true } },
+  { id: 'sprites', title: 'Sprites', Component: SpriteTool },
 ];
 
 export type { MachineTool, ToolProps } from './kit';

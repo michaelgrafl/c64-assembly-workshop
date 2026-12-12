@@ -21,6 +21,13 @@ interface Progress {
   current: string | null;            // lesson opened last ("2.3"): where "continue" goes
   lessons: Record<string, LessonProgress>;   // by lesson id
   review?: ReviewState;              // the review queue (T-009); missing until the first answer
+  sprites?: SpriteDrawing[];         // the sprite editor's drawings (T-074); missing until the first
+}
+interface SpriteDrawing {
+  name: string;                      // the learner's name; the label of the generated source
+  multicolour: boolean;
+  bytes: string;                     // the 63 bytes as 126 hex digits
+  colours: [number, number, number, number]; // preview colours: background, $D025, $D027+n, $D026
 }
 interface LessonProgress {
   step: Step;                        // recall | learn | predict | run | modify | make: where the learner is
@@ -60,7 +67,7 @@ interface QuizAnswer {
 }
 ```
 
-`review` (T-009), `quiz` and `scratch` (T-021) and `files` (T-071) are optional fields added to
+`review` (T-009), `quiz` and `scratch` (T-021), `files` (T-071) and `sprites` (T-074) are optional fields added to
 version 1 (ADR-0013): data without them is valid, and an app that predates them drops them on load.
 
 **Files of an exercise (T-071, ADR-0019).** `type Files = Record<string, string>`: file name → text

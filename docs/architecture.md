@@ -435,6 +435,33 @@ How a tool gets machine data, and why a closed tool costs the worker nothing:
 
 Four tools added in parallel touch disjoint files apart from one line each in `TOOLS`.
 
+**The first real tool: the sprite editor (T-074), as a pattern for the next ones.**
+`src/ui/tools/sprites/`: `model.ts` (pure: the data, its edits, the 64tass source it generates and
+reading what the machine has; tested in Node against the assembler, the real 64tass and the
+emulator's frame in `model.test.ts`) and `SpriteTool.tsx` (the component; `SpriteTool.test.tsx`
+in jsdom with a fake status). What the next tool author needs to know:
+
+- Room: the tool area is 496 px wide and at least 280 px high (330 with one row of tabs). Put a
+  tool's own view switch inside its panel, not in `ToolBar`: with three buttons in the strip the
+  five tabs already wrapped to a second row while the tool was open, so the strip jumped.
+  `ToolBar` suits one small control (Memory's address). Give each view's controls a fixed place
+  and check in the browser smoke that nothing scrolls (`scripts/smoke-sprites.mjs`, `fits`).
+- Memory that depends on memory (registers → sprite pointers → sprite data): one `useWatch` with
+  every range, memoised on a string of the addresses so a status does not re-send `watch`. Each
+  step arrives one status later; a test or smoke check must wait for it. Ask for nothing in views
+  that do not show the machine (the sprite editor's Draw and Bytes views watch nothing).
+- `m.read` (what the worker watches) is the CPU's view, without side effects. Where the VIC-II
+  sees something else (the character ROM at $1000-$1FFF in banks 0 and 2) say so in the view.
+- The C64's 16 colours as CSS: `C64_COLOURS` in `sprites/model.ts`, checked against the
+  emulator's `palette()`. Import it from there.
+- Insert text at the editor's cursor: `insertAtCursor(text)` (`src/ui/editor/insert.ts`) returns
+  `'inserted'`, `'read-only'` (a library file is open) or `'no-editor'`; the editor registers
+  itself. Text goes in as whole lines and is selected.
+- The learner's work: an optional field of progress (`sprites`, `src/course/progress.ts`, a block
+  of its own at the end of the file), so export and import carry it. Write it with
+  `progressStore.update` (synchronous), read it with `useProgress`.
+- Adding a tab changes the tab list `scripts/smoke-tools.mjs` and `ToolTabs.test.tsx` expect.
+
 ### Copy for AI chat (T-008)
 
 ADR-0001. `src/course/ai-export.ts` builds the Markdown; `src/ui/course/CopyForAi.tsx` is the

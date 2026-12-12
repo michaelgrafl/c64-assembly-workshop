@@ -101,6 +101,8 @@ export interface Progress {
   lessons: Record<string, LessonProgress>;
   /** The review queue's state (T-009, review.ts). Missing until the first review answer. */
   review?: ReviewState;
+  /** The sprite editor's drawings (T-074), in the learner's order. Missing until the first one. */
+  sprites?: SpriteDrawing[];
 }
 
 export function emptyProgress(): Progress {
@@ -651,6 +653,8 @@ export function parseProgress(data: unknown): Progress {
   }
   const review = cleanReview(d.review);
   if (review) p.review = review;
+  const sprites = cleanSprites(d.sprites);
+  if (sprites) p.sprites = sprites;
   return p;
 }
 
@@ -673,4 +677,42 @@ export function importProgress(text: string): Progress {
 /** File name for an export, e.g. c64-workshop-progress-2026-12-12.json. */
 export function exportFileName(now = new Date()): string {
   return `c64-workshop-progress-${now.toISOString().slice(0, 10)}.json`;
+}
+
+// ---- sprite drawings (T-074) ---------------------------------------------------------------
+
+/** One drawing of the sprite editor (src/ui/tools/sprites/). */
+export interface SpriteDrawing {
+  /** The learner's name for it; the label of the generated source. */
+  name: string;
+  multicolour: boolean;
+  /** The 63 bytes as 126 hex digits. */
+  bytes: string;
+  /** Colours to preview it in: background, $D025, the sprite's own ($D027+n), $D026. */
+  colours: [number, number, number, number];
+}
+
+export const MAX_SPRITE_DRAWINGS = 64;
+
+/** Replace the drawings. */
+export function setSpriteDrawings(p: Progress, sprites: readonly SpriteDrawing[]): Progress {
+  return { ...p, sprites: sprites.slice(0, MAX_SPRITE_DRAWINGS) };
+}
+
+function cleanSprites(v: unknown): SpriteDrawing[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: SpriteDrawing[] = [];
+  for (const s of v.slice(0, MAX_SPRITE_DRAWINGS)) {
+    if (!isObj(s) || typeof s.bytes !== 'string' || !/^[0-9a-f]{126}$/i.test(s.bytes)) continue;
+    const c = Array.isArray(s.colours) ? s.colours : [];
+    const colour = (i: number, d: number) =>
+      typeof c[i] === 'number' && Number.isInteger(c[i]) ? (c[i] as number) & 15 : d;
+    out.push({
+      name: typeof s.name === 'string' ? s.name.slice(0, 40) : 'sprite',
+      multicolour: s.multicolour === true,
+      bytes: s.bytes.toLowerCase(),
+      colours: [colour(0, 6), colour(1, 2), colour(2, 1), colour(3, 7)],
+    });
+  }
+  return out;
 }
