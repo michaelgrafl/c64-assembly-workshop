@@ -16,7 +16,6 @@ export const DIAGNOSTIC_CODES = [
   'unknown-directive',
   'unsupported-directive',
   'unsupported-syntax',
-  'space-in-index',
   'undefined-symbol',
   'symbol-case',
   'duplicate-symbol',
