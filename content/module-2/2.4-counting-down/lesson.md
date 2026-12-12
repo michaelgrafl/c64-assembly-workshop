@@ -90,9 +90,9 @@ exercises:
     hints:
       - check: white
         text: >-
-          Your loop body runs 40 times, so the count is right. Put a breakpoint on `bne colour`
-          and step the very last pass: what is X at the moment the loop decides to stop, and did
-          `sta` run for that value?
+          Your loop body runs 40 times, so the count is right, but not the cells. Put a breakpoint
+          on `rts`, press Assemble & run, and look at `$D800` in the memory view: the bytes the
+          program stored to are highlighted. Where do they start and end?
       - check: rest
         text: >-
           The first pass uses X = 40. Which cell is $D800 + 40? (40 is $28.)
@@ -166,5 +166,10 @@ Change one number so only the left half of the top row (20 cells) is filled.
 ## Make
 
 This program fills the top row with balls and then tries to colour it white, counting down. Two
-cells come out wrong. Run it, find out which, and fix it. The debugger will help: colour RAM
-starts at $D800, and white is colour $01.
+cells come out wrong. Run it, find out which, and fix it.
+
+You will see only one of them on the screen. The other is in a cell that holds a space, and a
+space looks the same in every colour. To find both, put a breakpoint on `rts`, press **Assemble &
+run**, and look at `$D800` in the memory view: the bytes the program stored to are highlighted.
+Colour RAM starts at `$D800`, and white is colour `$01`. The check messages also name the cells
+that are wrong.

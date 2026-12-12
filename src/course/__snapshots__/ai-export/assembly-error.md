@@ -5,8 +5,13 @@ My setup: the course assembles my code with its own assembler, which accepts a s
 ## Lesson 2.4: Counting down (Make step)
 
 This program fills the top row with balls and then tries to colour it white, counting down. Two
-cells come out wrong. Run it, find out which, and fix it. The debugger will help: colour RAM
-starts at $D800, and white is colour $01.
+cells come out wrong. Run it, find out which, and fix it.
+
+You will see only one of them on the screen. The other is in a cell that holds a space, and a
+space looks the same in every colour. To find both, put a breakpoint on `rts`, press **Assemble &
+run**, and look at `$D800` in the memory view: the bytes the program stored to are highlighted.
+Colour RAM starts at `$D800`, and white is colour `$01`. The check messages also name the cells
+that are wrong.
 
 ## My code
 

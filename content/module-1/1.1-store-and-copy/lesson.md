@@ -94,8 +94,9 @@ exercises:
           holds. Copy Y into A first, then A into X.
       - check: border
         text: >-
-          Step through your code and watch the register boxes. Your transfers must come after
-          `ldx #$00`, or that load overwrites X again, and before `stx $d020`.
+          Put a breakpoint on `ldy #$05`, press Assemble & run, and Step through your code
+          watching the register boxes. Your transfers must come after `ldx #$00`, or that load
+          overwrites X again, and before `stx $d020`.
 
 quiz:
   recall:
@@ -169,7 +170,20 @@ Read the program. A and X are loaded with different colours before `tax`.
 
 ## Run
 
-Press **Assemble & run**, then step through the program with **Step** and watch A and X change.
+This time, watch the program one instruction at a time:
+
+1. Put a breakpoint on the first instruction, `lda #$02`: click its line number.
+2. Press **Assemble & run**. The C64 stops before `lda #$02`.
+3. Press **Step** under the C64 screen. The CPU runs one instruction and stops at the next, which
+   is highlighted. The note under it says what the last step changed and what the next
+   instruction will do.
+
+Step on to `rts` and watch A and X: which one changes at `tax`? **◀ Back** undoes a step if you
+want to see one again, and ▶ lets the program finish.
+
+This is how you will step through programs from now on: a breakpoint where you want to start,
+then **Assemble & run**. (Pressing Step without one does not help: by then your program has long
+returned, and Step walks through BASIC instead, in the ROM.)
 
 ## Modify
 

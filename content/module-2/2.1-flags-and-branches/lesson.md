@@ -197,8 +197,11 @@ Read the program. X starts at 5.
 
 ## Run
 
-Press **Assemble & run**. Then step through the program and watch X and the Z flag change on
-each pass.
+Put a breakpoint on `bne loop` (line 7) and press **Assemble & run**. The C64 stops there at the
+end of the first pass. Look at X and at the Z flag, and read the note under the line: is the
+branch taken? Then press ▶: the CPU runs one more pass and stops at the breakpoint again. Go on
+until the note says the branch is not taken, and watch X and Z on the way. (Step works here too,
+three instructions per pass.)
 
 ## Modify
 

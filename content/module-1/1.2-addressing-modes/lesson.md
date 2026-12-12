@@ -91,8 +91,8 @@ exercises:
     hints:
       - check: border
         text: >-
-          Step through the program and watch A. After the line that is meant to load red, what
-          does A hold?
+          Put a breakpoint on the line that is meant to load red, press Assemble & run, and read
+          the note under the line. Then Step once: what does A hold?
       - check: border
         text: >-
           `lda $02` is a perfectly good instruction, so the assembler says nothing. What does it
@@ -186,4 +186,5 @@ Keep the colour in free RAM at `$C000` instead of in zero page.
 ## Make
 
 A debugging exercise. This program should make the background black and the border red, but the
-border comes out black too. Find the bug with the debugger and fix it.
+border comes out black too. Find the bug with the debugger: put a breakpoint on the first
+instruction, press **Assemble & run**, and Step through the program, watching A. Then fix it.

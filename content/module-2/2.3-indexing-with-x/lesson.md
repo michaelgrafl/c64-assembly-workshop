@@ -13,8 +13,8 @@ predictions:
     answer: $28
     measure: { kind: register, register: x }
     explain: >-
-      The last cell written is $0427, with X = $27. But `inx` runs once more before `cpx` lets
-      the loop end, so X is $28 (40). Step through the final pass to see it.
+      The last cell written is `$0427`, with X = `$27`. But `inx` runs once more before `cpx`
+      lets the loop end, so X is `$28` (40). The Run step shows how to see it.
 
 exercises:
   run:
@@ -151,7 +151,15 @@ Read the program in the editor before you run it. Line 5 is `lda #$51`.
 
 ## Run
 
-Press **Assemble & run**. Then step through the last pass of the loop and watch X.
+Press **Assemble & run**. To see X when the loop ends, put a breakpoint on `rts` (line 10) and
+press **Assemble & run** again: X is `$28`, although the last cell, `$0427`, was written with X =
+`$27`.
+
+To see where the extra 1 comes from, remove that breakpoint, put one on `cpx #40` (line 8) and run
+again. The C64 stops at the end of the first pass: `sta` wrote `$0400` with X = 0, and X is
+already 1, because `inx` comes before the compare. Step twice, through `cpx` and `bne`, and read
+the notes. Every pass is the same; in the last one `inx` turns `$27` into `$28`, and that is when
+`cpx #40` finds them equal.
 
 ## Modify
 

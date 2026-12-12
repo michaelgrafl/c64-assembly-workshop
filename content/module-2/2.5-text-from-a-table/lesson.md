@@ -176,7 +176,10 @@ Read the program. The message is the last line; `msg` is its address, `$081E`.
 
 ## Run
 
-Press **Assemble & run**, then step through one pass and watch Y and A.
+Put a breakpoint on `lda msg,y` (line 6) and press **Assemble & run**. Step through one pass, five
+instructions, until you are back at `lda msg,y`, and watch Y and A: A gets a character, `sta`
+puts it on the screen, and Y moves on. Press ▶ to finish. (A breakpoint on `rts` shows A as the
+program leaves it.)
 
 ## Modify
 
