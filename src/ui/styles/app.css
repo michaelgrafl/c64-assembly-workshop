@@ -1613,3 +1613,241 @@ textarea.copy-text {
   font-size: 11px;
   margin-left: 4px;
 }
+
+/* ---- Sprite editor (T-074), src/ui/tools/sprites/ ---- */
+.segmented {
+  display: inline-flex;
+}
+.segmented .btn {
+  padding: 4px 8px;
+  border-radius: 0;
+}
+.segmented .btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.segmented .btn:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.segmented .btn + .btn {
+  margin-left: -1px;
+}
+.segmented .btn[aria-pressed='true'] {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.sprites {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spritehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.spritemode {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.sprites .btn {
+  padding: 4px 8px;
+}
+.spritedraw {
+  display: flex;
+  gap: 12px;
+}
+.spriteleft {
+  flex: none;
+}
+.spritegrid {
+  display: grid;
+  grid-template-columns: repeat(24, 9px);
+  grid-auto-rows: 9px;
+  gap: 0;
+  outline: 1px solid var(--line);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  /* a faint line between pixels */
+  background: var(--line);
+}
+.spritegrid.mc {
+  grid-template-columns: repeat(12, 18px);
+}
+.spritegrid .px {
+  box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.25);
+}
+.spritegrid:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.spritegrid:focus-visible .px.cur {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  position: relative;
+}
+.spriteedits {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+.spriteedits .btn {
+  padding: 3px 5px;
+}
+.spriteside {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spritepick {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  gap: 4px;
+}
+.spritepick select,
+.spritepick input {
+  min-width: 0;
+  flex: 1;
+}
+.pens {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pens legend {
+  color: var(--dim);
+  padding: 0;
+  margin-bottom: 2px;
+}
+.pen {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+.pen label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pen select {
+  width: 60px;
+  flex: none;
+}
+.swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  flex: none;
+  vertical-align: -1px;
+}
+.swatched {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.spriteout {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.spritemsg {
+  margin: 0;
+  color: var(--dim);
+  min-height: 1.5em;
+}
+.spritebytes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+.spritebytes textarea {
+  flex: 1;
+  min-height: 120px;
+  font: 11.5px/1.45 var(--mono);
+  background: var(--ed-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 8px;
+  resize: none;
+}
+.livehead {
+  color: var(--dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.livegrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.livesprite {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  min-width: 0;
+}
+.livesprite.off {
+  opacity: 0.55;
+}
+.livetop {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.liveinfo {
+  min-width: 0;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.livepic {
+  display: block;
+  flex: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+.livepic svg {
+  display: block;
+}
+.livepic:disabled {
+  cursor: default;
+}
+.livetext {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.livetext .warn {
+  color: var(--warn);
+}

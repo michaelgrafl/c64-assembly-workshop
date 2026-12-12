@@ -24,6 +24,7 @@ import {
 } from '../debugger/editorDebug';
 import { asm6502Highlight, asm6502Language } from './asm6502';
 import { toLintDiagnostics } from './diagnostics';
+import { registerInserter, type InsertResult } from './insert';
 import { listingGutter, setListing } from './listingGutter';
 
 interface Props {
@@ -192,6 +193,9 @@ export function CodeEditor(props: Props) {
     [],
   );
 
+  // Tools in the C64 pane insert text at the cursor (T-074, ./insert.ts).
+  useEffect(() => registerInserter((t) => insertLines(view.current, t)), []);
+
   // Gutter and squiggles follow the latest assembly.
   useEffect(() => {
     const v = view.current;
@@ -227,4 +231,34 @@ export function CodeEditor(props: Props) {
   }, [debugView, codeLines, file]);
 
   return <div className="ed" ref={host} data-file={file} />;
+}
+
+/** Insert whole lines at the cursor without splitting a line, select them and focus (./insert.ts). */
+export function insertLines(v: EditorView | null, text: string): InsertResult {
+  if (!v) return 'no-editor';
+  if (v.state.readOnly) return 'read-only';
+  const lines = text.endsWith('\n') ? text : text + '\n';
+  const head = v.state.selection.main.head;
+  const line = v.state.doc.lineAt(head);
+  let from: number;
+  let insert: string;
+  if (head === line.from) {
+    from = line.from;
+    insert = lines;
+  } else if (line.number < v.state.doc.lines) {
+    from = line.to + 1;
+    insert = lines;
+  } else {
+    from = line.to;
+    insert = '\n' + lines.replace(/\n$/, '');
+  }
+  const start = insert.startsWith('\n') ? from + 1 : from;
+  v.dispatch({
+    changes: { from, insert },
+    selection: { anchor: start, head: from + insert.length },
+    scrollIntoView: true,
+    userEvent: 'input.paste',
+  });
+  v.focus();
+  return 'inserted';
 }
