@@ -165,6 +165,11 @@ export interface Commands {
    * Null result also when there is no started, unfinished program to follow (nothing happens).
    */
   runToReturn: { args: object; result: MoveInfo | null };
+  /**
+   * Run until the current subroutine has returned: an `rts` (or `rti`) leaves SP above its value
+   * at the start (T-109). Breakpoints stop it.
+   */
+  stepOut: { args: object; result: MoveInfo | null };
   /** Undo the newest move (step, stepFrame or one of the above). False if there is none. */
   stepBack: { args: object; result: boolean };
   /** The last TRACE_SIZE traced instructions, oldest first. */

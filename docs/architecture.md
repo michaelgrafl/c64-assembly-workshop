@@ -176,7 +176,7 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
-// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041).
+// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109).
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
 // setBreakpoints { addrs, when? }: when = { register, op, value } (condition.ts, T-040, ADR-0017).
 

@@ -150,6 +150,16 @@ describe('helpers', () => {
       },
     } as unknown as MachineStatus;
     expect(lastMoveText(moved)).toBe('last to rts: 14 cycles, 5 instructions');
+    const out = {
+      ...s,
+      debug: {
+        lastMove: { kind: 'out', stop: 'step', cycles: 61, instructions: 11, interrupts: 0 },
+      },
+    } as unknown as MachineStatus;
+    expect(lastMoveText(out)).toBe('last out: 61 cycles, 11 instructions'); // T-109
+    expect(machineSummary({ ...out, running: true, debug: { goal: 'out' } } as never)).toBe(
+      'running until this subroutine returns… (❚❚ stops it)',
+    );
   });
 
   it('says where the beam is while paused (T-022)', () => {

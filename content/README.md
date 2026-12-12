@@ -91,6 +91,10 @@ these sequences, checked in the browser (T-030, T-031, T-041, T-040):
   `* =` line never stops.
 - Then **Step** (one instruction, with a note on what changed), **◀ Back**, or ▶ (runs on to the
   next stop: once per pass in a loop, or to the end).
+- Inside a subroutine (after **Step** on a `jsr`): "press **Out** to finish `plot` and stop on the
+  line after the `jsr`" (T-109). Name it **Out**, and say where it stops. **Over** pressed _on_ a
+  `jsr` runs the whole call; **Out** is for when the learner is already inside. **To rts** is not
+  the same: it runs to the program's last `rts`, not the subroutine's.
 - To stop on one pass of a loop (T-040): "type `x = $27` into **Stop at breakpoints only when**,
   under the C64's buttons, and press **Assemble & run**". A register (A, X or Y), a comparison
   (`=`, `<>`, `<`, `>`, `<=`, `>=`) and a number; it applies to every breakpoint, and an empty field

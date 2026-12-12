@@ -47,6 +47,7 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'stepOver',
   'runToSource',
   'runToReturn',
+  'stepOut',
   'stepBack',
   'trace',
 ]);
@@ -286,6 +287,8 @@ export class MachineHost {
         if (!p?.exit || p.returnedAt !== null) return null;
         return this.move('return', p.exit);
       }
+      case 'stepOut':
+        return this.move('out');
       case 'stepBack': {
         this.halt('pause');
         this.rebase();
@@ -304,7 +307,7 @@ export class MachineHost {
 
   /** A debugger move: done now, or continued in real time by tick() until it reaches its goal. */
   private move(
-    kind: 'into' | 'over' | 'source' | 'return',
+    kind: 'into' | 'over' | 'source' | 'return' | 'out',
     exit: ProgramReturn | null = null,
   ): MoveInfo | null {
     this.halt('pause');

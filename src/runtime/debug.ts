@@ -29,9 +29,11 @@ export const SYNC_BUDGET_CYCLES = 3 * CYCLES_PER_FRAME;
  * - `source`: run until the CPU reaches an instruction that has a source line.
  * - `return`: run until the program's last `rts` (the one that pops the return address of BASIC's
  *   SYS) is the next instruction, or the program has returned some other way (T-041).
+ * - `out`: run until an `rts` or `rti` has returned with SP above its value at the start of the
+ *   move: the current subroutine (or interrupt) has finished (T-109).
  * - `step`: Machine.step() as is (protocol `step`); `frame`: protocol `stepFrame`.
  */
-export type MoveKind = 'into' | 'over' | 'source' | 'return' | 'step' | 'frame';
+export type MoveKind = 'into' | 'over' | 'source' | 'return' | 'out' | 'step' | 'frame';
 
 export interface MoveInfo {
   kind: MoveKind;
@@ -208,9 +210,11 @@ export function atExit(
 // ---------------------------------------------------------------------------------------------
 
 interface Goal {
-  kind: 'into' | 'over' | 'source' | 'return';
+  kind: 'into' | 'over' | 'source' | 'return' | 'out';
   /** `return`: where the program's final rts goes. */
   exit: ProgramReturn | null;
+  /** `out`: SP at the start; an rts or rti that leaves SP above it ends the move. */
+  outSp: number | null;
   /** Stop when PC and SP are back to these: after a jsr (over) or an interrupt (into). */
   ret: { pc: number; sp: number } | null;
   /**
@@ -333,7 +337,14 @@ export class Debugger {
     const cpu = m.cpu();
     if (kind === 'return' && !exit) throw new Error('a return move needs the return address');
     this.noteGap(cpu.cycles);
-    const goal: Goal = { kind, exit, ret: null, single: kind === 'into', afterIrq: false };
+    const goal: Goal = {
+      kind,
+      exit,
+      outSp: kind === 'out' ? cpu.sp : null,
+      ret: null,
+      single: kind === 'into',
+      afterIrq: false,
+    };
     if (kind === 'over') {
       // Over a jsr: run until it has returned. Over anything else: just like Step.
       if (m.read(cpu.pc, 1)[0] === 0x20) goal.ret = { pc: (cpu.pc + 3) & 0xffff, sp: cpu.sp };
@@ -456,6 +467,9 @@ export class Debugger {
       if (this.breakpoints.has(c1.pc) && conditionHolds(this.when, c1)) return 'breakpoint';
       if ((g.kind === 'source' || g.afterIrq) && this.source.has(c1.pc)) return 'goal';
       if (g.exit && atExit(c1, g.exit, (a) => m.read(a, 1)[0]!)) return 'goal';
+      if (g.outSp !== null && !irq && (bytes[0] === 0x60 || bytes[0] === 0x40) && c1.sp > g.outSp) {
+        return 'goal';
+      }
       c0 = c1;
     }
     return 'budget';

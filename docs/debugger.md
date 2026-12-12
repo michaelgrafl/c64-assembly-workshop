@@ -64,7 +64,7 @@ code, an execution trace and cycle counts per line.
   line yet. The status line says where the beam is (one line, cut short; a click shows all of the
   note, T-095); "Show the beam" shows what the VIC-II
   has really drawn so far, with a marker at the beam (docs/runtime.md, "The paused picture").
-- **Status line**: "last step: 2 cycles" (measured), and for Over and Run to my code how many
+- **Status line**: "last step: 2 cycles" (measured), and for Over, Out and Run to my code how many
   instructions and interrupts ran.
 
 ## Moves
@@ -73,6 +73,7 @@ code, an execution trace and cycle counts per line.
 |---|---|
 | Step | One instruction of the program. If the CPU takes an interrupt first, the handler runs to its `rti` in one go and then the instruction executes, unless the handler reaches a breakpoint or a line of the program (a learner's own IRQ handler), where it stops. |
 | Over | Like Step, but a `jsr` runs until the subroutine returns (PC = the address after the `jsr` and SP back to its value). Breakpoints inside stop it. On any other instruction it is exactly Step: one instruction, even with breakpoints elsewhere (T-061). |
+| Out | Finishes the current subroutine: runs until an `rts` (or `rti`) has returned with SP above its value at the start of the move, so it stops on the instruction after the `jsr` that called it (T-109). Breakpoints inside stop it; interrupts on the way run through (their `rti` restores SP, it does not rise above). Pressed in the main program, not in a subroutine, it runs until the program's final `rts` has returned to BASIC. |
 | Run to my code | Runs until the PC is the address of an instruction that has a source line. |
 | To rts | Runs until the program's final `rts` (the one that returns to BASIC: SP two below SYS's return address) is next, or the program has returned some other way. Only while a launched program has started and not returned. |
 | Frame | Step frame: to the start of the next frame (T-005). Undoable. |
@@ -123,7 +124,7 @@ through $0316 for BRK and through $0314 otherwise, are checked in `irq-hook.test
 
 ## Step back: limits
 
-- Back undoes **Step, Over, Run to my code, To rts, Frame** and the protocol's `step`, up to
+- Back undoes **Step, Over, Out, Run to my code, To rts, Frame** and the protocol's `step`, up to
   **1000 moves** (`HISTORY_MAX_MOVES`) and 16 MB of history (`HISTORY_MAX_BYTES`; oldest first).
 - It cannot go back past anything else that changed the machine: **Run, Assemble & run, Reset,
   typing on the C64, the joystick, writing memory, restoring a snapshot**. Those start a new
@@ -146,7 +147,7 @@ through $0316 for BRK and through $0314 otherwise, are checked in `irq-hook.test
 
 ## Protocol additions
 
-`setSource { addrs }`, `stepInto`, `stepOver`, `runToSource`, `runToReturn` (resolve to `MoveInfo`, or `null`
+`setSource { addrs }`, `stepInto`, `stepOver`, `stepOut`, `runToSource`, `runToReturn` (resolve to `MoveInfo`, or `null`
 while the move goes on in real time), `stepBack` (boolean), `trace` (the entries). Every status
 carries `debug: { next, back, goal, traceVersion, lastMove }`. `setBreakpoints` also sets the
 debugger's breakpoints, and its optional `when` (a `BreakCondition`, `src/runtime/condition.ts`) the

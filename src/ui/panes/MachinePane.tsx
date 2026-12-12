@@ -31,6 +31,7 @@ const GOAL_TEXT = {
   over: 'running the subroutine until it returns',
   source: 'running until the CPU reaches your code',
   return: 'running until your program’s last rts',
+  out: 'running until this subroutine returns',
   step: 'stepping',
   frame: 'running a frame',
 } as const;
@@ -66,6 +67,7 @@ export function lastMoveText(s: MachineStatus | null): string {
     over: 'over',
     source: 'run to your code',
     return: 'to rts',
+    out: 'out',
     frame: 'frame',
   }[m.kind];
   const parts = [`${m.cycles.toLocaleString('en')} cycle${m.cycles === 1 ? '' : 's'}`];
@@ -328,6 +330,15 @@ export function MachinePane({ machine, labels, debug }: Props) {
             <button
               type="button"
               className="btn"
+              disabled={!ready || running}
+              title="Finish this subroutine: run until its rts returns, and stop after the jsr"
+              onClick={() => debug.act('stepOut')}
+            >
+              Out
+            </button>
+            <button
+              type="button"
+              className="btn"
               disabled={!ready || running || !canRunToReturn(status)}
               title="Run until your program's last rts (the one that returns to BASIC) is next, and pause there"
               onClick={() => debug.act('runToReturn')}
@@ -339,7 +350,7 @@ export function MachinePane({ machine, labels, debug }: Props) {
               className="btn"
               disabled={!ready || running || !status?.debug.back}
               title={
-                `Undo the last Step, Over, Frame or Run to my code (${status?.debug.back ?? 0} ` +
+                `Undo the last Step, Over, Out, Frame or Run to my code (${status?.debug.back ?? 0} ` +
                 `can be undone, at most ${HISTORY_MAX_MOVES}). Running, Assemble & run, Reset, ` +
                 'typing on the C64 and changing memory start a new history.'
               }

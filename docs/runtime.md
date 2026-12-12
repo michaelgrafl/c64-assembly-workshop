@@ -91,7 +91,7 @@ types):
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
 | `setSource { addrs }` | Debugger: addresses of the program's instructions that have a source line. |
-| `stepInto`, `stepOver`, `runToSource`, `runToReturn` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
+| `stepInto`, `stepOver`, `stepOut`, `runToSource`, `runToReturn` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
 | `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
 
 Messages from the worker besides results:

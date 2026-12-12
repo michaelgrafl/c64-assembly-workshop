@@ -1,4 +1,5 @@
 // The debugger's machine side on the real emulator: stepping, interrupts, step over, step back.
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { assemble, type AssembleResult } from '../assembler';
 import { createMachine, type Machine } from '../emulator';
@@ -512,5 +513,85 @@ describe('MachineHost with the debugger', () => {
     const s = statuses.at(-1)!;
     expect(s.memory[0]!.changed.includes(MEM_WRITTEN)).toBe(false);
     expect(s.cpu.pc).not.toBe(bne.address);
+  });
+});
+
+describe('Out (T-109)', () => {
+  /** Lesson 4.5's Run program, launched as the Workbench does (Assemble & step). */
+  function lesson45() {
+    const src = readFileSync(
+      new URL('../../content/module-4/4.5-plot-and-a-playfield/corners.asm', import.meta.url),
+      'utf8',
+    );
+    const r = assembleProgram({ 'main.asm': src }, 'main.asm', 0x0810);
+    expect(r.ok).toBe(true);
+    const statuses: MachineStatus[] = [];
+    const host = new MachineHost(m, (msg) => {
+      if (msg.type === 'status') statuses.push(msg.status);
+    });
+    host.init();
+    host.handle({ op: 'setSource', addrs: sourceAddrs(r) });
+    host.handle({ op: 'setBreakpoints', addrs: [] });
+    host.handle({
+      op: 'launch',
+      prg: r.prg!,
+      plan: launchPlan(r)!,
+      start: { entry: 0x0810, pause: true },
+    });
+    const line = (n: number) =>
+      r.listing.find((l) => l.file === 'main.asm' && l.line === n)!.address!;
+    const lineOf = (pc: number) =>
+      r.listing.find((l) => l.file === 'main.asm' && l.address === pc && l.mnemonic)?.line;
+    // Step x3 to the first jsr plot (line 7), Over it, Step to the second (line 9), Step into
+    // plot, one more Step.
+    for (let i = 0; i < 3; i++) host.handle({ op: 'stepInto' });
+    expect(m.cpu().pc).toBe(line(7));
+    host.handle({ op: 'stepOver' });
+    host.handle({ op: 'stepInto' });
+    expect(m.cpu().pc).toBe(line(9));
+    host.handle({ op: 'stepInto' });
+    host.handle({ op: 'stepInto' });
+    return { host, statuses, line, lineOf };
+  }
+
+  it('finishes plot and stops on the line after the jsr, ldy #24, with SP = $F6; Back undoes it', () => {
+    const { host, statuses, line, lineOf } = lesson45();
+    const inside = m.cpu();
+    expect(lineOf(inside.pc)).toBe(21); // lda rowlo,y, after pha
+    const info = host.handle({ op: 'stepOut' }) as { kind: string; stop: string };
+    expect(info).toMatchObject({ kind: 'out', stop: 'step' });
+    expect(m.cpu().pc).toBe(line(10));
+    expect(m.cpu().sp).toBe(0xf6);
+    expect(statuses.at(-1)!.debug.lastMove?.kind).toBe('out');
+    expect(host.handle({ op: 'stepBack' })).toBe(true);
+    expect(m.cpu()).toMatchObject({ pc: inside.pc, sp: inside.sp });
+  });
+
+  it('stops at a breakpoint inside the subroutine', () => {
+    const { host, line } = lesson45();
+    host.handle({ op: 'setBreakpoints', addrs: [line(30)] }); // ldy $fd, near the end of plot
+    expect(host.handle({ op: 'stepOut' })).toMatchObject({ kind: 'out', stop: 'breakpoint' });
+    expect(m.cpu().pc).toBe(line(30));
+    expect(host.status().debug.back).toBeGreaterThan(0); // Out kept the history
+  });
+
+  it('in the main program, runs until its last rts has returned to BASIC', () => {
+    const { host } = lesson45();
+    host.handle({ op: 'stepOut' }); // back in the main program, on ldy #24
+    expect(host.handle({ op: 'stepOut' })).toMatchObject({ kind: 'out', stop: 'step' });
+    expect(m.cpu()).toMatchObject({ pc: 0xe147, sp: 0xf8 }); // SYS's return (launch-step.test.ts)
+    expect(host.status().program?.returned).toBe(true);
+  });
+
+  it('runs through interrupts and goes on in real time from a long subroutine', () => {
+    const { dbg } = start(CALLS, 0xc006);
+    dbg.start('into'); // into wait
+    expect(m.cpu().pc).toBe(0xc00b);
+    expect(dbg.start('out')).toBeNull(); // more than SYNC_BUDGET_CYCLES
+    let info = null;
+    for (let i = 0; i < 20 && !info; i++) info = dbg.continue(SYNC_BUDGET_CYCLES);
+    expect(info).toMatchObject({ kind: 'out', stop: 'step' });
+    expect(info!.interrupts).toBeGreaterThan(0); // the KERNAL's timer IRQ, every frame
+    expect(m.cpu().pc).toBe(0xc009); // the nop after jsr wait
   });
 });
