@@ -155,11 +155,12 @@ and the character appears at once; nothing else needs to be done.
 The byte in a cell is a **screen code**: the number of a character in the C64's character set.
 It is not ASCII:
 
-| Characters                      | Screen codes                                   |
-| ------------------------------- | ---------------------------------------------- |
-| `@`, A to Z                     | `$00`, `$01` to `$1A` (A = 1, B = 2, … Z = 26) |
-| space                           | `$20`                                          |
-| `! " # …` and the digits 0 to 9 | `$21`–`$2F`, `$30`–`$39`, as in ASCII          |
+| Characters       | Screen codes                                   |
+| ---------------- | ---------------------------------------------- |
+| `@`, A to Z      | `$00`, `$01` to `$1A` (A = 1, B = 2, … Z = 26) |
+| space            | `$20`                                          |
+| `! " # …` to `/` | `$21`–`$2F`, as in ASCII                       |
+| digits 0 to 9    | `$30`–`$39`, as in ASCII                       |
 
 Full table: [sta.c64.org, screen codes](https://sta.c64.org/cbm64scr.html). The tests of this
 course check these against the C64's character ROM.

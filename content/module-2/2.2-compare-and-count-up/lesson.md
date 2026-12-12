@@ -89,8 +89,8 @@ exercises:
     hints:
       - check: cell
         text: >-
-          Put a breakpoint on `bcc loop` and step through the last two passes. When Y has just
-          become `$1A`, does `sty` run once more?
+          Put a breakpoint on `rts` and press Assemble & run. When the loop has ended, what is Y,
+          and what is in `$0400` (look in the memory view)? Did `sty` ever run with Y = `$1A`?
       - check: cell
         text: >-
           `bcc` loops only while Y is **below** the compare value, so the compare value itself is
@@ -164,7 +164,10 @@ the flag is called carry.
 - `bcc` jumps if C is clear: the register was **less than** the value.
 - `bcs` jumps if C is set: the register was **greater than or equal to** it.
 
-Together with `beq` and `bne` (equal, not equal) that covers every comparison.
+Together with `beq` and `bne` (equal, not equal) you can test for less than, greater or equal,
+equal and not equal, each with one branch. "Greater than" has no branch of its own: it is "greater
+or equal, and not equal", which takes two branches, or compare with the next value up instead
+(X > 5 is the same as X ≥ 6).
 
 ### Counting up
 
@@ -178,8 +181,11 @@ Read the program. X counts from `$30` (the digit 0) upwards.
 
 ## Run
 
-Press **Assemble & run**. The digits go by far too fast to see; step through the loop to watch
-them appear one after another, and keep an eye on the C flag.
+Press **Assemble & run**. The digits go by far too fast to see, so stop the loop on each pass:
+put a breakpoint on `bcc loop` (line 8) and press **Assemble & run** again. At each stop, look at
+X, at the C flag, and at `$0400` in the memory view, which holds the digit just stored. The note
+under the line says whether `bcc` will branch. Press ▶ to run on to the next stop, until the
+branch is not taken.
 
 ## Modify
 

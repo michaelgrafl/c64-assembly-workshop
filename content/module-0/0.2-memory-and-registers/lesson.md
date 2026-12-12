@@ -6,14 +6,15 @@ introduces:
 
 predictions:
   - id: x-box
-    question: Line 5 loads X with 200. What will the X box show after the run?
+    question: >-
+      Line 5 loads X with 200. The register boxes show hex: what will the X box show when your
+      program ends?
     answer: $C8
     measure: { kind: register, register: x }
     explain: >-
-      The register boxes show hex: 200 = 12 × 16 + 8 = `$C8`. It is the same byte, written
-      differently.
+      200 = 12 × 16 + 8 = `$C8`. It is the same byte, written differently.
   - id: y-box
-    question: Line 6 loads Y with `%00001111`. What will the Y box show?
+    question: Line 6 loads Y with `%00001111`. What will the Y box show then?
     answer: $0F
     measure: { kind: register, register: y }
   - id: program-byte
@@ -144,9 +145,6 @@ review:
   - id: rts
     question: Which instruction ends a program and returns to BASIC?
     answer: rts
-  - id: screen-start
-    question: At which address does screen memory start?
-    answer: $0400
   - id: free-ram
     question: Which 4 KB block of RAM does BASIC leave free for your programs? (its first address)
     answer: $c000
@@ -172,16 +170,19 @@ Not every address is ordinary memory. Some reach ROM, which holds programs built
 (BASIC and the KERNAL, the operating system), and some reach the chips for video, sound and input.
 The main areas, as BASIC leaves them after switching on:
 
-| Addresses       | What is there                                                                  |
-| --------------- | ------------------------------------------------------------------------------ |
-| `$0000`–`$00FF` | Zero page: memory the CPU reaches fastest (lesson 1.2)                         |
-| `$0100`–`$01FF` | The stack (module 4)                                                           |
-| `$0400`–`$07E7` | Screen memory: 1000 bytes, one per character on screen (lesson 1.3)            |
-| `$0801`–        | BASIC programs, and your program at `$0810`                                    |
-| `$A000`–`$BFFF` | BASIC ROM                                                                      |
-| `$C000`–`$CFFF` | 4 KB of RAM that BASIC does not use: free for your programs                    |
-| `$D000`–`$DFFF` | The chips: video (VIC-II, `$D000`), sound (SID, `$D400`), colour RAM (`$D800`) |
-| `$E000`–`$FFFF` | KERNAL ROM                                                                     |
+| Addresses       | What is there                                      |
+| --------------- | -------------------------------------------------- |
+| `$0000`–`$00FF` | Zero page: the CPU reaches it fastest (lesson 1.2) |
+| `$0100`–`$01FF` | The stack (module 4)                               |
+| `$0400`–`$07E7` | Screen memory, one byte per character (lesson 1.3) |
+| `$0801`–`$9FFF` | BASIC programs; your program starts at `$0810`     |
+| `$A000`–`$BFFF` | BASIC ROM                                          |
+| `$C000`–`$CFFF` | 4 KB of RAM that BASIC leaves free for you         |
+| `$D000`–`$DFFF` | The chips: video, sound, colour RAM                |
+| `$E000`–`$FFFF` | KERNAL ROM                                         |
+
+In the chip area, the video chip (VIC-II) starts at `$D000`, the sound chip (SID) at `$D400`, and
+colour RAM at `$D800`.
 
 Sources: [C64-Wiki, Memory Map](https://www.c64-wiki.com/wiki/Memory_Map) and
 [sta.c64.org, C64 memory map](https://sta.c64.org/cbm64mem.html).
@@ -219,8 +220,19 @@ way.
 
 ## Run
 
-Press **Assemble & run** and compare the register boxes with your predictions. Then look at the
-memory view at `$0810`: the bytes there are your program.
+Your program is over in a tiny fraction of a second. Then BASIC carries on, and it uses A, X and
+Y too, so after a plain run the register boxes show BASIC's values, not yours. To see what your
+program leaves behind, stop the C64 just before it returns, with a **breakpoint**:
+
+1. Click the line number of `rts` (line 7). A red dot appears in front of it.
+2. Press **Assemble & run**. The C64 stops just before it runs `rts`: the line is highlighted, and
+   the register boxes show what your program left in A, X and Y.
+
+Compare them with your predictions. Then press ▶ under the C64 screen to let the program finish.
+(Click the line number again to remove the breakpoint.)
+
+Last, type `$0810` into the address box above the memory view and press Enter: the bytes there are
+your program.
 
 ## Modify
 

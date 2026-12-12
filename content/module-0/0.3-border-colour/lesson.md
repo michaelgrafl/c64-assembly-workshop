@@ -15,7 +15,8 @@ predictions:
   - id: address-bytes
     question: >-
       `sta $d020` is stored at `$0812` as three bytes: the code `$8D` and then the address, which
-      takes two bytes. What byte is at `$0813`?
+      takes two bytes, `$D0` and `$20`, in an order this lesson has not told you. Guess: what byte
+      is at `$0813`?
     answer: $20
     measure: { kind: memory, address: $0813 }
     explain: >-

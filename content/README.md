@@ -35,3 +35,21 @@ and addresses, for the review queue (T-009). The instructions and memory landmar
 also listed in each lesson's `introduces:` front matter, for the course map; `npm test` checks them
 against the lessons' programs and text (`docs/lesson-format.md`, "What a lesson introduces"). The
 module list and landmarks of the whole course are in `src/course/modules.ts`.
+
+## Using the debugger in lesson text
+
+A lesson program returns to BASIC within a frame, so "press Assemble & run, then Step" steps
+through BASIC in the ROM, and after a plain run the register boxes show BASIC's values. Lessons use
+one sequence, checked in the browser (T-030, T-031):
+
+- "Put a breakpoint on `<instruction>` (line n) and press **Assemble & run**": the C64 stops before
+  that line. Name the instruction, not only the line number; a breakpoint on a comment, blank or
+  `* =` line never stops.
+- Then **Step** (one instruction, with a note on what changed), **◀ Back**, or ▶ (runs on to the
+  next stop: once per pass in a loop, or to the end).
+- To read what a program leaves in A, X, Y and the flags, a breakpoint on `rts`.
+- To see memory the program stored to, the memory view while paused: stored bytes are highlighted.
+
+Lesson 0.2 (Run) introduces breakpoints and 1.1 (Run) teaches the sequence with Step; later lessons
+refer to it briefly. Don't rely on the C64 picture while paused (it can be half drawn, T-022) or on
+the exact wording of check messages.

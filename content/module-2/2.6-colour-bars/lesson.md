@@ -43,7 +43,7 @@ exercises:
     solution: bar3.asm
     checks:
       - id: blocks
-        title: Rows 0–2 are solid red blocks
+        title: Rows 0–2 are solid blocks
         kind: memory
         range: $0400-$0477
         equals: $a0
@@ -173,8 +173,7 @@ The two numbers this lesson is about.
 Screen codes `$80`–`$FF` are the reversed versions of `$00`–`$7F`: the character's pixels and
 its background swap. A space is `$20`, so `$A0` is a reversed space, a cell filled with the
 character's colour. ([sta.c64.org, screen codes](https://sta.c64.org/cbm64scr.html); the tests of
-this course check this in the character ROM, which has one quirk: the reversed `@` is one pixel
-off.)
+this course check this in the character ROM.)
 
 ### A thousand cells, one byte of X
 
@@ -198,11 +197,8 @@ bars end exactly at the bottom of the screen.
 You have seen both ways to run a loop. Counting **up** (`ldx #0` … `inx`, `cpx #200`, `bne`)
 gives X the values 0 to 199, so the base is the first cell. Counting **down** (`ldx #200` …
 `dex`, `bne`) gives 200 to 1, saves the compare, but needs the base one below the first cell
-(`$03FF`). Both fill the same cells; the off-by-one bugs of lessons 2.2 and 2.4 come from mixing
-the two. This lesson counts up.
-
-When the program returns, BASIC prints `READY.` over your picture. The bars underneath are
-still there in memory.
+(`$03FF`). Both fill the same cells. Mixing the two, a loop that counts down with the base address
+of one that counts up, was the bug in lesson 2.4. This lesson counts up.
 
 ## Predict
 
@@ -210,7 +206,8 @@ Read the program: one bar, five rows tall.
 
 ## Run
 
-Press **Assemble & run**.
+Press **Assemble & run**. To see X in the register box as the loop leaves it, put a breakpoint on
+`rts` first.
 
 ## Modify
 
@@ -220,3 +217,7 @@ Change one number so the bar is three rows tall.
 
 The module project: fill the whole screen with five bars, five rows each: red, orange, yellow,
 green and light blue from top to bottom.
+
+When the program returns, BASIC prints `READY.` across one of your bars, over six of your blocks.
+That is fine: the checks look at the screen at the moment your program returns, before BASIC
+prints anything.

@@ -21,7 +21,8 @@ predictions:
     measure: { kind: memory, address: $081e }
     explain: >-
       `.text "hello"` stores the screen codes of H, E, L, L, O, because `.enc "screen"` is in
-      force: `$08` first. In the editor, the bytes next to the last line are the message.
+      force: `$08` first. In the editor, the bytes next to the last line start with it:
+      `08 05 0C …`, H, E, L and the rest of the message.
 
 exercises:
   run:
@@ -117,8 +118,9 @@ exercises:
 quiz:
   recall:
     - id: indexed
-      question: Y holds 3. Which address does `sta $0400,y` store to?
-      answer: $0403
+      question: X holds 5. Which address does `sta $0428,x` store to?
+      answer: $042d
+      explain: '`$0428` + 5 = `$042D`: row 1, column 5.'
     - id: lda-zero
       question: '`lda` loads the byte 0. Which flag does that set?'
       choices: [N, Z, C]
@@ -170,13 +172,29 @@ alternative: end the data with a **0 byte** (`.byte 0`) and stop when `lda` load
 for 0, so `beq` right after it can leave the loop. The catch: screen code 0 is `@`, so a message
 ending this way cannot contain `@`.
 
+The loop still needs a way back to its start, and without `cpy` there is nothing to compare. But
+`iny` sets Z only when Y wraps round from `$FF` to 0, which never happens in a message shorter than
+256 bytes, so `bne loop` right after `iny` always jumps back:
+
+```
+loop:   lda msg,y   ; Z is set by the 0 byte
+        beq done    ; the marker: leave
+        ...         ; use the character
+        iny
+        bne loop    ; always jumps back
+done:   rts
+```
+
 ## Predict
 
 Read the program. The message is the last line; `msg` is its address, `$081E`.
 
 ## Run
 
-Press **Assemble & run**, then step through one pass and watch Y and A.
+Put a breakpoint on `lda msg,y` (line 6) and press **Assemble & run**. Step through one pass, five
+instructions, until you are back at `lda msg,y`, and watch Y and A: A gets a character, `sta`
+puts it on the screen, and Y moves on. Press ▶ to finish. (A breakpoint on `rts` shows A as the
+program leaves it.)
 
 ## Modify
 

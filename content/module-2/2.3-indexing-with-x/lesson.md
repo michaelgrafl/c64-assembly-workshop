@@ -7,14 +7,14 @@ predictions:
     answer: 40
     measure: { kind: executions, line: 5 }
     explain: >-
-      Once per column: X goes $00, $01, … $27, and that is 40 values.
+      Once per column: X goes `$00`, `$01`, … `$27`, and that is 40 values.
   - id: x-at-end
     question: What is X when the loop ends?
     answer: $28
     measure: { kind: register, register: x }
     explain: >-
-      The last cell written is $0427, with X = $27. But `inx` runs once more before `cpx` lets
-      the loop end, so X is $28 (40). Step through the final pass to see it.
+      The last cell written is `$0427`, with X = `$27`. But `inx` runs once more before `cpx`
+      lets the loop end, so X is `$28` (40). The Run step shows how to see it.
 
 exercises:
   run:
@@ -57,11 +57,11 @@ exercises:
           is decided by `cpx #40`.
       - check: second-row
         text: >-
-          A row is 40 cells, so the second row starts 40 bytes after $0400. 40 in hex is $28.
+          A row is 40 cells, so the second row starts 40 bytes after `$0400`. 40 in hex is `$28`.
       - check: rest
         text: >-
           If the top row is still filled, the address in `sta` has not changed yet. If some other
-          row is filled, count again: $0400 + $28 = $0428.
+          row is filled, count again: `$0400` + `$28` = `$0428`.
 
   make:
     starter: hearts.asm
@@ -87,8 +87,8 @@ exercises:
           address in `sta` change.
       - check: bottom-row
         text: >-
-          The bottom row is row 24 (rows count from 0). It starts 24 × 40 = 960 bytes after $0400.
-          960 is $03C0, so the row starts at $07C0.
+          The bottom row is row 24 (rows count from 0). It starts 24 × 40 = 960 bytes after
+          `$0400`. 960 is `$03C0`, so the row starts at `$07C0`.
       - check: returns
         text: >-
           A program that never gets back to BASIC is usually a loop that never ends. Check that X
@@ -124,7 +124,9 @@ review:
       loop?
     answer: 40
   - id: passes
-    question: How many times does the body of that loop run?
+    question: >-
+      A loop starts with `ldx #0` and ends with `inx`, `cpx #40`, `bne loop`. How many times does
+      its body run?
     answer: 40
 ---
 
@@ -136,14 +138,14 @@ From lessons 1.3 and 2.2: how a loop that counts up decides to stop.
 
 ### One instruction, forty cells
 
-`sta $0400,x` stores A at $0400 + X. Screen memory starts at $0400, so counting X upwards walks
-along the top row of the screen, one character cell per step.
+`sta $0400,x` stores A at `$0400` + X. Screen memory starts at `$0400`, so counting X upwards
+walks along the top row of the screen, one character cell per step.
 
-The screen is 25 rows of 40 cells, stored row after row: the top row is $0400–$0427, the second
-row starts at $0400 + 40 = $0428, and the last cell of the screen is $07E7. In these lessons rows
+The screen is 25 rows of 40 cells, stored row after row: the top row is `$0400`–`$0427`, the
+second row starts at `$0400` + 40 = `$0428`, and the last cell of the screen is `$07E7`. In these lessons rows
 and columns count from 0, just like X does: the top row is row 0.
 
-The program in the editor puts screen code $51, a ball (●), into each of the 40 cells of row 0.
+The program in the editor puts screen code `$51`, a ball (●), into each of the 40 cells of row 0.
 
 ## Predict
 
@@ -151,7 +153,15 @@ Read the program in the editor before you run it. Line 5 is `lda #$51`.
 
 ## Run
 
-Press **Assemble & run**. Then step through the last pass of the loop and watch X.
+Press **Assemble & run**. To see X when the loop ends, put a breakpoint on `rts` (line 10) and
+press **Assemble & run** again: X is `$28`, although the last cell, `$0427`, was written with X =
+`$27`.
+
+To see where the extra 1 comes from, remove that breakpoint, put one on `cpx #40` (line 8) and run
+again. The C64 stops at the end of the first pass: `sta` wrote `$0400` with X = 0, and X is
+already 1, because `inx` comes before the compare. Step twice, through `cpx` and `bne`, and read
+the notes. Every pass is the same; in the last one `inx` turns `$27` into `$28`, and that is when
+`cpx #40` finds them equal.
 
 ## Modify
 
@@ -160,4 +170,4 @@ Change one number so the row is drawn on the second screen line instead. (A row 
 ## Make
 
 Now write it yourself: fill the bottom row of the screen with hearts. A heart (♥) is screen code
-$53.
+`$53`.
