@@ -32,7 +32,6 @@ export type DiagnosticCode =
   | 'unknown-directive'
   | 'unsupported-directive'
   | 'unsupported-syntax'
-  | 'space-in-index'
   // symbols
   | 'undefined-symbol'
   | 'symbol-case'

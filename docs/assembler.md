@@ -20,9 +20,31 @@ reference is the 64tass v1.60 manual, <https://tass64.sourceforge.net/>. Where 6
 surprising for a beginner, this assembler rejects the construct with an explanation instead of
 copying it.
 
-`src/assembler/tass64.test.ts` assembles a sample program that uses every feature and, if
-`64tass` is on the PATH, compares the result byte for byte. Without 64tass the comparison is
-skipped with a message.
+### Cross-check against 64tass
+
+This is checked, not just intended. `src/assembler/tass64.test.ts` runs the corpus in
+`src/assembler/tass64.corpus.ts` through both assemblers:
+
+- **Accepted programs** (one per mnemonic covering all 151 opcode/mode pairs with literal and
+  forward-referenced operands, plus programs for expressions and precedence, zero-page selection
+  and forward references, labels and local labels, every directive, includes, both text
+  encodings, the BASIC stub and spacing/case): each must assemble here without errors and give
+  the same `.prg`, byte for byte, as 64tass.
+- **Rejected constructs**: each must be rejected here, and 64tass must do what the corpus records
+  (fail with a given message, warn, or produce given bytes). This keeps every claim about 64tass
+  in our messages and in this document true.
+
+Checked with **64tass v1.60.3243** (source release `64tass-1.60.3243-src.zip` from
+<https://sourceforge.net/projects/tass64/files/source/>), run as
+
+```sh
+64tass -a --quiet --no-caret-diag main.asm -o out.prg
+```
+
+`sh scripts/build-64tass.sh` downloads that release, checks its SHA-256 and builds it into
+`.toolchain/64tass/bin/64tass` (gitignored; needs a C compiler and make). The test uses that binary,
+or else a `64tass` on the PATH. Without either, the 64tass comparisons are skipped with a message
+saying how to build it.
 
 ## Lines
 
@@ -45,6 +67,8 @@ directives: `lda #1` may start in the first column.
 - Names start with a letter or `_` and contain letters, digits and `_`. Instruction names
   (`lda`, `inx`, ...), the register names `a`, `x`, `y`, and names starting with `__` are not
   allowed.
+- A label that does not start in the first column needs a colon. (64tass also takes `  foo nop`
+  as a label; here `foo` is reported as an unknown instruction, which catches typos.)
 - Labels and constants can be used before they are defined (forward references).
 - **Case.** A name must be written with the same capitals everywhere, and two names may not differ
   only in case (`loop` and `Loop`). 64tass ignores case by default and treats it as significant
@@ -68,7 +92,9 @@ directives: `lda #1` may start in the first column.
 ## Setting the address
 
 `* = $0810` sets the address where the following code and data go. A program must set it before
-its first label, instruction or data. It may be set several times; the parts may not overlap.
+its first label, instruction or data. It may be set several times; the parts may not overlap
+(64tass lets later bytes overwrite earlier ones; here that is an error) and may not run past
+$ffff (64tass wraps around with a warning).
 
 ## Values and expressions
 
@@ -90,10 +116,12 @@ Operators, from tightest to loosest:
 
 `<` and `>` apply to everything to their right: `<label+1` is the low byte of `label+1`, as in
 64tass. They are only allowed at the start of a value or right after `(`; elsewhere
-(`1 + <label`) the assembler asks for parentheses.
+(`1 + <label`) the assembler asks for parentheses. 64tass accepts them there and still applies
+them to everything to their right (`1+<label+1` is `1+<(label+1)`), which is easy to misread.
 
 Values used as bytes must be 0-255, words 0-65535, addresses $0000-$ffff. Negative values are
-rejected even where 64tass would accept them (`lda #-1`); write the byte (`lda #$ff`).
+rejected even where 64tass would accept them (`lda #-1` is `lda #$ff` in 64tass); write the byte
+(`lda #$ff`). 64tass rejects `.byte -1` too.
 
 ## Instructions
 
@@ -115,10 +143,21 @@ Mnemonics and the registers `a`, `x`, `y` may be upper or lower case.
 - **Zero page** is chosen automatically from the value: if the address is $00-$ff and the
   instruction has a zero-page form, the shorter form is used, however the number was written
   (`lda $0012` is zero page, as in 64tass). This also works when the label is defined later.
-- **No spaces around the index comma**: write `$0400,x`. 64tass only recognises the index register
-  when it directly follows the comma, so `$0400, x` is an error.
-- An operand that starts with `(` is indirect. To calculate an address, don't start with a bracket:
-  `2*(a+b)`, not `(a+b)*2`.
+- When the size of an instruction decides whether its own operand fits in zero page, the result
+  is the same as in 64tass: while a value is still unknown the absolute form is assumed, so code
+  that would be consistent either way (`* = $fd`, `lda end`, `end`) ends up absolute; code that is
+  consistent neither way (`* = $fd`, `lda $1ff-end`, `end`) is an `unstable` error, as 64tass
+  reports "can't calculate stable value".
+- Spaces around the index comma are allowed, as in 64tass: `$0400,x`, `$0400, x` and
+  `($fb), y` all work.
+- An operand that starts with `(` is indirect here. 64tass only treats it as indirect when the
+  brackets enclose the whole operand (`(ptr),y`); `($10)+1` is a plain address to 64tass, which is
+  too easy to misread, so this assembler rejects it. To calculate an address, don't start with a
+  bracket: `2*(a+b)`, not `(a+b)*2`.
+- Doubled brackets `((...))` are not allowed in an instruction's operand. 64tass reads the inner
+  pair as indirect addressing there, so `jmp (($0314))` and `lda #((2))` are errors in 64tass and
+  `lda #1+((2))` fails with "add of int and address not possible". In data (`.byte ((2))`) they are
+  plain grouping in both assemblers and allowed.
 - Branches reach 128 bytes back or 127 forward, counted from the next instruction. 64tass only
   turns long branches into `jmp` with `--long-branch`; here a branch that is too far is an error
   that says how far it is and how to rewrite it.
@@ -139,7 +178,8 @@ Directive names are case-insensitive. Quotes inside a string are written twice:
 `.text 'it''s'`.
 
 **`.include`** paths are relative to the including file (`..` and `.` work). Each file may be
-included once; including a file from itself (directly or not) is an error.
+included once (64tass allows repeats; here a repeat is almost always a mistake that would define
+every label twice); including a file from itself (directly or not) is an error, as in 64tass.
 
 ### Text and encodings
 
@@ -205,8 +245,7 @@ Each diagnostic has a `severity`, a stable `code`, a `message` saying what is wr
 | `unknown-instruction` | Not a mnemonic; suggests the nearest one (`lad` → `lda`). |
 | `unknown-directive` | Not a directive; suggests the nearest supported one. |
 | `unsupported-directive` | A real 64tass directive this assembler leaves out, with an alternative. |
-| `unsupported-syntax` | 64tass syntax left out on purpose: anonymous labels, `:=`, `@w`, `<` mid-expression, `#+`. |
-| `space-in-index` | `$0400, x`. |
+| `unsupported-syntax` | 64tass syntax left out on purpose: anonymous labels, `:=`, `@w`, `<` mid-expression, `#+`, an operand starting with `(` that is not indirect, `((...))` in an instruction. |
 | `undefined-symbol` | Suggests a close name; explains local-label scope when relevant. |
 | `symbol-case` | `loop` used, `Loop` defined. |
 | `duplicate-symbol` | Defined twice, or two names differing only in case. |
@@ -218,7 +257,7 @@ Each diagnostic has a `severity`, a stable `code`, a `message` saying what is wr
 | `branch-out-of-range` | Says how far the target is and suggests an inverted branch over a `jmp`. |
 | `no-origin` | Code or a label before the first `* =`. |
 | `address-overflow`, `overlap` | Output past $ffff, or two parts writing the same address. |
-| `unstable` | Label values never settle (e.g. a `.fill` sized by a label after it). |
+| `unstable` | Label values never settle (e.g. a `.fill` sized by a label after it, or a zero-page choice that flips every pass). 64tass fails on the same programs. |
 | `missing-hash` (warning) | `lda 40`: a decimal number, character or decimal constant used as an address by an instruction that has an immediate mode. Writing the address in hex silences it. |
 | `uppercase-text` (warning) | Capital letters in text or a character constant. |
 | `jmp-indirect-bug` (warning) | `jmp ($xxff)`: the NMOS 6502 reads the high byte from $xx00. |
@@ -229,8 +268,9 @@ Each diagnostic has a `severity`, a stable `code`, a `message` saying what is wr
    plus a statement. The text encoding and the local-label scope are fixed per line here.
 2. **Lay out** in passes. Each pass walks all lines, assigns addresses and evaluates expressions,
    using values from the previous pass for symbols not yet seen. Unknown values assume the long
-   (absolute) form. Passes repeat until no symbol changes; after 8 passes instructions may grow but
-   no longer shrink, which guarantees an end. The stable pass provides bytes and diagnostics.
+   (absolute) form. Passes repeat until no symbol changes, at most 20 times, as in 64tass;
+   a program that has not settled by then gets an `unstable` error. The stable pass provides bytes
+   and diagnostics.
 3. **Collect** the listing, address map, segments and `.prg`.
 
 The opcode table (`opcodes.ts`) was generated from <https://www.masswerk.at/6502/6502_instruction_set.html>
