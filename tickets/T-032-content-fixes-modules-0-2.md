@@ -1,7 +1,7 @@
 ---
 id: T-032
 title: Content fixes for modules 0–2 from the first walk-through
-status: todo
+status: in-progress
 depends: [T-010]
 decisions: [ADR-0003]
 ---

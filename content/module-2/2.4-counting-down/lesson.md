@@ -155,6 +155,10 @@ Read the program before you run it. Line 7 is `dex`.
 Press **Assemble & run**. The row looks the same as in lesson 2.3, but it was filled from right to
 left.
 
+To check your predictions for X and Z in the register boxes, put a breakpoint on `rts` (line 9) and
+press **Assemble & run** again: the C64 stops before `rts`, with X and the flags as the loop left
+them.
+
 ## Modify
 
 Change one number so only the left half of the top row (20 cells) is filled.

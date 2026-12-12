@@ -6,14 +6,15 @@ introduces:
 
 predictions:
   - id: x-box
-    question: Line 5 loads X with 200. What will the X box show after the run?
+    question: >-
+      Line 5 loads X with 200. The register boxes show hex: what will the X box show when your
+      program ends?
     answer: $C8
     measure: { kind: register, register: x }
     explain: >-
-      The register boxes show hex: 200 = 12 × 16 + 8 = `$C8`. It is the same byte, written
-      differently.
+      200 = 12 × 16 + 8 = `$C8`. It is the same byte, written differently.
   - id: y-box
-    question: Line 6 loads Y with `%00001111`. What will the Y box show?
+    question: Line 6 loads Y with `%00001111`. What will the Y box show then?
     answer: $0F
     measure: { kind: register, register: y }
   - id: program-byte
@@ -219,8 +220,19 @@ way.
 
 ## Run
 
-Press **Assemble & run** and compare the register boxes with your predictions. Then look at the
-memory view at `$0810`: the bytes there are your program.
+Your program is over in a tiny fraction of a second. Then BASIC carries on, and it uses A, X and
+Y too, so after a plain run the register boxes show BASIC's values, not yours. To see what your
+program leaves behind, stop the C64 just before it returns, with a **breakpoint**:
+
+1. Click the line number of `rts` (line 7). A red dot appears in front of it.
+2. Press **Assemble & run**. The C64 stops just before it runs `rts`: the line is highlighted, and
+   the register boxes show what your program left in A, X and Y.
+
+Compare them with your predictions. Then press ▶ under the C64 screen to let the program finish.
+(Click the line number again to remove the breakpoint.)
+
+Last, type `$0810` into the address box above the memory view and press Enter: the bytes there are
+your program.
 
 ## Modify
 

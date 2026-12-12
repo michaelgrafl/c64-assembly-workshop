@@ -1,7 +1,7 @@
 ---
 id: T-030
 title: Lesson text that needs the debugger before it exists
-status: todo
+status: in-progress
 depends: [T-006]
 decisions: [ADR-0003]
 ---

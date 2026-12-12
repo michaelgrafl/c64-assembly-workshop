@@ -210,7 +210,8 @@ Read the program: one bar, five rows tall.
 
 ## Run
 
-Press **Assemble & run**.
+Press **Assemble & run**. To see X in the register box as the loop leaves it, put a breakpoint on
+`rts` first.
 
 ## Modify
 
