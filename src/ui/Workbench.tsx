@@ -23,6 +23,8 @@ import { useDebugger } from './debugger/useDebugger';
 import { progressStore, useProgress } from './course/progressStore';
 import { audioOut, useMachine } from './machine/useMachine';
 import { CoursePane, type CheckState } from './panes/CoursePane';
+import { ExportPrg } from './export/ExportPrg';
+import { prgFileName } from './export/prg';
 import { EditorPane, type Assembly } from './panes/EditorPane';
 import { MachinePane, machineSummary } from './panes/MachinePane';
 import type { Project } from './project';
@@ -328,6 +330,7 @@ function LessonPanes({
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
       <MachinePane machine={machine} labels={assembly.result.labels} debug={debug} />
+      <ExportPrg result={assembly.result} name={prgFileName(lesson)} />
     </>
   );
 }

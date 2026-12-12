@@ -37,6 +37,7 @@ const { headerSmoke } = await import('./smoke-header.mjs');
 const { scriptedSmoke } = await import('./smoke-scripted.mjs');
 const { toolsSmoke } = await import('./smoke-tools.mjs');
 const { interruptSmoke } = await import('./smoke-interrupts.mjs');
+const { exportSmoke } = await import('./smoke-export.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -111,6 +112,7 @@ try {
     });
     // T-070: scripted runs with joystick input, on the fixture lesson (?fixtures).
     await scriptedSmoke({ browser, url, check });
+    await exportSmoke({ browser, url, check }); // T-072: Export .prg in the top bar, two widths
   }
   // T-079: the tool tabs of the C64 pane, running and paused, at 1440 and 1280 px.
   if (!mapOnly && !debuggerOnly) {
