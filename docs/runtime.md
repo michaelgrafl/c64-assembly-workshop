@@ -52,7 +52,7 @@ types):
 | `boot` / `reset` | Restore the boot snapshot (paused) / power-cycle (running). |
 | `launch { prg, plan }` | Assemble & run, as above. |
 | `run`, `pause` | Real-time running at the current speed; pause stops at an instruction boundary. |
-| `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. |
+| `step`, `stepFrame` | One instruction / to the start of the next frame. Pause first. Both can be undone with `stepBack`. |
 | `runFrames { n }` | n frames as fast as possible (for checks and measurements); returns the stop reason and the time it took. |
 | `setSpeed { speed }` | 1 = PAL speed (50.12 frames/s). Sound only plays at 1. |
 | `cpu`, `read`, `readRam`, `readColorRam`, `write` | As on `Machine`. |
@@ -61,6 +61,9 @@ types):
 | `keyDown { key }`, `keyUp { key }`, `releaseKeys` | Hold and release physical C64 keys (`Machine.keyDown` etc.). |
 | `watch { ranges }` | Memory ranges included in every status. |
 | `setAudio { enabled }`, `refresh` | Audio messages on/off; emit a status and frame now. |
+| `setSource { addrs }` | Debugger: addresses of the program's instructions that have a source line. |
+| `stepInto`, `stepOver`, `runToSource` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
+| `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
 
 Messages from the worker besides results:
 
@@ -74,6 +77,7 @@ Messages from the worker besides results:
   `$D012` or the CIA timers, or a `write` command), else 0. The memory view shows stored-to bytes
   highlighted and changed-without-a-store bytes in the same colour with a dotted underline; the
   tooltip says which.
+  `debug` is the debugger's state (docs/debugger.md).
 - `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status.
 - `audio`: mono float samples at the init sample rate, only at speed 1 while running.
 
@@ -134,7 +138,9 @@ Playwright's headless Chromium (`scripts/smoke-browser.mjs`; `--dev` uses the de
 Assemble & run of the lesson 2.3 program, the gutter, the filled top row, that the registers and
 the memory view after Pause equal what the machine reports, Step, canvas pixels, audio sample
 rate, 50 Hz pacing, typing on the C64 keyboard, DEL, the cursor keys and HOME, joystick port 2, the highlight of a store that did not change the value,
-and no page errors.
+and no page errors. Then the course pane and map (T-007, T-009) and the debugger on lesson 2.4
+(`scripts/smoke-debugger.mjs`, T-006; docs/debugger.md). `--map-only` and `--debugger-only` run
+only those parts; `--debug-screenshot <png>` saves lesson 2.4 paused in the debugger.
 
 The browser is installed project-locally, once: `npm run browser:install` (into
 `.toolchain/ms-playwright`, gitignored). It is not part of `npm test`.

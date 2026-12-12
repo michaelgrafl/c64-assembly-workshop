@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SCRATCH_FILE,
   SCRATCH_STARTER,
@@ -18,13 +18,17 @@ import {
 import { launchPlan } from '../runtime/launch';
 import { checker } from './course/checker';
 import { LessonBoundary } from './course/LessonBoundary';
+import { useDebugger } from './debugger/useDebugger';
 import { progressStore, useProgress } from './course/progressStore';
 import { audioOut, useMachine } from './machine/useMachine';
 import { CoursePane, type CheckState } from './panes/CoursePane';
 import { EditorPane, type Assembly } from './panes/EditorPane';
-import { MachinePane } from './panes/MachinePane';
+import { MachinePane, machineSummary } from './panes/MachinePane';
 import type { Project } from './project';
 import { Splitter } from './Splitter';
+
+const NO_LINES: readonly number[] = [];
+const noop = () => {};
 
 /** Live assembly runs this long after the last keystroke. */
 const ASSEMBLE_DELAY_MS = 250;
@@ -137,7 +141,19 @@ function LessonPanes({
   const [check, setCheck] = useState<CheckState>({ checking: false, response: null });
   const checkSeq = useRef(0);
   const machine = useMachine();
-  const { client, phase } = machine;
+  const { client, phase, status } = machine;
+  // The debugger acts on the visible machine only (`client`); checks run on their own worker.
+  const debug = useDebugger({
+    client,
+    ready: phase === 'ready',
+    status,
+    files: project.files,
+    assembly: assembly.result,
+    onSelect: noop, // a lesson exercise is one file
+    active: project.active,
+    scope: `${lesson.id}/${exStep}`,
+  });
+  const { prepareLaunch } = debug;
 
   // Assemble as the learner types, for the gutter and the squiggles.
   useEffect(() => {
@@ -229,6 +245,7 @@ function LessonPanes({
     else if (!client || phase !== 'ready') setRunNote('the C64 is not ready');
     else {
       setRunNote(`running with ${plan.command}`);
+      prepareLaunch(a.result, project.files);
       client
         .call({ op: 'launch', prg: prg.slice(), plan })
         .catch((e: Error) => setRunNote(`could not start: ${e.message}`));
@@ -237,7 +254,7 @@ function LessonPanes({
     // The checks judge every attempt, including one that does not assemble.
     setCheck((s) => ({ ...s, checking: true }));
     runChecks(code, true, plan ? prg : null);
-  }, [lesson, exStep, code, client, phase, runChecks]);
+  }, [lesson, exStep, code, client, phase, runChecks, prepareLaunch, project.files]);
 
   const resetToStarter = useCallback(() => {
     if (window.confirm('Replace your code with the starter code? Your changes are lost.')) {
@@ -245,9 +262,26 @@ function LessonPanes({
     }
   }, [onText, file, exercise, lesson]);
 
+  const active = project.active;
+  const { editorView, setBreakpoints, breakpoints, codeLines, act } = debug;
+  const view = useMemo(() => editorView(active), [editorView, active]);
+  const paused = status && !status.running ? status : null;
+  const editorDebug = {
+    breakpoints: breakpoints[active] ?? NO_LINES,
+    onBreakpoints: setBreakpoints,
+    codeLines: codeLines.get(active) ?? null,
+    view,
+    pausedAt: paused ? machineSummary(paused) : null,
+    offSource: debug.offSource,
+    stale: debug.stale,
+    nothingLaunched: !debug.launched,
+    onRunToSource: () => act('runToSource'),
+    busy: !!status?.debug.goal,
+  };
+
   return (
     <>
-      <CoursePane lesson={lesson} progress={lp} check={check} />
+      <CoursePane lesson={lesson} progress={lp} check={check} trace={debug.aiTrace} />
       <Splitter
         label="Resize course pane"
         onDrag={(dx) => update((w) => ({ ...w, course: w.course + dx }))}
@@ -266,13 +300,14 @@ function LessonPanes({
         onAssembleRun={assembleAndRun}
         canRun={phase === 'ready'}
         runNote={runNote}
+        debug={editorDebug}
       />
       <Splitter
         label="Resize C64 pane"
         onDrag={(dx) => update((w) => ({ ...w, machine: w.machine - dx }))}
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
-      <MachinePane machine={machine} labels={assembly.result.labels} />
+      <MachinePane machine={machine} labels={assembly.result.labels} debug={debug} />
     </>
   );
 }

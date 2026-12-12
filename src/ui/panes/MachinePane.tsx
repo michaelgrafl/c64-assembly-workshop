@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CYCLES_PER_FRAME } from '../../emulator';
 import type { MachineStatus, MemoryRange } from '../../runtime/protocol';
+import { HISTORY_MAX_MOVES } from '../../runtime/debug';
+import { TraceView } from '../debugger/TraceView';
+import type { DebuggerState } from '../debugger/useDebugger';
 import { bytesAt, hex4, parseAddress } from '../machine/format';
 import { BYTES_PER_ROW, MemoryView } from '../machine/MemoryView';
 import { Registers } from '../machine/Registers';
@@ -20,7 +23,15 @@ const PRESETS: [string, number][] = [
   ['$D000 VIC-II', 0xd000],
 ];
 const WATCH_KEY = 'workbench.watches';
-type Tab = 'memory' | 'watch' | 'stack';
+type Tab = 'memory' | 'watch' | 'stack' | 'trace';
+
+const GOAL_TEXT = {
+  into: 'running the interrupt to its end',
+  over: 'running the subroutine until it returns',
+  source: 'running until the CPU reaches your code',
+  step: 'stepping',
+  frame: 'running a frame',
+} as const;
 
 function loadWatches(): Watch[] {
   try {
@@ -38,6 +49,7 @@ function loadWatches(): Watch[] {
 /** One line that says what the machine is doing. */
 export function machineSummary(s: MachineStatus | null): string {
   if (!s) return '';
+  if (s.running && s.debug?.goal) return `${GOAL_TEXT[s.debug.goal]}… (❚❚ stops it)`;
   if (s.running) return s.fps ? `running · ${s.fps.toFixed(1)} fps` : 'running';
   const at = `$${hex4(s.cpu.pc)}`;
   switch (s.stop) {
@@ -50,12 +62,32 @@ export function machineSummary(s: MachineStatus | null): string {
   }
 }
 
+/** What the last debugger move did, for the status line. */
+export function lastMoveText(s: MachineStatus | null): string {
+  const m = s && !s.running ? s.debug?.lastMove : null;
+  if (!m) return '';
+  const what = {
+    into: 'step',
+    step: 'step',
+    over: 'over',
+    source: 'run to your code',
+    frame: 'frame',
+  }[m.kind];
+  const parts = [`${m.cycles.toLocaleString('en')} cycle${m.cycles === 1 ? '' : 's'}`];
+  if (m.kind !== 'into' && m.kind !== 'step' && m.instructions) {
+    parts.push(`${m.instructions.toLocaleString('en')} instructions`);
+  }
+  if (m.interrupts) parts.push(`${m.interrupts} interrupt${m.interrupts === 1 ? '' : 's'} ran too`);
+  return `last ${what}: ${parts.join(', ')}`;
+}
+
 interface Props {
   machine: MachineState;
   labels: Record<string, number>;
+  debug?: DebuggerState;
 }
 
-export function MachinePane({ machine, labels }: Props) {
+export function MachinePane({ machine, labels, debug }: Props) {
   const { client, status, phase, error } = machine;
   const [tab, setTab] = useState<Tab>('memory');
   const [memAddr, setMemAddr] = useState(0x0400);
@@ -74,13 +106,15 @@ export function MachinePane({ machine, labels }: Props) {
 
   // Ask the worker for exactly the memory the views show, read with every status.
   const memLength = Math.min(MEMORY_ROWS * BYTES_PER_ROW, 0x10000 - memAddr);
+  const debugRanges = debug?.ranges;
   const ranges = useMemo<MemoryRange[]>(
     () => [
       { addr: memAddr, length: memLength },
       STACK,
       ...watches.map((w) => ({ addr: w.addr, length: 1 })),
+      ...(debugRanges ?? []),
     ],
-    [memAddr, memLength, watches],
+    [memAddr, memLength, watches, debugRanges],
   );
   useEffect(() => {
     if (client && phase === 'ready') void client.call({ op: 'watch', ranges });
@@ -131,9 +165,11 @@ export function MachinePane({ machine, labels }: Props) {
           type="button"
           className="btn"
           disabled={!ready || running}
+          aria-label="Run"
+          title="Run (from where it is paused, at the speed set below)"
           onClick={() => call(client?.run())}
         >
-          ▶ Run
+          ▶
         </button>
         <button
           type="button"
@@ -148,18 +184,45 @@ export function MachinePane({ machine, labels }: Props) {
           type="button"
           className="btn"
           disabled={!ready}
-          onClick={() => call(client?.step())}
+          title="Run one instruction of your program (an interrupt that comes up runs in one go)"
+          onClick={() => (debug ? debug.act('stepInto') : call(client?.step()))}
         >
           Step
         </button>
+        {debug && (
+          <>
+            <button
+              type="button"
+              className="btn"
+              disabled={!ready}
+              title="Like Step, but a jsr runs its whole subroutine and stops after it"
+              onClick={() => debug.act('stepOver')}
+            >
+              Over
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!ready || running || !status?.debug.back}
+              title={
+                `Undo the last Step, Over, Frame or Run to my code (${status?.debug.back ?? 0} ` +
+                `can be undone, at most ${HISTORY_MAX_MOVES}). Running, Assemble & run, Reset, ` +
+                'typing on the C64 and changing memory start a new history.'
+              }
+              onClick={() => debug.act('stepBack')}
+            >
+              ◀ Back{status?.debug.back ? ` (${status.debug.back})` : ''}
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="btn"
           disabled={!ready}
-          title={`Run to the start of the next frame (${CYCLES_PER_FRAME} cycles)`}
+          title={`Step frame: run to the start of the next frame (${CYCLES_PER_FRAME} cycles)`}
           onClick={() => call(client?.stepFrame())}
         >
-          Step frame
+          Frame
         </button>
         <button
           type="button"
@@ -170,23 +233,32 @@ export function MachinePane({ machine, labels }: Props) {
         >
           ↺ Reset
         </button>
-        <span className="sp" />
-        Speed{' '}
-        <button
-          type="button"
-          className="btn"
-          disabled={!ready}
-          title="Change the speed (sound plays at 100% only)"
-          onClick={() => call(client?.call({ op: 'setSpeed', speed: nextSpeed }))}
-        >
-          {Math.round(speed * 100)}%
-        </button>
       </div>
       <div className="trans status">
         <span aria-live="polite" data-testid="machine-summary">
           {machineSummary(status)}
         </span>
+        {lastMoveText(status) && (
+          <span
+            data-testid="last-move"
+            title="Cycles measured by the emulator, including any the VIC-II stole"
+          >
+            · {lastMoveText(status)}
+          </span>
+        )}
         <span className="sp" />
+        <span>
+          Speed{' '}
+          <button
+            type="button"
+            className="btn"
+            disabled={!ready}
+            title="Change the speed (sound plays at 100% only)"
+            onClick={() => call(client?.call({ op: 'setSpeed', speed: nextSpeed }))}
+          >
+            {Math.round(speed * 100)}%
+          </button>
+        </span>
         <label title="What your keys do while the C64 screen has focus">
           Keys{' '}
           <select value={keyMode} onChange={(e) => setKeyMode(e.target.value as KeyMode)}>
@@ -197,7 +269,9 @@ export function MachinePane({ machine, labels }: Props) {
       </div>
       <Registers cpu={status?.cpu ?? null} base={running ? null : (status?.baseCpu ?? null)} />
       <div className="tabs subtabs" role="tablist" aria-label="Machine views">
-        {(['memory', 'watch', 'stack'] as Tab[]).map((t) => (
+        {(
+          (debug ? ['memory', 'watch', 'stack', 'trace'] : ['memory', 'watch', 'stack']) as Tab[]
+        ).map((t) => (
           <span key={t} className={tab === t ? 'on' : undefined}>
             <button
               type="button"
@@ -249,6 +323,14 @@ export function MachinePane({ machine, labels }: Props) {
       )}
       {tab === 'watch' && (
         <WatchList watches={watches} onChange={setWatches} labels={labels} values={watchValues} />
+      )}
+      {tab === 'trace' && debug && (
+        <TraceView
+          client={ready ? client : null}
+          status={status}
+          labelOf={debug.labelOf}
+          program={debug.program}
+        />
       )}
       {tab === 'stack' && (
         <StackView

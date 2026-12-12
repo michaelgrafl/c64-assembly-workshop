@@ -42,3 +42,4 @@ Rules:
 | 0013 | Progress is one versioned JSON document in localStorage, exported and imported as a file | accepted |
 | 0014 | Lesson Markdown is rendered with the marked library | accepted |
 | 0015 | The review queue schedules with five Leitner boxes on calendar days, six questions a session | accepted |
+| 0016 | Debugger moves, step back and trace live in the worker; history is reverse snapshot diffs | proposed |

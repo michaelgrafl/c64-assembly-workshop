@@ -2,6 +2,7 @@
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
 import type { C64Key, CpuState, StopReason } from '../emulator';
+import type { DebugStatus, MoveInfo, TraceEntry } from './debug';
 import type { LaunchPlan } from './launch';
 
 export interface MemoryRange {
@@ -43,6 +44,8 @@ export interface MachineStatus {
   fps: number;
   /** The watched ranges, read in the same instant as `cpu`. */
   memory: WatchedBytes[];
+  /** Debugger state (debug.ts), read in the same instant as `cpu`. */
+  debug: DebugStatus;
 }
 
 export interface InitOptions {
@@ -94,6 +97,22 @@ export interface Commands {
   setAudio: { args: { enabled: boolean }; result: void };
   /** Ask for a status and a frame now. */
   refresh: { args: object; result: void };
+
+  // The debugger (debug.ts, docs/debugger.md). A move resolves to what it did, or to null if it
+  // has not reached its goal within a few frames and goes on in real time (the status then has
+  // `debug.goal` set until it stops; Pause stops it).
+  /** Addresses of the instructions that have a source line (for into and source). */
+  setSource: { args: { addrs: number[] }; result: void };
+  /** One instruction of the program; interrupts on the way run in one go. */
+  stepInto: { args: object; result: MoveInfo | null };
+  /** Like stepInto, but a jsr runs until its subroutine returns. */
+  stepOver: { args: object; result: MoveInfo | null };
+  /** Run until the CPU reaches an instruction with a source line. */
+  runToSource: { args: object; result: MoveInfo | null };
+  /** Undo the newest move (step, stepFrame or one of the above). False if there is none. */
+  stepBack: { args: object; result: boolean };
+  /** The last TRACE_SIZE traced instructions, oldest first. */
+  trace: { args: object; result: TraceEntry[] };
 }
 
 export type Op = keyof Commands;

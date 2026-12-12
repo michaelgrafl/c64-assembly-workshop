@@ -12,6 +12,16 @@ import {
 } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import type { Diagnostic } from '../../assembler';
+import {
+  breakpointLines,
+  cyclesGutter,
+  debuggerExtension,
+  lineNumberToggle,
+  setBreakpointLines,
+  setCodeLines,
+  setDebugView,
+  type DebugView,
+} from '../debugger/editorDebug';
 import { asm6502Highlight, asm6502Language } from './asm6502';
 import { toLintDiagnostics } from './diagnostics';
 import { listingGutter, setListing } from './listingGutter';
@@ -27,7 +37,19 @@ interface Props {
   diagnostics: readonly Diagnostic[];
   /** Ctrl/Cmd+Enter. */
   onRun: () => void;
+  /** Breakpoint lines of this file (1-based). */
+  breakpoints?: readonly number[];
+  /** The editor moved or toggled breakpoints in `file`. */
+  onBreakpoints?: (file: string, lines: number[]) => void;
+  /** Lines of this file that have code (null: unknown). */
+  codeLines?: ReadonlySet<number> | null;
+  /** The paused line, its note and the cycle counts. */
+  debugView?: DebugView;
 }
+
+const NO_BREAKPOINTS: readonly number[] = [];
+const NO_DEBUG_VIEW: DebugView = { line: null, note: null, cycles: new Map() };
+const ignore = () => {};
 
 const theme = EditorView.theme(
   {
@@ -56,14 +78,17 @@ const theme = EditorView.theme(
 interface Callbacks {
   onChange: (file: string, text: string) => void;
   onRun: () => void;
+  onBreakpoints: (file: string, lines: number[]) => void;
   /** The file the view shows now. */
   file: string;
 }
 
 function editorExtensions(cb: { current: Callbacks }): Extension[] {
   return [
-    lineNumbers(),
+    debuggerExtension((lines) => cb.current.onBreakpoints(cb.current.file, lines)),
+    lineNumbers({ domEventHandlers: lineNumberToggle }),
     listingGutter(),
+    cyclesGutter,
     highlightActiveLineGutter(),
     history(),
     drawSelection(),
@@ -89,10 +114,14 @@ function editorExtensions(cb: { current: Callbacks }): Extension[] {
   ];
 }
 
-export function CodeEditor({ file, text, onChange, listing, diagnostics, onRun }: Props) {
+export function CodeEditor(props: Props) {
+  const { file, text, onChange, listing, diagnostics, onRun } = props;
+  const { onBreakpoints = ignore, breakpoints = NO_BREAKPOINTS, codeLines = null } = props;
+  const debugView = props.debugView ?? NO_DEBUG_VIEW;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const callbacks = useRef<Callbacks>({ onChange, onRun, file });
+  const callbacks = useRef<Callbacks>({ onChange, onRun, onBreakpoints, file });
+  const pausedLine = useRef<number | null>(null);
   /** Editor state of each file not on screen, so switching tabs keeps undo history. */
   const states = useRef(new Map<string, EditorState>());
   const extensions = useRef<Extension[] | null>(null);
@@ -100,6 +129,7 @@ export function CodeEditor({ file, text, onChange, listing, diagnostics, onRun }
   useEffect(() => {
     callbacks.current.onChange = onChange;
     callbacks.current.onRun = onRun;
+    callbacks.current.onBreakpoints = onBreakpoints;
   });
 
   // Create the view once; switch files, or take text that changed from outside (Reset to starter).
@@ -138,6 +168,32 @@ export function CodeEditor({ file, text, onChange, listing, diagnostics, onRun }
     v.dispatch(setDiagnostics(v.state, toLintDiagnostics(diagnostics, file, v.state.doc)));
     v.dispatch({ effects: setListing.of(listing) });
   }, [listing, diagnostics, file]);
+
+  // Breakpoints come from the app (they persist); the editor reports when it moves them.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    const cur = breakpointLines(v.state);
+    if (cur.length !== breakpoints.length || cur.some((l, i) => l !== breakpoints[i])) {
+      v.dispatch({ effects: setBreakpointLines.of(breakpoints) });
+    }
+  }, [breakpoints, file]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch({ effects: [setCodeLines.of(codeLines), setDebugView.of(debugView)] });
+    const line = debugView.line;
+    if (line !== null && line !== pausedLine.current && line <= v.state.doc.lines) {
+      v.dispatch({
+        effects: EditorView.scrollIntoView(v.state.doc.line(line).from, {
+          y: 'nearest',
+          yMargin: 80,
+        }),
+      });
+    }
+    pausedLine.current = line;
+  }, [debugView, codeLines, file]);
 
   return <div className="ed" ref={host} data-file={file} />;
 }

@@ -36,8 +36,11 @@ export function Screen({ client, keyMode, label }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const joy = useRef(0);
   const kbd = useRef<C64Keyboard | null>(null);
+  /** A key event went to the C64 since the last releaseKeys. */
+  const keysSent = useRef(false);
   const keyboard = () =>
     (kbd.current ??= new C64Keyboard((down, key) => {
+      keysSent.current = true;
       client?.call({ op: down ? 'keyDown' : 'keyUp', key }).catch(() => {});
     }));
 
@@ -78,6 +81,10 @@ export function Screen({ client, keyMode, label }: Props) {
   const releaseAll = () => {
     setJoy(0);
     kbd.current?.reset();
+    // Only when keys went to the C64: keyboard commands end the debugger's step-back history, so
+    // clicking Step (which blurs the screen) must not send one needlessly.
+    if (!keysSent.current) return;
+    keysSent.current = false;
     client?.call({ op: 'releaseKeys' }).catch(() => {});
   };
 

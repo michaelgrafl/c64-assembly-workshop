@@ -20,6 +20,7 @@ import {
   type Lesson,
   type LessonProgress,
   type LessonUpdate,
+  type TraceEntry,
 } from '../../course';
 import { CheckList } from '../course/CheckList';
 import { CopyForAi } from '../course/CopyForAi';
@@ -43,12 +44,14 @@ interface Props {
   lesson: Lesson;
   progress: LessonProgress;
   check: CheckState;
+  /** The debugger's recent trace of the program in the C64, for "Copy for AI chat" (T-019). */
+  trace?: readonly TraceEntry[] | null;
 }
 
 const TABS = ['Lesson', 'Hints', 'Notes'] as const;
 type Tab = (typeof TABS)[number];
 
-export function CoursePane({ lesson, progress: lp, check }: Props) {
+export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
   return (
@@ -84,7 +87,9 @@ export function CoursePane({ lesson, progress: lp, check }: Props) {
               onHints={() => setTab('Hints')}
             />
           )}
-          {tab === 'Hints' && <HintsTab lesson={lesson} lp={lp} check={check} act={act} />}
+          {tab === 'Hints' && (
+            <HintsTab lesson={lesson} lp={lp} check={check} act={act} trace={trace} />
+          )}
         </LessonBoundary>
         {tab === 'Notes' && (
           <>
@@ -109,11 +114,13 @@ function HintsTab({
   lp,
   check,
   act,
+  trace,
 }: {
   lesson: Lesson;
   lp: LessonProgress;
   check: CheckState;
   act: (f: LessonUpdate) => void;
+  trace?: readonly TraceEntry[] | null;
 }) {
   const exStep = exerciseStepFor(lesson, lp.step);
   if (!exStep) {
@@ -161,6 +168,7 @@ function HintsTab({
         code={codeFor(lesson, lp, exStep)}
         ep={ep}
         response={response}
+        trace={trace}
       />
     </>
   );

@@ -7,12 +7,15 @@
 // (T-021): lesson 0.1, quiz only, is completed (a wrong try, an answer in the wrong notation, an
 // answer shown, a reload), its scratchpad runs, and the Recall questions of 0.2 are judged.
 // "Copy for AI chat" (T-008) on a failing attempt. Finally the course map and a review session
-// (T-009) on seeded progress.
+// (T-009) on seeded progress. Then the debugger (T-006) on lesson 2.4
+// (smoke-debugger.mjs, on a page of its own).
 //
 // Usage: npm run test:browser            (builds first)
 //        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev] [--map-only] [--map-screenshots]
 //   --map-only         only the course map and review part, on seeded progress (a quick run)
 //   --map-screenshots  save docs/progress/T-009-map.png and T-009-review.png
+//   --debugger-only    only the debugger part (opens lesson 2.4 directly, on seeded progress)
+//   --debug-screenshot <png>  save a screenshot of lesson 2.4 paused in the debugger
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -23,6 +26,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= root + '.toolchain/ms-playwright';
 const { chromium } = await import('playwright');
 const { preview, createServer } = await import('vite');
+const { debuggerSmoke } = await import('./smoke-debugger.mjs');
 
 const args = process.argv.slice(2);
 const shotIndex = args.indexOf('--screenshot');
@@ -33,6 +37,9 @@ const exportIndex = args.indexOf('--ai-export'); // write the copied 2.4 Make ex
 const exportFile = exportIndex >= 0 ? args[exportIndex + 1] : null;
 const mapOnly = args.includes('--map-only');
 const mapShot = args.includes('--map-screenshots'); // docs/progress/T-009-*.png
+const debuggerOnly = args.includes('--debugger-only');
+const debugShotIndex = args.indexOf('--debug-screenshot');
+const debugScreenshot = debugShotIndex >= 0 ? args[debugShotIndex + 1] : null;
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -64,13 +71,17 @@ try {
       globalThis.sessionStorage.setItem('smoke', '1');
     }
   });
-  await page.goto(url + (mapOnly ? '#/map' : ''));
-  if (mapOnly) {
-    await mapAndReview(page, url);
-  } else {
-    await workbench(page, url);
+  if (!debuggerOnly) {
+    await page.goto(url + (mapOnly ? '#/map' : ''));
+    if (mapOnly) {
+      await mapAndReview(page, url);
+    } else {
+      await workbench(page, url);
+    }
+    check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   }
-  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  // The debugger (T-006), on a fresh page with lesson 2.4.
+  if (!mapOnly) await debuggerSmoke({ browser, url, check, screenshot: debugScreenshot });
 } finally {
   await browser.close();
   await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));
@@ -80,6 +91,11 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('browser smoke test passed');
+
+/** A button of the C64 pane (the course pane has a step called Run too). */
+function c64Button(page, name) {
+  return page.getByRole('region', { name: 'C64' }).getByRole('button', { name, exact: true });
+}
 
 /** The workbench and machine, then the course pane, then the map. */
 async function workbench(page, url) {
@@ -180,7 +196,7 @@ async function workbench(page, url) {
   check(drawn >= 2, `the canvas shows ${drawn} colours`);
 
   // Real-time pacing, audio and keyboard: run BASIC and type a line on the C64 keyboard.
-  await page.getByRole('button', { name: '▶ Run' }).click();
+  await c64Button(page, 'Run').click();
   const audioSamples = await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -298,7 +314,7 @@ async function workbench(page, url) {
       storeCells[0].cls === '',
     `a store of $20 into $04FF (already $20) is highlighted, its unwritten neighbour is not: ${JSON.stringify(storeCells)}`,
   );
-  await page.getByRole('button', { name: '▶ Run' }).click();
+  await c64Button(page, 'Run').click();
 
   // Emulator speed in this browser: 500 frames flat out.
   const { ms } = await page.evaluate(() => globalThis.__c64.call({ op: 'runFrames', n: 500 }));

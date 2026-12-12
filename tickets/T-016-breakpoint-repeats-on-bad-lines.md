@@ -63,3 +63,18 @@ without the workaround.
 
 ### 2026-12-12 orchestrator
 Merged to main without conflicts. On main: 920 tests pass including the 10 new stall tests; the only failures are the two known `App.test.tsx` ones (T-021). Lint, typecheck, format check pass. Done.
+### 2026-12-12 (T-006 integration agent)
+
+Also found independently in T-006 (its duplicate ticket was merged into this one). Extra detail
+from there:
+- Measured in `src/runtime/debug.test.ts` ("Machine.step() can stop twice at one address when the
+  VIC-II stalls the fetch"): about one such stop per raster line that steals cycles.
+- The debugger has its own workarounds in `src/runtime/`: `stepInstruction()` in `debug.ts` skips
+  1-cycle stops at an unchanged PC and SP (used by every debugger move and the protocol's `step`),
+  and `MachineHost.start()` executes the instruction at a breakpoint before resuming a run. Both
+  are harmless once the core is fixed (a real step then always advances at least 2 cycles, and
+  executing the instruction at the breakpoint first is what the run would do anyway), so they may
+  stay; remove them only together with their mention in `docs/debugger.md`.
+- Acceptance from there worth keeping: with bad lines on, 4000 raw `step()` calls on a loop never
+  return at an unchanged PC after 1 cycle; resuming at a breakpoint never stops at it again before
+  executing it.
