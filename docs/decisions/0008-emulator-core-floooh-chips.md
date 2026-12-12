@@ -1,9 +1,9 @@
 ---
 id: ADR-0008
 title: Use floooh/chips as the C64 core, built to WebAssembly with plain clang
-status: proposed
+status: accepted
 date: 2026-12-12
-decided-by: T-002 (proposal)
+decided-by: orchestrator, on the T-002 evaluation; the user may overturn it
 ---
 ## Context
 ADR-0004 requires a complete C64 emulator in WebAssembly, behind the `Machine` interface, that runs

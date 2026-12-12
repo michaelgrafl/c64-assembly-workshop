@@ -30,8 +30,8 @@ Rules:
 | 0001 | No LLM in the app; hints and "Copy for AI chat" instead | accepted |
 | 0002 | Static, offline, single-user web app | accepted |
 | 0003 | Prewritten lessons, verified by automated tests | accepted |
-| 0004 | A real, complete C64 emulator compiled to WebAssembly | accepted (core: open, T-002) |
+| 0004 | A real, complete C64 emulator compiled to WebAssembly | accepted (core: ADR-0008) |
 | 0005 | Vite, TypeScript, React, CodeMirror 6, Vitest, npm | accepted |
 | 0006 | Own assembler with a 64tass-compatible syntax subset | accepted |
 | 0007 | Original C64 ROMs, supplied locally, never committed | accepted |
-| 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | proposed |
+| 0008 | Use floooh/chips as the C64 core, built to WebAssembly with plain clang | accepted |

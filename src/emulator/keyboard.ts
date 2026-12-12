@@ -25,7 +25,7 @@ export const KEY = {
 
 // characters present in chips' key map (unshifted and shifted layers)
 const PRINTABLE = new Set(
-  '3WA4ZSE5RD6CFTX7YG8BHUV9IJ0MKON+PL-.:@,*;=/12Q' + "#wa$zse%rd&cftx'yg(bhuv)ijmkonpl>[<]?!\"q",
+  '3WA4ZSE5RD6CFTX7YG8BHUV9IJ0MKON+PL-.:@,*;=/12Q' + '#wa$zse%rd&cftx\'yg(bhuv)ijmkonpl>[<]?!"q',
 );
 
 /** Convert text to key codes. Throws on a character the C64 keyboard cannot type. */

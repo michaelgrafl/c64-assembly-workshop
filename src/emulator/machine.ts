@@ -169,7 +169,9 @@ function checkRoms(roms: Roms): void {
   for (const [name, size] of Object.entries(ROM_SIZES)) {
     const rom = roms[name as keyof Roms];
     if (!(rom instanceof Uint8Array) || rom.length !== size) {
-      throw new Error(`${name} ROM must be ${size} bytes, got ${rom?.length ?? 'none'} (see roms/README.md)`);
+      throw new Error(
+        `${name} ROM must be ${size} bytes, got ${rom?.length ?? 'none'} (see roms/README.md)`,
+      );
     }
   }
 }
@@ -240,7 +242,8 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
       }
     },
     loadPrg(prg) {
-      if (prg.length < 3) throw new Error('PRG must have a 2-byte load address and at least one data byte');
+      if (prg.length < 3)
+        throw new Error('PRG must have a 2-byte load address and at least one data byte');
       const start = prg[0]! | (prg[1]! << 8);
       const data = prg.subarray(2);
       if (start + data.length > 0x10000) throw new Error('PRG does not fit below $FFFF');
@@ -315,7 +318,9 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
     },
     restore(snapshot) {
       if (snapshot.length !== w.c64w_snapshot_size()) {
-        throw new Error(`snapshot has ${snapshot.length} bytes, expected ${w.c64w_snapshot_size()}`);
+        throw new Error(
+          `snapshot has ${snapshot.length} bytes, expected ${w.c64w_snapshot_size()}`,
+        );
       }
       mem().set(snapshot, w.c64w_snapshot_out());
       if (!w.c64w_load()) throw new Error('not a snapshot from this emulator build');
@@ -325,7 +330,9 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
 }
 
 /** The 16-colour palette used by framebuffer(), as RGBA8 bytes per colour index (Pepto's PAL palette, from chips). */
-export async function palette(machineWasm?: BufferSource | WebAssembly.Module): Promise<Uint8Array[]> {
+export async function palette(
+  machineWasm?: BufferSource | WebAssembly.Module,
+): Promise<Uint8Array[]> {
   const source = machineWasm ?? (await loadDefaultWasm());
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
   const w = (await WebAssembly.instantiate(module, {})).exports as unknown as Exports;

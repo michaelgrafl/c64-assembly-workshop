@@ -13,7 +13,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc",
-    "board": "node scripts/board.mjs"
+    "board": "node scripts/board.mjs",
+    "fetch-roms": "node scripts/fetch-roms.mjs",
+    "build:wasm": "sh tools/emulator/build.sh"
   },
   "dependencies": {
     "react": "^19.3.1",

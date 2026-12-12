@@ -37,7 +37,9 @@ for (const rom of ROMS) {
   const buf = Buffer.from(await res.arrayBuffer());
   const hash = sha1(buf);
   if (buf.length !== rom.size || hash !== rom.sha1) {
-    console.error(`FAILED   ${rom.file}: got ${buf.length} bytes, sha1 ${hash}; expected ${rom.size} bytes, sha1 ${rom.sha1}`);
+    console.error(
+      `FAILED   ${rom.file}: got ${buf.length} bytes, sha1 ${hash}; expected ${rom.size} bytes, sha1 ${rom.sha1}`,
+    );
     failed = true;
     continue;
   }

@@ -4,7 +4,15 @@
 // controller (VIC-II) and its application in the Commodore 64" (1996), and addresses follow
 // S. Leemon, "Mapping the Commodore 64" (1984).
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createMachine, FIRST_VISIBLE_LINE, JOY_FIRE, JOY_LEFT, JOY_UP, palette, type Machine } from './machine';
+import {
+  createMachine,
+  FIRST_VISIBLE_LINE,
+  JOY_FIRE,
+  JOY_LEFT,
+  JOY_UP,
+  palette,
+  type Machine,
+} from './machine';
 import { loadRoms } from './roms-node';
 import type { Roms } from './machine';
 
@@ -24,7 +32,14 @@ function screenText(m: Machine): string[] {
     let s = '';
     for (let col = 0; col < 40; col++) {
       const c = ram[row * 40 + col]! & 0x7f; // bit 7 = reverse video (cursor)
-      s += c === 0 ? '@' : c >= 1 && c <= 26 ? String.fromCharCode(64 + c) : c >= 32 && c < 64 ? String.fromCharCode(c) : '?';
+      s +=
+        c === 0
+          ? '@'
+          : c >= 1 && c <= 26
+            ? String.fromCharCode(64 + c)
+            : c >= 32 && c < 64
+              ? String.fromCharCode(c)
+              : '?';
     }
     lines.push(s.trimEnd());
   }
@@ -49,7 +64,8 @@ function typeAndRun(m: Machine, text: string, extraFrames = 10): void {
   m.runFrames(extraFrames);
 }
 
-const prg = (start: number, bytes: number[]) => new Uint8Array([start & 0xff, start >> 8, ...bytes]);
+const prg = (start: number, bytes: number[]) =>
+  new Uint8Array([start & 0xff, start >> 8, ...bytes]);
 
 describe('cold start', () => {
   it('reaches the BASIC prompt with the PAL boot message', async () => {
@@ -122,7 +138,14 @@ describe('step and breakpoints', () => {
   it('step() executes exactly one instruction with documented registers and cycle counts', async () => {
     const m = await stoppedAtC001();
     m.setBreakpoints([]);
-    const expectations: Array<{ pc: number; a?: number; x?: number; n?: boolean; z?: boolean; cycles: number }> = [
+    const expectations: Array<{
+      pc: number;
+      a?: number;
+      x?: number;
+      n?: boolean;
+      z?: boolean;
+      cycles: number;
+    }> = [
       { pc: 0xc003, a: 0x42, n: false, z: false, cycles: 2 }, // LDA #imm: 2 cycles
       { pc: 0xc005, x: 0x10, cycles: 2 }, // LDX #imm: 2 cycles
       { pc: 0xc006, x: 0x11, n: false, z: false, cycles: 2 }, // INX: 2 cycles
@@ -212,13 +235,14 @@ describe('raster interrupt', () => {
   //   ack: LDA #$01; STA $D019; JMP $EA81       acknowledge, then the KERNAL's register restore + RTI
   // col is at $C080, initially 2.
   const setup = [
-    0x78, 0xa9, 0x7f, 0x8d, 0x0d, 0xdc, 0xad, 0x0d, 0xdc, 0xa9, 0x01, 0x8d, 0x1a, 0xd0, 0xa9, 100, 0x8d, 0x12,
-    0xd0, 0xad, 0x11, 0xd0, 0x29, 0x7f, 0x8d, 0x11, 0xd0, 0xa9, 0x40, 0x8d, 0x14, 0x03, 0xa9, 0xc0, 0x8d, 0x15,
-    0x03, 0xa9, 0x00, 0x8d, 0x20, 0xd0, 0x58, 0x60,
+    0x78, 0xa9, 0x7f, 0x8d, 0x0d, 0xdc, 0xad, 0x0d, 0xdc, 0xa9, 0x01, 0x8d, 0x1a, 0xd0, 0xa9, 100,
+    0x8d, 0x12, 0xd0, 0xad, 0x11, 0xd0, 0x29, 0x7f, 0x8d, 0x11, 0xd0, 0xa9, 0x40, 0x8d, 0x14, 0x03,
+    0xa9, 0xc0, 0x8d, 0x15, 0x03, 0xa9, 0x00, 0x8d, 0x20, 0xd0, 0x58, 0x60,
   ];
   const irq = [
-    0xad, 0x80, 0xc0, 0x8d, 0x20, 0xd0, 0x49, 0x02, 0x8d, 0x80, 0xc0, 0xf0, 0x08, 0xa9, 100, 0x8d, 0x12, 0xd0,
-    0x4c, 0x5a, 0xc0, 0xa9, 200, 0x8d, 0x12, 0xd0, 0xa9, 0x01, 0x8d, 0x19, 0xd0, 0x4c, 0x81, 0xea,
+    0xad, 0x80, 0xc0, 0x8d, 0x20, 0xd0, 0x49, 0x02, 0x8d, 0x80, 0xc0, 0xf0, 0x08, 0xa9, 100, 0x8d,
+    0x12, 0xd0, 0x4c, 0x5a, 0xc0, 0xa9, 200, 0x8d, 0x12, 0xd0, 0xa9, 0x01, 0x8d, 0x19, 0xd0, 0x4c,
+    0x81, 0xea,
   ];
 
   it('changes the border colour at raster lines 100 and 200', async () => {
@@ -335,7 +359,15 @@ describe('input', () => {
   it('joystick input reaches CIA 1 ($DC00 for port 2, $DC01 for port 1, active low)', async () => {
     const m = await bootedMachine();
     // $C000: SEI; loop: LDA $DC00; STA $C100; LDA $DC01; STA $C101; JMP loop
-    m.loadPrg(prg(0xc000, [0x78, 0xad, 0x00, 0xdc, 0x8d, 0x00, 0xc1, 0xad, 0x01, 0xdc, 0x8d, 0x01, 0xc1, 0x4c, 0x01, 0xc0]));
+    m.loadPrg(
+      prg(
+        0xc000,
+        [
+          0x78, 0xad, 0x00, 0xdc, 0x8d, 0x00, 0xc1, 0xad, 0x01, 0xdc, 0x8d, 0x01, 0xc1, 0x4c, 0x01,
+          0xc0,
+        ],
+      ),
+    );
     typeAndRun(m, 'SYS 49152\r', 2);
     const sample = () => Array.from(m.read(0xc100, 2)).map((v) => v & 0x1f);
     expect(sample()).toEqual([0x1f, 0x1f]);
@@ -358,6 +390,6 @@ describe('audio', () => {
       m.runFrames(1); // 50 PAL frames = 50 * 19656 cycles ≈ 0.9975 s
       n += m.audio().length;
     }
-    expect(Math.abs(n - 48000 * (50 * 19656) / 985248)).toBeLessThan(200);
+    expect(Math.abs(n - (48000 * (50 * 19656)) / 985248)).toBeLessThan(200);
   });
 });

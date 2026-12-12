@@ -1,7 +1,7 @@
 ---
 id: T-002
 title: Choose the C64 emulator core and wrap it behind Machine
-status: review
+status: done
 depends: []
 decisions: [ADR-0004, ADR-0007]
 ---
@@ -68,3 +68,6 @@ Open:
 - `package.json`/`tsconfig.json`/Vitest setup are local only and not committed (scaffold is T-001).
 - `src/emulator/index.ts` deliberately not created (T-001 adds it); it should re-export `./machine`
   and `./keyboard`, not `./roms-node` (Node-only).
+
+### 2026-12-12 orchestrator
+Merged to main. Added `src/emulator/index.ts` exports and the `fetch-roms` / `build:wasm` npm scripts, ran Prettier. On main: `npm test` 29 passed (15 emulator tests against the real core), typecheck, lint, build pass. No ROM bytes in the tree. ADR-0008 accepted. Not verified: browser / web worker use (T-005), and rebuilding the wasm from source. Done.
