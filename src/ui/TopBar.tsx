@@ -1,4 +1,11 @@
-import { lessonComplete, reviewSession, type Lesson, type Progress } from '../course';
+import {
+  currentMilestone,
+  lessonComplete,
+  lessonProgress,
+  reviewSession,
+  type Lesson,
+  type Progress,
+} from '../course';
 import { TopActionsSlot } from './export/ExportPrg';
 import { routeHref, type Route } from './useHashRoute';
 import { useNow } from './useNow';
@@ -34,6 +41,7 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
             <a href={routeHref.map}>Module {lesson.module}</a> &nbsp;›&nbsp;{' '}
             <b>
               {lesson.id} {lesson.title}
+              {lesson.project && ` · ${milestoneText(lesson, progress)}`}
             </b>
           </>
         ) : (
@@ -58,4 +66,11 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
       </a>
     </header>
   );
+}
+
+/** T-073: "milestone 2 of 6", or "complete", for a project's breadcrumb. */
+function milestoneText(lesson: Lesson, progress: Progress): string {
+  const n = lesson.project?.milestones.length ?? 0;
+  const i = currentMilestone(lesson, lessonProgress(progress, lesson));
+  return i >= n ? 'complete' : `milestone ${i + 1} of ${n}`;
 }

@@ -20,6 +20,7 @@ import {
 } from '../course';
 import { launchPlan } from '../runtime/launch';
 import { checker } from './course/checker';
+import { runProjectTests } from './course/projectRun';
 import { LessonBoundary } from './course/LessonBoundary';
 import { useDebugger } from './debugger/useDebugger';
 import { progressStore, useProgress } from './course/progressStore';
@@ -225,6 +226,20 @@ function LessonPanes({
     (source: Record<string, string>, record: boolean, launched: Uint8Array | null) => {
       const c = checker();
       if (!c || !exStep) return;
+      if (lesson.project) {
+        // T-073: a project tests milestone by milestone (ProjectRun).
+        runProjectTests({
+          checker: c,
+          lesson,
+          source,
+          launched,
+          seq: ++checkSeq.current,
+          checkSeq,
+          setCheck,
+          setRunNote,
+        });
+        return;
+      }
       const seq = ++checkSeq.current;
       c.check({ lesson: lesson.id, step: exStep, code: source, measure: exStep === 'run' })
         .then((response) => {
@@ -398,7 +413,7 @@ function LessonPanes({
         onReset={() => update((w) => ({ ...w, machine: DEFAULT_WIDTHS.machine }))}
       />
       <MachinePane machine={machine} labels={assembly.result.labels} debug={debug} />
-      <ExportPrg result={assembly.result} name={prgFileName(lesson)} />
+      <ExportPrg result={assembly.result} name={lesson.project?.export ?? prgFileName(lesson)} />
     </>
   );
 }

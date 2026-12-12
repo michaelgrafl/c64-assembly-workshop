@@ -80,6 +80,11 @@ export interface LessonProgress {
   /** By prediction id. */
   predictions: Record<string, PredictionAnswer>;
   exercises: Partial<Record<ExerciseStep, ExerciseProgress>>;
+  /**
+   * T-073 (ADR-0021): in a project, each milestone's test runs, by milestone id. The project's
+   * files are `code.make` and `files.make`. Missing in older data and in other lessons.
+   */
+  milestones?: Record<string, ExerciseProgress>;
   /** By question id: answers to the lesson's quiz questions. Missing in older data. */
   quiz?: Record<string, QuizAnswer>;
   /**
@@ -247,6 +252,10 @@ export function nextStep(lesson: Lesson, step: Step): Step | null {
  */
 export function lessonComplete(lesson: Lesson, lp: LessonProgress | undefined): boolean {
   if (!lp) return false;
+  if (lesson.project) {
+    // T-073: a project is complete when every milestone has passed.
+    return lesson.project.milestones.every((m) => lp.milestones?.[m.id]?.passed === true);
+  }
   return (
     EXERCISE_STEPS.every((s) => !lesson.exercises[s] || lp.exercises[s]?.passed === true) &&
     lessonSteps(lesson).every((s) => stepQuizSettled(lesson, lp, s))
@@ -612,6 +621,12 @@ function cleanLesson(v: unknown): LessonProgress {
       files[k] = clean;
     }
     if (Object.keys(files).length) lp.files = files;
+  }
+  if (isObj(v.milestones)) {
+    // T-073: a project's milestones
+    const milestones: Record<string, ExerciseProgress> = {};
+    for (const [id, e] of Object.entries(v.milestones)) milestones[id] = cleanExercise(e);
+    lp.milestones = milestones;
   }
   if (typeof v.scratch === 'string') lp.scratch = v.scratch;
   if (typeof v.notes === 'string') lp.notes = v.notes;

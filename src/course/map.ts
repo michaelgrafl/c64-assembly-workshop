@@ -132,6 +132,6 @@ export function slowSpots(
   };
 }
 
-/** "2.4 Make" */
+/** "2.4 Make"; a project (T-073): "6.9 Pong" */
 export const exerciseName = (lesson: Lesson, step: ExerciseStep): string =>
-  `${lesson.id} ${STEP_TITLES[step]}`;
+  lesson.project ? `${lesson.id} ${lesson.title}` : `${lesson.id} ${STEP_TITLES[step]}`;

@@ -314,6 +314,92 @@ machine state it shows is from the first failing run when the exercise has no ru
 under Node, see "How a program is run") plus about 1 ms per frame sampled for timed checks. Keep
 runs short: three runs of 40 frames cost about as much as a 120-frame run.
 
+## Projects
+
+Pong and Breakout are **projects** (T-073, ADR-0021): a brief and an ordered list of milestones,
+each with tests, and no lesson loop. The learner keeps one set of files for the whole project.
+Fixture: `src/course/fixtures/module-5/5.91-project-fixture` (open the app with `?fixtures`).
+
+```
+content/module-6/6.9-pong/
+  lesson.md          front matter with project: + the brief
+  main.asm           the learner's starting files (the starter is the entry)
+  paddle.asm
+  names.asm          a library file: provided, read-only
+  frame-loop/        milestone frame-loop's reference: the complete program up to it
+    main.asm
+  paddle/            milestone paddle's reference
+    main.asm
+    paddle.asm
+  ...
+```
+
+```yaml
+---
+title: Pong
+project:
+  starter: main.asm          # the entry file, required (it may hold little more than * = $0810)
+  files: [paddle.asm]        # optional: more starting files, as in "Several files"
+  library: [names.asm]       # optional: read-only files
+  export: pong.prg           # the name "Export" gives the .prg file
+  stop: frames               # optional defaults for every milestone: entry, frames, stop
+  frames: 50
+  milestones:
+    - id: frame-loop                 # lower case, digits, dashes; also its solution directory
+      title: A frame loop on the raster
+      description: |                 # Markdown, shown under the title
+        Wait for raster line 250 once per frame, forever, and make the border red.
+      checks:                        # as in an exercise; at frames, see Scripted runs
+        - { id: red, title: The border is red at frame 20, kind: memory, range: $d020, equals: 2, after: 20 }
+      hints:
+        - check: red
+          text: Wait for `RASTER` to reach 250, then for it to leave 250, then `jmp` back.
+    - id: paddle
+      title: The paddle follows the joystick
+      description: |
+        ...
+      frames: 40                     # optional: this milestone's own frames and stop
+      runs:                          # scripted runs, as in an exercise
+        - id: left
+          title: With the joystick held left for 10 frames
+          input: [{ frames: 5-14, joy2: left }]
+          checks:
+            - { id: left-steps, title: The paddle moves left, kind: change, address: $fb, amount: -1, every: 6-14 }
+review: [...]                        # optional in a project
+introduces: {...}                    # optional, as in a lesson
+---
+
+The brief: the spec, in Markdown. `##` headings are allowed here (Rules, Screen layout, Files,
+Memory map, What each milestone's tests look at).
+```
+
+- A project has `project` instead of `exercises`, `predictions` and `quiz`. Its body is the brief,
+  not step sections; `#` headings are not allowed in it.
+- **Milestones** are in order. Each has `id`, `title`, `description`, and `checks`, `runs` or
+  both (the same keys and kinds as an exercise; an `assembles` check comes first). `hints` key to
+  the milestone's own check ids. `frames` and `stop` override the project's.
+- **Reference solutions:** milestone `<id>`'s reference is the directory `<id>/`: the complete
+  program up to and including that milestone, under the learner's file names, with the entry file
+  under the starter's name. Library files are not copied there; the project's are used. Copy the
+  previous milestone's directory and change it: each directory stands alone.
+- **Budget:** a milestone's runs may last at most 300 frames together (its plain run when one of
+  its own `checks` needs one, plus every scripted run's frames). At about 5 ms per frame that is
+  1.5 s, and "Assemble & run" can run several milestones. Longer play belongs in the browser walk.
+- **The content tests** (`src/course/content.test.ts`, rules in `projectHarness`,
+  `src/course/project.ts`) require, for every milestone: its reference solution assembles
+  **without errors or warnings** and passes **its own and every earlier milestone's** tests; the
+  **previous milestone's** reference solution (for the first milestone, the starter files)
+  **fails** at least one of its tests. So every milestone asks for something new and none undoes
+  an earlier one.
+
+**In the app** the course pane shows a Brief tab (the brief, then the milestones with their tests),
+Hints (the current milestone's hints, its reference solution and "Copy for AI chat") and Notes.
+The **current milestone** is the first one not passed. "Assemble & run" runs the current
+milestone's tests, then the following milestones' while they pass, then the earlier milestones'
+(a regression shows in red but does not take the pass away). Each milestone's results appear as
+they arrive. A milestone's reference solution unlocks after 3 test runs of it, or once it passed.
+The project is complete when every milestone has passed. "Export" names the file `export`.
+
 ## Hints
 
 ```yaml

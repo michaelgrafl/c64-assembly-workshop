@@ -28,6 +28,8 @@ interface LadderProps {
   /** In the Lesson tab: only the latest hint, and a link to the Hints tab for the others. */
   compact?: boolean;
   onMore?: () => void;
+  /** T-073: reveal hint `index` some other way (a project's milestone) instead of `revealHint`. */
+  onReveal?: (index: number) => void;
 }
 
 function hintFor(e: Exercise, h: Hint): string {
@@ -50,6 +52,7 @@ export function HintLadder({
   act,
   compact,
   onMore,
+  onReveal,
 }: LadderProps) {
   const applicable = new Set(applicableHints(exercise, results, codes));
   const next = nextHint(exercise, ep, results, codes);
@@ -76,7 +79,7 @@ export function HintLadder({
           type="button"
           className="btn"
           disabled={next === null}
-          onClick={() => next !== null && act(revealHint(step, next))}
+          onClick={() => next !== null && (onReveal ? onReveal(next) : act(revealHint(step, next)))}
         >
           {next === null
             ? revealed.length
@@ -112,20 +115,11 @@ function SolutionChip({ ep, onOpen }: { ep: ExerciseProgress; onOpen?: () => voi
   );
 }
 
-/** The solution's files under the learner's file names, entry first (T-071). */
-function SolutionFiles({ lesson, step }: { lesson: Lesson; step: ExerciseStep }) {
-  const e = lesson.exercises[step]!;
-  const others = Object.entries(solutionOthers(lesson, e));
-  if (others.length === 0) {
-    return (
-      <pre className="solution" aria-label="Reference solution">
-        {lesson.files[e.solution]}
-      </pre>
-    );
-  }
+/** Reference solution files, each under its name (T-071; a project's milestone, T-073). */
+export function SolutionFileList({ files }: { files: [string, string][] }) {
   return (
     <>
-      {[[e.starter, lesson.files[e.solution] ?? ''] as const, ...others].map(([name, text]) => (
+      {files.map(([name, text]) => (
         <div key={name}>
           <h3>
             <code>{name}</code>
@@ -137,6 +131,20 @@ function SolutionFiles({ lesson, step }: { lesson: Lesson; step: ExerciseStep })
       ))}
     </>
   );
+}
+
+/** The solution's files under the learner's file names, entry first (T-071). */
+function SolutionFiles({ lesson, step }: { lesson: Lesson; step: ExerciseStep }) {
+  const e = lesson.exercises[step]!;
+  const others = Object.entries(solutionOthers(lesson, e));
+  if (others.length === 0) {
+    return (
+      <pre className="solution" aria-label="Reference solution">
+        {lesson.files[e.solution]}
+      </pre>
+    );
+  }
+  return <SolutionFileList files={[[e.starter, lesson.files[e.solution] ?? ''], ...others]} />;
 }
 
 /** The reference solution, unlocked after a few attempts (or once the exercise passed). */

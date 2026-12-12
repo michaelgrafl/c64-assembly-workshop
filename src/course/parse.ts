@@ -24,6 +24,7 @@ import {
 import { DIAGNOSTIC_CODES, MNEMONICS, type Mnemonic } from '../assembler';
 import { FILE_NAME_RULE, isFileName } from './files';
 import { parseQuestions, type Question } from './questions';
+import { parseProjectFront } from './parse-project';
 import {
   EXERCISE_STEPS,
   STEPS,
@@ -120,7 +121,7 @@ function parseSections(body: string, firstLine: number, issues: Issues): Lesson[
   return sections;
 }
 
-function file(
+export function file(
   v: unknown,
   path: string,
   issues: Issues,
@@ -139,7 +140,7 @@ function file(
   return name;
 }
 
-function parseHints(v: unknown, path: string, issues: Issues, checkIds: string[]): Hint[] {
+export function parseHints(v: unknown, path: string, issues: Issues, checkIds: string[]): Hint[] {
   const hints: Hint[] = [];
   (list(v, path, issues) ?? []).forEach((h, i) => {
     const p = join(path, i);
@@ -256,7 +257,7 @@ function fileList(
 }
 
 /** `files`, `library` and `solutionFiles` of an exercise (T-071, ADR-0019). */
-function parseFileSet(
+export function parseFileSet(
   r: Record<string, unknown>,
   path: string,
   issues: Issues,
@@ -427,8 +428,13 @@ export function parseLesson(dir: string, dirFiles: Record<string, string>): Less
         );
       }
       const front: unknown = doc.errors.length ? null : doc.toJS();
-      const sections = parseSections(split.body, split.bodyLine, issues);
-      lesson = front === null ? null : parseFront(front, sections, files, issues);
+      if (isRecord(front) && front.project !== undefined) {
+        // T-073 (ADR-0021): a project lesson: a brief and milestones (parse-project.ts).
+        lesson = parseProjectFront(front, split.body, files, issues);
+      } else {
+        const sections = parseSections(split.body, split.bodyLine, issues);
+        lesson = front === null ? null : parseFront(front, sections, files, issues);
+      }
     }
   }
   if (!issues.ok || !lesson || !name || !mod) throw new LessonError(where, issues.list);
@@ -541,7 +547,7 @@ function parseFront(
 }
 
 /** `introduces: { instructions: [lda, sta], addresses: [$d020] }`; both keys optional. */
-function parseIntroduces(v: unknown, path: string, issues: Issues): Introduces {
+export function parseIntroduces(v: unknown, path: string, issues: Issues): Introduces {
   const out: Introduces = { instructions: [], addresses: [] };
   const r = record(v, path, issues, { optional: ['instructions', 'addresses'] });
   if (!r) return out;
