@@ -127,6 +127,8 @@ export interface Commands {
   read: { args: MemoryRange; result: Uint8Array };
   readRam: { args: MemoryRange; result: Uint8Array };
   readColorRam: { args: object; result: Uint8Array };
+  /** Bytes as the VIC-II sees them: RAM, and the character ROM at $1000 and $9000 (T-075). */
+  readVic: { args: MemoryRange; result: Uint8Array };
   write: { args: { addr: number; bytes: Uint8Array }; result: void };
   snapshot: { args: object; result: Uint8Array };
   restore: { args: { snapshot: Uint8Array }; result: void };

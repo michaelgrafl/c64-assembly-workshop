@@ -1667,10 +1667,9 @@ textarea.copy-text {
 .spriteleft {
   flex: none;
 }
-.spritegrid {
+/* the drawing grid of the sprite and character-set editors (tools/shared/PixelGrid.tsx) */
+.pixgrid {
   display: grid;
-  grid-template-columns: repeat(24, 9px);
-  grid-auto-rows: 9px;
   gap: 0;
   outline: 1px solid var(--line);
   touch-action: none;
@@ -1679,19 +1678,23 @@ textarea.copy-text {
   /* a faint line between pixels */
   background: var(--line);
 }
-.spritegrid.mc {
-  grid-template-columns: repeat(12, 18px);
-}
-.spritegrid .px {
+.pixgrid .px {
   box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.25);
 }
-.spritegrid:focus-visible {
+.pixgrid:focus-visible {
   outline: 2px solid var(--accent);
 }
-.spritegrid:focus-visible .px.cur {
+.pixgrid:focus-visible .px.cur {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
   position: relative;
+}
+.spritegrid {
+  grid-template-columns: repeat(24, 9px);
+  grid-auto-rows: 9px;
+}
+.spritegrid.mc {
+  grid-template-columns: repeat(12, 18px);
 }
 .spriteedits {
   display: flex;
@@ -1708,14 +1711,14 @@ textarea.copy-text {
   flex-direction: column;
   gap: 6px;
 }
-.spritepick {
+.drawpick {
   flex: 1;
   min-width: 200px;
   display: flex;
   gap: 4px;
 }
-.spritepick select,
-.spritepick input {
+.drawpick select,
+.drawpick input {
   min-width: 0;
   flex: 1;
 }

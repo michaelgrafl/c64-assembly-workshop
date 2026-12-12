@@ -83,6 +83,13 @@ export interface Machine {
   /** The 1 KB colour RAM ($D800). Only the low nibble is meaningful. */
   readColorRam(): Uint8Array;
   /**
+   * Bytes as the VIC-II sees them (T-075), `addr` counting in the CPU's 64 KB (the VIC bank
+   * included): RAM, except the character ROM at $1000-$1FFF and $9000-$9FFF. The VIC-II never sees
+   * I/O, BASIC or the KERNAL, only the RAM under them. Bauer, "The MOS 6567/6569 video controller
+   * (VIC-II)", 2.4.2; chips' `mem_vic` map (c64.h, `_c64_init_memory_map`) does the same.
+   */
+  readVic(addr: number, length: number): Uint8Array;
+  /**
    * 1 for each address the CPU stored to since the last clearWritten() (or cold start / restore),
    * even if it stored the value that was already there; 0 elsewhere. CPU address space: a store to
    * $D020 counts whether it reached the VIC-II or RAM. Includes the dummy write of read-modify-write
@@ -295,6 +302,18 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
     },
     readColorRam() {
       return mem().slice(w.c64w_color_ram(), w.c64w_color_ram() + 0x400);
+    },
+    readVic(addr, length) {
+      const out = new Uint8Array(Math.max(0, Math.min(length, IO_MAX)));
+      const all = mem();
+      const ram = all.subarray(w.c64w_ram(), w.c64w_ram() + 0x10000);
+      // the ROM image the machine was started with (c64w_rom_buffer keeps it; chargen first)
+      const chars = all.subarray(romBuf, romBuf + 0x1000);
+      for (let i = 0; i < out.length; i++) {
+        const a = (addr + i) & 0xffff;
+        out[i] = (a & 0x7000) === 0x1000 ? chars[a & 0xfff]! : ram[a]!;
+      }
+      return out;
     },
     write(addr, bytes) {
       for (let off = 0; off < bytes.length; off += IO_MAX) {

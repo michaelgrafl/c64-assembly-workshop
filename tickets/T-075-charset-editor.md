@@ -1,7 +1,7 @@
 ---
 id: T-075
 title: Character-set editor
-status: todo
+status: in-progress
 depends: [T-079]
 decisions: []
 ---
