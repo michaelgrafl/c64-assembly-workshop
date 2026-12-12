@@ -163,6 +163,42 @@ body.resizing {
   margin-top: 12px;
   border-top: 1px solid var(--line);
 }
+/* The tool tabs of the C64 pane (T-079): the tabs wrap to a second row beside the open tool's
+   controls rather than hide a tool. */
+.tooltabs {
+  height: auto;
+  min-height: 38px;
+}
+.tooltabs .tablist {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+.tooltabs .tablist span {
+  height: 37px;
+  padding: 0 10px;
+}
+.tooltabs .toolbar {
+  flex: none;
+  height: 37px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tooltabs .toolbar:empty {
+  display: none;
+}
+.tooltabs .memgo input {
+  width: 130px;
+}
+.toolpanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .btn {
   white-space: nowrap;
