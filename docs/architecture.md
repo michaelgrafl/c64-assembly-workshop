@@ -349,13 +349,23 @@ export function slowSpots(lessons, p): { exercises: SlowExercise[]; questions: M
 
 ### Tools in the C64 pane (T-079)
 
-The C64 pane is, top to bottom: the screen, the transport (Run, Pause, Step, the debugger's moves,
-Frame, Reset), the breakpoint condition, the status line, the registers and flags, and then one tab
+The C64 pane is, top to bottom: the header (Speed, Keys), the screen, the transport (Run, Pause,
+Step, the debugger's moves, Frame, Reset), the breakpoint condition, the status line (with the
+paused note and "Show the beam" while paused), the registers and flags, a splitter, and then one tab
 strip with the open tool under it. Everything above the tab strip stays visible whichever tool is
 open. The tools are the Memory, Watch, Stack and Trace views and the game tools to come (raster view,
 sprites, character set, SID). Tabs wrap to a second row when the pane is narrow; none is hidden.
 The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
 pane cannot show falls back to the first tab.
+
+Room for the tool (T-095): the screen is 392 x 272 CSS px by default, one CSS pixel per C64 pixel,
+so at 1440 x 900 and 1280 x 900 with the default pane widths the open tool is at least 280 px high
+while paused (330 px with one row of tabs, 291 px with eight tabs in two rows). The splitter above
+the tab strip ("Resize C64 screen", `src/ui/machine/screenSize.ts`) makes the screen larger, up to
+the pane's width and as long as the tool keeps 120 px; it never makes it smaller than one device
+pixel per C64 pixel (the canvas scales nearest-neighbour), snaps to widths where every C64 pixel is
+a whole number of device pixels, and is remembered in localStorage (`workbench.screenWidth`).
+Double-click restores the default. A tool that needs more room than that says so in its ticket.
 
 A tool is one file under `src/ui/tools/` and one line in `TOOLS` (`src/ui/tools/index.ts`):
 

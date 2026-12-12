@@ -17,7 +17,13 @@ describe('App shell', () => {
     for (const name of ['Course', 'Editor', 'C64']) {
       expect(screen.getByRole('region', { name })).toBeTruthy();
     }
-    expect(screen.getAllByRole('separator')).toHaveLength(2);
+    // Two between the panes, one between the C64 screen and its tools (T-095).
+    const separators = screen.getAllByRole('separator');
+    expect(separators.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'Resize course pane',
+      'Resize C64 pane',
+      'Resize C64 screen',
+    ]);
   });
 
   it('shows the course map on #/map', async () => {

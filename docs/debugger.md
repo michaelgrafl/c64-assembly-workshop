@@ -61,7 +61,8 @@ code, an execution trace and cycle counts per line.
   (ADR-0012) runs the same program for the checks in its own worker and is never paused or stepped.
 - **The picture while paused** (T-022): the C64 screen shows memory as it is now, so a store the
   learner just stepped over appears at once, although the real C64's beam may not have drawn that
-  line yet. A line under the screen says where the beam is; "Show the beam" shows what the VIC-II
+  line yet. The status line says where the beam is (one line, cut short; a click shows all of the
+  note, T-095); "Show the beam" shows what the VIC-II
   has really drawn so far, with a marker at the beam (docs/runtime.md, "The paused picture").
 - **Status line**: "last step: 2 cycles" (measured), and for Over and Run to my code how many
   instructions and interrupts ran.
