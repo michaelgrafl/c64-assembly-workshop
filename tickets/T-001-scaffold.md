@@ -1,7 +1,7 @@
 ---
 id: T-001
 title: Scaffold the app and the three-pane shell
-status: review
+status: done
 depends: []
 decisions: [ADR-0002, ADR-0005]
 ---
@@ -55,3 +55,6 @@ screenshot, so I did not compare the page visually by eye.
 Open: narrow-viewport behaviour is only unit-tested (`clampWidths`), not seen in a browser.
 `scripts/board.mjs` is excluded from Prettier rather than reformatted. No web fonts are bundled;
 like the mockups, the app uses the system font stack.
+
+### 2026-12-12 orchestrator
+Checked on main: `npm test` (14 passed), `npm run build` and `npm run lint` pass. Screenshot of the built app at 1440x900 matches the mockup layout: `docs/progress/T-001-shell.png`. Narrow-window behaviour not checked. Done.
