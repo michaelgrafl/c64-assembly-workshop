@@ -20,6 +20,7 @@ interface Progress {
   version: 1;
   current: string | null;            // lesson opened last ("2.3"): where "continue" goes
   lessons: Record<string, LessonProgress>;   // by lesson id
+  review?: ReviewState;              // the review queue (T-009); missing until the first answer
 }
 interface LessonProgress {
   step: Step;                        // recall | learn | predict | run | modify | make: where the learner is
@@ -29,6 +30,16 @@ interface LessonProgress {
   exercises: { run?: ExerciseProgress; modify?: ExerciseProgress; make?: ExerciseProgress };
   notes: string;
   updated: number;                   // ms since 1970
+}
+interface ReviewState {
+  cards: Record<string, CardState>;  // by "<lesson id>/<question id>", e.g. "2.2/bcc"
+}
+interface CardState {
+  box: number;                       // Leitner box 1-5
+  due: string;                       // local calendar day the question is due again, "2026-12-14"
+  right: number;                     // answers given, right and wrong
+  wrong: number;
+  last?: string;                     // day last answered
 }
 interface ExerciseProgress {
   attempts: number;                  // check runs ("Assemble & run")
@@ -48,6 +59,11 @@ interface ExerciseProgress {
 - The machine's value for a prediction is shown only for a locked guess, after the Run program ran.
 - Hints are offered one at a time in `hintsFor` order (keyed to a failing check or a reported
   diagnostic first, then general ones); a revealed hint stays revealed.
+- Review (ADR-0015, `src/course/review.ts`): a lesson's review questions are due once the lesson
+  is complete; a question never answered has no card. A right answer moves the card up one box
+  and makes it due in 2, 4, 8 or 16 days (boxes 2-5); a wrong one puts it in box 1, due the next
+  day. A session asks at most 6 due questions, lowest box first. Cards of questions that no longer
+  exist are kept but ignored.
 - The reference solution of Modify and Make unlocks after `SOLUTION_AFTER_ATTEMPTS` (3) check runs,
   or once the exercise passed.
 

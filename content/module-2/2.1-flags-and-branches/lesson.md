@@ -1,5 +1,7 @@
 ---
 title: Flags and branches
+introduces:
+  instructions: [inx, dex, iny, dey, inc, dec, bne, beq]
 
 predictions:
   - id: inc-count

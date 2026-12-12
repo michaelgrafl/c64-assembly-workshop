@@ -35,3 +35,6 @@ export {
   type Notation,
   type Question,
 } from './questions';
+export * from './review';
+export * from './map';
+export { MODULES, LANDMARKS, type CourseModule, type Landmark } from './modules';

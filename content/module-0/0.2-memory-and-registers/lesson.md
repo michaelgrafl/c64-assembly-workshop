@@ -1,5 +1,8 @@
 ---
 title: Memory and registers
+introduces:
+  instructions: [lda, ldx, ldy, rts]
+  addresses: [$0810]
 
 predictions:
   - id: x-box

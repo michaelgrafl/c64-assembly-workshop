@@ -3,13 +3,16 @@
 // headless Chromium. Assembles and runs the lesson 2.3 starter, pauses, and checks that the
 // registers and memory on screen agree with the machine in the worker. Then plays both sample
 // lessons through the course pane (T-007): predictions, checks on the check machine, a failing
-// attempt with its hint, a reload that keeps progress, and every exercise passed.
+// attempt with its hint, a reload that keeps progress, and every exercise passed. Finally the
+// course map and a review session (T-009) on seeded progress.
 //
 // Usage: npm run test:browser            (builds first)
-//        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev]
+//        node scripts/smoke-browser.mjs [--screenshot <png>] [--dev] [--map-only] [--map-screenshots]
+//   --map-only         only the course map and review part (needs no lesson to open)
+//   --map-screenshots  save docs/progress/T-009-map.png and T-009-review.png
 // Needs the ROMs (npm run fetch-roms) and Playwright's Chromium, installed project-locally with
 //   PLAYWRIGHT_BROWSERS_PATH=.toolchain/ms-playwright npx playwright install chromium-headless-shell
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -22,6 +25,8 @@ const shotIndex = args.indexOf('--screenshot');
 const screenshot = shotIndex >= 0 ? args[shotIndex + 1] : null;
 const dev = args.includes('--dev');
 const lessonShot = args.includes('--course-screenshots'); // docs/progress/T-007-*.png
+const mapOnly = args.includes('--map-only');
+const mapShot = args.includes('--map-screenshots'); // docs/progress/T-009-*.png
 
 const hex = (n, d) => n.toString(16).toUpperCase().padStart(d, '0');
 const failures = [];
@@ -49,8 +54,25 @@ try {
       globalThis.sessionStorage.setItem('smoke', '1');
     }
   });
-  await page.goto(url);
+  await page.goto(url + (mapOnly ? '#/map' : ''));
+  if (mapOnly) {
+    await mapAndReview(page, url);
+  } else {
+    await workbench(page, url);
+  }
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+} finally {
+  await browser.close();
+  await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));
+}
+if (failures.length) {
+  console.error(`${failures.length} check(s) failed`);
+  process.exit(1);
+}
+console.log('browser smoke test passed');
 
+/** The workbench and machine, then the course pane, then the map. */
+async function workbench(page, url) {
   // The worker boots the C64 to READY. and starts running.
   await page.waitForFunction(() => globalThis.__c64, null, { timeout: 20000 });
   await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
@@ -191,17 +213,8 @@ try {
   );
 
   await course(page, url);
-
-  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
-} finally {
-  await browser.close();
-  await (dev ? server.close() : new Promise((r) => server.httpServer.close(r)));
+  await mapAndReview(page, url);
 }
-if (failures.length) {
-  console.error(`${failures.length} check(s) failed`);
-  process.exit(1);
-}
-console.log('browser smoke test passed');
 
 /** Both sample lessons, start to finish, through the course pane. */
 async function course(page, url) {
@@ -374,13 +387,16 @@ async function course(page, url) {
   await page.getByText('✓ Lesson complete').waitFor();
   check(true, 'lesson 2.4 is complete');
 
-  // ---- the lesson list and the top bar agree ----------------------------------------------------
+  // ---- the course map and the top bar agree -----------------------------------------------------
   await page.goto(url + '#/map');
-  const rows = await page.locator('.lessons li').allTextContents();
+  const m2 = page.locator('[data-module="2"]');
+  const done = await m2.locator('.mod-lessons li.ok').allTextContents();
   check(
-    rows.length === 2 && rows.every((r) => r.includes('✓ complete')),
-    `lesson list: ${rows.join(' | ')}`,
+    done.length === 2 && done[0].includes('2.3') && done[1].includes('2.4'),
+    `map: module 2 shows 2.3 and 2.4 complete (${done.join(' | ')})`,
   );
+  const m2badge = await m2.locator('.st').textContent();
+  check(/● 2 \/ \d+/.test(m2badge), `map: module 2 badge "${m2badge}"`);
   const count = await page.locator('header .crumb').last().textContent();
   check(count === 'Back to lesson', 'map shows the way back');
   await page.goto(url + '#/');
@@ -392,4 +408,140 @@ async function course(page, url) {
   console.log(
     `check runs in the browser: ${checkTimes.length} runs, median ${checkTimes[checkTimes.length >> 1]} ms, max ${checkTimes.at(-1)} ms`,
   );
+}
+
+/** Front matter `review:` of a lesson, parsed with the app's YAML library. */
+async function reviewBank(dir) {
+  const { parse } = await import('yaml');
+  const text = readFileSync(`${root}content/${dir}/lesson.md`, 'utf8');
+  return parse(text.split(/^---$/m)[1]).review;
+}
+
+/** The course map and a review session (T-009), on progress seeded into localStorage. */
+async function mapAndReview(page, url) {
+  const dirOf = (id) => {
+    const m = `module-${id.split('.')[0]}`;
+    return `${m}/${readdirSync(`${root}content/${m}`).find((d) => d.startsWith(id + '-'))}`;
+  };
+  const bank11 = await reviewBank(dirOf('1.1'));
+  const bank03 = await reviewBank(dirOf('0.3'));
+  // 0.3 complete with every review question in box 3 (fluent); 1.1 complete, never reviewed, with
+  // a Make exercise that took 4 check runs; 1.2 opened.
+  await page.evaluate(
+    ([bank03]) => {
+      const d = new Date();
+      const p2 = (n) => String(n).padStart(2, '0');
+      const day = (n) => {
+        const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+        return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+      };
+      const passed = (attempts = 1) => ({ attempts, passed: true, hints: [], solutionSeen: false });
+      const lesson = (exercises) => ({
+        step: 'make',
+        done: [],
+        code: {},
+        predictions: {},
+        exercises,
+        notes: '',
+        updated: 1,
+      });
+      const cards = Object.fromEntries(
+        bank03.map((q) => [
+          `0.3/${q.id}`,
+          { box: 3, due: day(3), right: 2, wrong: 0, last: day(-1) },
+        ]),
+      );
+      const progress = {
+        version: 1,
+        current: '1.2',
+        lessons: {
+          0.3: lesson({ run: passed(), modify: passed(), make: passed() }),
+          1.1: lesson({ run: passed(), modify: passed(), make: passed(4) }),
+          1.2: { ...lesson({}), step: 'recall' },
+        },
+        review: { cards },
+      };
+      globalThis.localStorage.setItem('c64-workshop.progress', JSON.stringify(progress));
+    },
+    [bank03],
+  );
+  await page.goto(url + '#/map');
+  await page.reload();
+  await page.getByRole('heading', { name: /to Breakout/ }).waitFor();
+
+  const cls = (sel) => page.locator(sel).getAttribute('class');
+  const statuses = await page.$$eval('[data-module]', (els) =>
+    els.map((e) => `${e.dataset.module}:${e.dataset.status}`),
+  );
+  check(
+    statuses.join() ===
+      '0:started,1:current,2:ahead,3:unwritten,4:unwritten,5:unwritten,6:unwritten,' +
+        'pong:unwritten,7:unwritten,8:unwritten,9:unwritten,10:unwritten',
+    `map: module states ${statuses.join(' ')}`,
+  );
+  const ops = {
+    sta: await cls('[data-op="sta"]'),
+    tax: await cls('[data-op="tax"]'),
+    lda: await cls('[data-op="lda"]'),
+  };
+  check(
+    ops.sta === 'fluent' && ops.tax === 'introduced' && ops.lda === 'not-yet',
+    `map: STA fluent, TAX introduced, LDA not yet (0.2 not complete): ${JSON.stringify(ops)}`,
+  );
+  const mem = [await cls('[data-address="$D020"]'), await cls('[data-address="$C000"]')];
+  check(mem.join() === 'fluent,introduced', `map: $D020 fluent, $C000 introduced (${mem})`);
+  const due = Number(await page.getByTestId('review-due').textContent());
+  check(due === bank11.length, `map: ${due} review questions due (the ${bank11.length} of 1.1)`);
+  const pill = (await page.locator('header a.pill').textContent()).trim();
+  check(pill === `Review due ${due}`, `top bar pill "${pill}"`);
+  const slow = await page.getByRole('list', { name: 'Exercises with the most check runs' });
+  check((await slow.textContent()) === '1.1 Make: 4 check runs', 'map: where you slow down');
+  if (mapShot) await page.screenshot({ path: `${root}docs/progress/T-009-map.png` });
+
+  // ---- a review session from the top bar: the first answer wrong, the rest right ------------------
+  await page.locator('header a.pill').click();
+  await page.getByRole('region', { name: 'Review question' }).waitFor();
+  for (let i = 0; i < due; i++) {
+    const card = page.getByRole('region', { name: 'Review question' });
+    const key = await card.getAttribute('data-review');
+    const q = bank11.find((x) => `1.1/${x.id}` === key);
+    const right = Array.isArray(q.answer) ? q.answer[0] : String(q.answer);
+    const answer = i === 0 ? (q.choices ? q.choices.find((c) => c !== right) : 'nop') : right;
+    if (q.choices) {
+      await card.getByRole('button', { name: answer, exact: true }).click();
+    } else {
+      await card.getByLabel('Your answer').fill(answer);
+      await card.getByRole('button', { name: 'Check' }).click();
+    }
+    const verdict = await page.getByRole('status').textContent();
+    check(
+      i === 0 ? /Not quite/.test(verdict) : /Right/.test(verdict),
+      `review ${key}: answered "${answer}" → ${verdict.split('.')[0]}`,
+    );
+    if (i === 0 && mapShot)
+      await page.screenshot({ path: `${root}docs/progress/T-009-review.png` });
+    await page.getByRole('button', { name: /Next question|Finish/ }).click();
+  }
+  const summary = await page.getByTestId('review-summary').textContent();
+  check(summary === `${due - 1} right, 1 to repeat tomorrow.`, `review summary "${summary}"`);
+  const stored = await page.evaluate(() =>
+    JSON.parse(globalThis.localStorage.getItem('c64-workshop.progress')),
+  );
+  const boxes = bank11.map((q) => stored.review.cards[`1.1/${q.id}`]?.box);
+  check(
+    boxes.filter((b) => b === 1).length === 1 && boxes.filter((b) => b === 2).length === due - 1,
+    `stored boxes after the session: ${boxes.join(', ')}`,
+  );
+  await page.reload();
+  await page
+    .getByTestId('review-summary')
+    .or(page.getByText(/Nothing is due today/))
+    .waitFor();
+  const after = (await page.locator('header a.pill').textContent()).trim();
+  check(after === 'Review due 0', `after a reload: "${after}"`);
+  await page.goto(url + '#/map');
+  const missed = await page
+    .getByRole('list', { name: 'Review questions missed most often' })
+    .textContent();
+  check(/\(1\.1\): missed 1 of 1/.test(missed), `map: missed question listed: ${missed}`);
 }

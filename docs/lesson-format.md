@@ -39,6 +39,9 @@ exercises:               # at least one of run, modify, make (optional in a quiz
 quiz:                    # optional, see Questions
   recall: [...]
 review: [...]            # optional, see Questions
+introduces:              # optional, see What a lesson introduces
+  instructions: [cmp, cpx, cpy, bcc, bcs]
+  addresses: [$0400]
 ---
 
 ## Recall
@@ -251,6 +254,27 @@ is `Question` in `src/course/questions.ts`; in a parsed lesson, `lesson.quiz[ste
 Quiz answers are not measured on the machine. Keep them to facts that a lesson's text cites or
 that `src/course/facts-modules-0-2.test.ts` (and the other facts tests) check against the
 emulator.
+
+## What a lesson introduces
+
+```yaml
+introduces:
+  instructions: [stx, sty, tax, tay, txa, tya]   # lower case, official mnemonics
+  addresses: [$c000]                             # memory landmarks
+```
+
+For the course map (T-009): the instructions and memory landmarks the lesson teaches first. Both
+keys are optional; leave `introduces` out when a lesson introduces neither. The content tests
+(`src/course/modules.test.ts`) require:
+
+- each instruction is introduced by one lesson at most;
+- every instruction in a lesson's `.asm` files is introduced by that lesson or an earlier one (so
+  an instruction introduced in lesson N is never used in the programs of an earlier lesson);
+- each introduced instruction (`` `cmp ``) and address (`$c000`) appears in the lesson's text;
+- each address is one of the landmarks in `LANDMARKS` (`src/course/modules.ts`), introduced once.
+
+The map shows an instruction or landmark as *introduced* once the lesson is complete and *fluent*
+once every review question of that lesson is in Leitner box 3 or higher (ADR-0015).
 
 ## How a program is run
 

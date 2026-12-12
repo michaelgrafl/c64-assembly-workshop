@@ -1,5 +1,6 @@
-import { lessonComplete, type Lesson, type Progress } from '../course';
+import { lessonComplete, reviewSession, type Lesson, type Progress } from '../course';
 import { routeHref, type Route } from './useHashRoute';
+import { useNow } from './useNow';
 
 interface Props {
   route: Route;
@@ -9,8 +10,11 @@ interface Props {
 }
 
 export function TopBar({ route, lesson, lessons, progress }: Props) {
+  const now = useNow();
   const complete = lessons.filter((l) => lessonComplete(l, progress.lessons[l.id])).length;
   const share = lessons.length ? (100 * complete) / lessons.length : 0;
+  // Questions in the next review session (capped, so the number never grows into a chore).
+  const due = reviewSession(lessons, progress, now).length;
   return (
     <header className="top">
       <a className="logo" href={routeHref.continue}>
@@ -20,6 +24,10 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
       <nav className="crumb" aria-label="Location">
         {route.page === 'map' ? (
           <b>Course map</b>
+        ) : route.page === 'review' ? (
+          <>
+            <a href={routeHref.map}>Course map</a> &nbsp;›&nbsp; <b>Review</b>
+          </>
         ) : lesson ? (
           <>
             <a href={routeHref.map}>Module {lesson.module}</a> &nbsp;›&nbsp;{' '}
@@ -32,14 +40,18 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
         )}
       </nav>
       <div className="sp" />
-      <span className="pill">
-        Review due <b>0</b>
-      </span>
+      <a
+        className={`pill${due ? ' due' : ''}`}
+        href={routeHref.review}
+        title={due ? 'Start a short review' : 'Nothing to review right now'}
+      >
+        Review due <b>{due}</b>
+      </a>
       <div className="bar" aria-hidden="true">
         <i style={{ width: `${share}%` }} />
       </div>
-      <a className="crumb" href={route.page === 'map' ? routeHref.continue : routeHref.map}>
-        {route.page === 'map' ? 'Back to lesson' : `${complete} / ${lessons.length} lessons`}
+      <a className="crumb" href={route.page === 'lesson' ? routeHref.map : routeHref.continue}>
+        {route.page === 'lesson' ? `${complete} / ${lessons.length} lessons` : 'Back to lesson'}
       </a>
     </header>
   );

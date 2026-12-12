@@ -1,5 +1,7 @@
 ---
 title: Screen memory
+introduces:
+  addresses: [$0400]
 
 predictions:
   - id: h-code

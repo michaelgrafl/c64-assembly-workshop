@@ -17,6 +17,7 @@ import {
   type Lesson,
   type Step,
 } from './lesson';
+import { cleanReview, type ReviewState } from './review';
 
 export const PROGRESS_VERSION = 1;
 /** Marks an exported file, so importing some other JSON file gives a clear message. */
@@ -68,6 +69,8 @@ export interface Progress {
   current: string | null;
   /** By lesson id ("2.3"). */
   lessons: Record<string, LessonProgress>;
+  /** The review queue's state (T-009, review.ts). Missing until the first review answer. */
+  review?: ReviewState;
 }
 
 export function emptyProgress(): Progress {
@@ -417,6 +420,8 @@ export function parseProgress(data: unknown): Progress {
   if (isObj(d.lessons)) {
     for (const [id, lp] of Object.entries(d.lessons)) p.lessons[id] = cleanLesson(lp);
   }
+  const review = cleanReview(d.review);
+  if (review) p.review = review;
   return p;
 }
 

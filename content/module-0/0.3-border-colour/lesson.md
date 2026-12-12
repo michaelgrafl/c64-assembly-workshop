@@ -1,5 +1,8 @@
 ---
 title: 'Your first store: the border'
+introduces:
+  instructions: [sta]
+  addresses: [$d020, $d021]
 
 predictions:
   - id: a-after

@@ -1,5 +1,7 @@
 ---
 title: Compare and count up
+introduces:
+  instructions: [cmp, cpx, cpy, bcc, bcs]
 
 predictions:
   - id: stx-count

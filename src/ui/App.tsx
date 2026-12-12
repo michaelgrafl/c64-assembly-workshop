@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { continueLesson, openLesson } from '../course';
 import { courseLessons, progressStore, useProgress } from './course/progressStore';
 import { CourseMap } from './CourseMap';
+import { ReviewPage } from './ReviewPage';
 import { TopBar } from './TopBar';
 import { useHashRoute } from './useHashRoute';
 import { Workbench } from './Workbench';
@@ -32,6 +33,8 @@ export function App() {
       )}
       {route.page === 'map' ? (
         <CourseMap lessons={lessons} progress={progress} />
+      ) : route.page === 'review' ? (
+        <ReviewPage lessons={lessons} progress={progress} />
       ) : (
         <Workbench lesson={lesson} />
       )}
