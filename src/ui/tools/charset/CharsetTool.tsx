@@ -620,9 +620,7 @@ function AddView({
               return;
             }
             s.put([{ code, multicolour: false, bytes: charIn(rom, code, offset) }]);
-            onDone(
-              `Added screen code ${code$(code)} with its ROM shape (${ROM_SETS[romSet]!.short}).`,
-            );
+            onDone(`Added ${code$(code)} from ${ROM_SETS[romSet]!.short}.`);
           }}
         />
       ) : (
