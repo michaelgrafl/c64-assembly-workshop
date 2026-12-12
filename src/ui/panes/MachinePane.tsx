@@ -10,7 +10,14 @@ import { HISTORY_MAX_MOVES } from '../../runtime/debug';
 import type { DebuggerState } from '../debugger/useDebugger';
 import { hex4 } from '../machine/format';
 import { Registers } from '../machine/Registers';
-import { Screen, type KeyMode, type ScreenView } from '../machine/Screen';
+import {
+  keyModeLabel,
+  keyModeNote,
+  keyModeOptions,
+  useKeyMode,
+  type KeyMode,
+} from '../machine/keyMode';
+import { Screen, type ScreenView } from '../machine/Screen';
 import type { MachineState } from '../machine/useMachine';
 import {
   DEFAULT_SCREEN_WIDTH,
@@ -159,15 +166,29 @@ function useScreenWidth(pane: RefObject<HTMLElement | null>) {
   return { shown, onDrag, onReset };
 }
 
+/** What the open exercise says about the keys (T-066). */
+export interface ExerciseKeys {
+  /** The exercise, e.g. "5.1/run": the learner's choice is remembered per exercise. */
+  scope: string;
+  /** The Keys menu's setting when the exercise opens. */
+  mode: KeyMode;
+  /** The program reads the SPACE key: SPACE is not fire. */
+  spaceIsKey: boolean;
+}
+
+const NO_EXERCISE: ExerciseKeys = { scope: '', mode: 'keyboard', spaceIsKey: false };
+
 interface Props {
   machine: MachineState;
   labels: Record<string, number>;
   debug?: DebuggerState;
+  keys?: ExerciseKeys;
 }
 
-export function MachinePane({ machine, labels, debug }: Props) {
+export function MachinePane({ machine, labels, debug, keys = NO_EXERCISE }: Props) {
   const { client, status, phase, error } = machine;
-  const [keyMode, setKeyMode] = useState<KeyMode>('keyboard');
+  const [keyMode, setKeyMode] = useKeyMode(keys.scope, keys.mode);
+  const keyNote = keyModeNote(keyMode, keys.spaceIsKey);
   const [view, setView] = useState<ScreenView>('now');
   const [noteOpen, setNoteOpen] = useState(false);
   const pane = useRef<HTMLElement>(null);
@@ -202,7 +223,9 @@ export function MachinePane({ machine, labels, debug }: Props) {
   const screenLabel =
     phase === 'failed'
       ? 'C64 screen (the emulator could not start)'
-      : 'C64 screen. Focus it to type on the C64 keyboard or use the joystick.';
+      : keyMode === 'keyboard'
+        ? 'C64 screen. Focus it to type on the C64 keyboard.'
+        : `C64 screen. Focus it to use the joystick: ${keyModeLabel(keyMode, keys.spaceIsKey)}.`;
 
   // Speed and keys, in the pane's header where they take no height of their own (T-095).
   const settings = (
@@ -219,11 +242,23 @@ export function MachinePane({ machine, labels, debug }: Props) {
           {Math.round(speed * 100)}%
         </button>
       </span>
-      <label title="What your keys do while the C64 screen has focus">
+      <label
+        title={
+          'What your keys do while the C64 screen has focus' +
+          (keyNote ? `. ${keyNote}` : ' (an exercise may switch it to the joystick)')
+        }
+      >
         Keys{' '}
-        <select value={keyMode} onChange={(e) => setKeyMode(e.target.value as KeyMode)}>
-          <option value="keyboard">C64 keyboard</option>
-          <option value="joystick">Joystick 2 (arrows, space)</option>
+        <select
+          value={keyMode}
+          className={keyMode === 'keyboard' ? undefined : 'on'}
+          onChange={(e) => setKeyMode(e.target.value as KeyMode)}
+        >
+          {keyModeOptions(keys.spaceIsKey).map((o) => (
+            <option key={o.mode} value={o.mode}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </label>
     </span>
@@ -268,6 +303,7 @@ export function MachinePane({ machine, labels, debug }: Props) {
         <Screen
           client={ready ? client : null}
           keyMode={keyMode}
+          spaceIsKey={keys.spaceIsKey}
           label={screenLabel}
           view={running ? 'now' : view}
         />
@@ -285,6 +321,11 @@ export function MachinePane({ machine, labels, debug }: Props) {
           </div>
         )}
       </div>
+      {keyNote && (
+        <div className="keynote" data-testid="key-note">
+          {keyNote}
+        </div>
+      )}
       <div className="trans" aria-label="Transport">
         <button
           type="button"

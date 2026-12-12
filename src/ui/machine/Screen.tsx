@@ -1,17 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import {
-  JOY_DOWN,
-  JOY_FIRE,
-  JOY_LEFT,
-  JOY_RIGHT,
-  JOY_UP,
-  SCREEN_HEIGHT,
-  SCREEN_WIDTH,
-} from '../../emulator';
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../../emulator';
 import type { FrameImage, MachineClient } from '../../runtime/client';
+import { joystickKey, type KeyMode } from './keyMode';
 import { C64Keyboard } from './keymap';
 
-export type KeyMode = 'keyboard' | 'joystick';
+export type { KeyMode };
 /**
  * Which picture to show while paused (T-022): `now` is drawn from memory as it is now, `beam` is
  * what the VIC-II has really drawn so far (this frame above the raster line, the last one below).
@@ -19,31 +12,26 @@ export type KeyMode = 'keyboard' | 'joystick';
  */
 export type ScreenView = 'now' | 'beam';
 
-const JOY_KEYS: Record<string, number> = {
-  ArrowUp: JOY_UP,
-  ArrowDown: JOY_DOWN,
-  ArrowLeft: JOY_LEFT,
-  ArrowRight: JOY_RIGHT,
-  ' ': JOY_FIRE,
-  Control: JOY_FIRE,
-};
-
 interface Props {
   client: MachineClient | null;
   keyMode: KeyMode;
+  /** The program reads the SPACE key: in joystick mode SPACE stays a key, Ctrl is fire (T-066). */
+  spaceIsKey?: boolean;
   label: string;
   view?: ScreenView;
 }
 
 /**
  * The C64 screen, drawn from the frames the worker sends. Focus it to type (keys are held while
- * held, see keymap.ts) or use the joystick.
+ * held, see keymap.ts) or use the joysticks (keyMode.ts). Keys reach the C64 only while it has
+ * focus: typing in the editor never does.
  */
-export function Screen({ client, keyMode, label, view = 'now' }: Props) {
+export function Screen({ client, keyMode, spaceIsKey = false, label, view = 'now' }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef(view);
   const redraw = useRef<(() => void) | null>(null);
-  const joy = useRef(0);
+  /** The joystick masks sent, port 1 and port 2. */
+  const joy = useRef<Record<1 | 2, number>>({ 1: 0, 2: 0 });
   const kbd = useRef<C64Keyboard | null>(null);
   /** A key event went to the C64 since the last releaseKeys. */
   const keysSent = useRef(false);
@@ -95,14 +83,15 @@ export function Screen({ client, keyMode, label, view = 'now' }: Props) {
     redraw.current?.();
   }, [view]);
 
-  const setJoy = (mask: number) => {
-    if (mask === joy.current) return;
-    joy.current = mask;
-    void client?.call({ op: 'setJoystick', port: 2, mask });
+  const setJoy = (port: 1 | 2, mask: number) => {
+    if (mask === joy.current[port]) return;
+    joy.current[port] = mask;
+    void client?.call({ op: 'setJoystick', port, mask });
   };
 
   const releaseAll = () => {
-    setJoy(0);
+    setJoy(1, 0);
+    setJoy(2, 0);
     kbd.current?.reset();
     // Only when keys went to the C64: keyboard commands end the debugger's step-back history, so
     // clicking Step (which blurs the screen) must not send one needlessly.
@@ -113,16 +102,18 @@ export function Screen({ client, keyMode, label, view = 'now' }: Props) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!client) return;
-    if (keyMode === 'joystick' && e.key in JOY_KEYS && !e.metaKey) {
-      setJoy(joy.current | JOY_KEYS[e.key]!);
+    const j = joystickKey(keyMode, e, spaceIsKey);
+    if (j) {
+      setJoy(j.port, joy.current[j.port] | j.bit);
       e.preventDefault();
       return;
     }
     if (keyboard().keyDown(e)) e.preventDefault();
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (keyMode === 'joystick' && e.key in JOY_KEYS) {
-      setJoy(joy.current & ~JOY_KEYS[e.key]!);
+    const j = joystickKey(keyMode, { key: e.key, code: e.code, metaKey: false }, spaceIsKey);
+    if (j) {
+      setJoy(j.port, joy.current[j.port] & ~j.bit);
       return;
     }
     if (client && keyboard().keyUp(e)) e.preventDefault();

@@ -204,6 +204,20 @@ body.resizing-rows {
   font-family: var(--sans);
   max-width: 150px;
 }
+/* T-066: a joystick mode is on: the menu stands out, and a line under the screen says the keys. */
+.machset select.on {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+.keynote {
+  margin: 6px 18px 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-bg);
+  border-radius: 3px;
+}
 .subtabs {
   margin-top: 8px;
   border-top: 1px solid var(--line);

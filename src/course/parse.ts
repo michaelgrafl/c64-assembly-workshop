@@ -23,6 +23,7 @@ import {
 } from '../checks';
 import { DIAGNOSTIC_CODES, MNEMONICS, type Mnemonic } from '../assembler';
 import { FILE_NAME_RULE, isFileName } from './files';
+import { parseExerciseKeys } from './keys';
 import { parseQuestions, type Question } from './questions';
 import {
   EXERCISE_STEPS,
@@ -222,6 +223,7 @@ function parseExercise(
     'files',
     'library',
     ...(step === 'run' ? [] : ['solutionFiles']),
+    'keys', // T-066
   ];
   // T-070: with scripted runs, the exercise's own checks are optional.
   const scripted = isRecord(v) && v.runs !== undefined;
@@ -252,6 +254,7 @@ function parseExercise(
   }
   const more = parseFileSet(r, path, issues, files, starter, solution);
   const run = parseRunOptions(r, path, issues);
+  const keyMode = parseExerciseKeys(r, path, issues); // T-066
   const checks =
     scripted && r.checks === undefined
       ? [{ ...ASSEMBLES_CHECK }]
@@ -272,6 +275,7 @@ function parseExercise(
     hints,
     run,
     ...(scripted ? { runs } : {}),
+    ...keyMode,
   };
 }
 
