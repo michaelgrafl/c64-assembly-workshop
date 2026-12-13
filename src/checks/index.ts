@@ -86,3 +86,6 @@ export {
   type ValueSpan,
 } from './spec';
 export { spriteState, type SpriteState } from './evaluate';
+// T-085: picture checks
+export { PICTURE_LINES, WINDOW_LINES, type PictureCondition } from './spec';
+export { WINDOW_LEFT, pictureLine } from './evaluate';

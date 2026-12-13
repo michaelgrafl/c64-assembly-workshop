@@ -1,7 +1,7 @@
 ---
 id: T-085
 title: Write module 7: interrupts, score panel plus playfield
-status: todo
+status: review
 depends: [T-084, T-060, T-076]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -38,3 +38,35 @@ Rules for every content ticket (T-010 is the model; read `content/README.md` and
 - As T-080, for modules 0 to 7.
 
 ## Log
+
+- 2026-12-13 (done by the orchestrator itself; the subagents were stopped by a rate limit):
+  - **What is there:** `content/module-7/`: 7.1 Interrupts (hook `$0314`, a countdown driven by
+    the KERNAL's interrupt), 7.2 The raster interrupt (a red band, then three stripes from a
+    table), 7.3 A panel and a playfield (the module project: two screen colours split at line
+    74, the 6.4 ball moved by `tick` from the interrupt at line 251, a bounce counter in the
+    panel). `cli` and the landmarks `$0314`, `$D019` are introduced. Outline and conventions in
+    `content/README.md` ("Interrupts").
+  - **New check kind `picture`** (`src/checks/spec.ts`, `evaluate.ts`, `runner.ts`; additive):
+    the colour of the border or of the screen at a raster line of the emulator's picture, for
+    testing a split. Documented in `docs/lesson-format.md` ("Picture checks"), tests in
+    `src/checks/picture.test.ts` (the picture's geometry is measured there).
+  - **Facts:** `src/course/facts-module-7.test.ts`, 20 tests against the emulator and the ROM:
+    the path `$FFFE` → `$FF48` → `jmp ($0314)` → `$EA31`, `$EA81`'s six instructions, what is on
+    the stack in a handler, 60 interrupts in 50 frames, Reset restoring the vector, the raster
+    line registers (bit 8 in `$D011`), what happens without the write to `$D019` and with the
+    timer left on, where a colour change lands, rows against raster lines, D and interrupts.
+  - **Two things the tests corrected in my first draft:** (1) a raster request is already
+    waiting when the setup allows the interrupt, so the first interrupt came at line 240, not at
+    the line asked for: every setup now also writes 1 to `$D019`, and 7.2 explains it. Found by
+    trying the Run step in the browser. (2) I had written that a `sed` left on in a handler makes
+    the interrupted program add in decimal; `rti` restores its flags, so it does not. The text
+    now says what the emulator shows.
+  - **In the browser:** `scripts/try-module-7.mjs` (new, kept) does what the three Run steps tell
+    the learner: Assemble & run, typing on the C64 while the handler runs, a breakpoint in the
+    handler after the program returned, the flags and the stack there, ▶ to the next interrupt,
+    Reset, the Raster tab's list and budget, Step into `tick` and Out. All 17 checks pass. The
+    lesson walk completes 7.1 to 7.3.
+  - **Not done:** the step in 7.2 that comments out the two "seen" lines was measured in the
+    emulator (the handler runs without end, red from the top, the main program stands still) but
+    not clicked through in the browser. T-012's caution holds: no check or text depends on where
+    along a line a colour changes.

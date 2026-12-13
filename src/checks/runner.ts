@@ -10,6 +10,12 @@ export interface State {
   /** All 64 KB as the CPU sees them (ROM, RAM and I/O banking applied), via `Machine.read`. */
   memory: Uint8Array;
   cpu: CpuState;
+  /**
+   * T-085: the picture as colour numbers (`Machine.framebufferIndexed`), SCREEN_WIDTH x
+   * SCREEN_HEIGHT, only with `RunHooks.picture`. The emulator draws into it as the beam goes, so
+   * it is the last frame's lines below the beam and this frame's above.
+   */
+  picture?: Uint8Array;
 }
 
 export type Outcome =
@@ -50,6 +56,8 @@ export interface RunHooks {
    * after the sample for the end of frame F - 1.
    */
   input?: readonly InputHold[];
+  /** T-085: give every state its `picture` (a `picture` check needs it). */
+  picture?: boolean;
 }
 
 /** Frames BASIC gets to reach the program after RUN is queued; RUN of a 1-line stub needs ~1. */
@@ -88,7 +96,11 @@ export class ProgramRunner {
 
     const executions = new Map<number, number>();
     for (const a of hooks.count ?? []) executions.set(a, 0);
-    const state = (): State => ({ memory: m.read(0, 0x10000), cpu: m.cpu() });
+    const state = (): State => ({
+      memory: m.read(0, 0x10000),
+      cpu: m.cpu(),
+      ...(hooks.picture ? { picture: m.framebufferIndexed().slice() } : {}),
+    });
     const finish = (outcome: Outcome, start: Uint8Array | null, cycles: number): RunRecord => {
       m.setBreakpoints([]);
       return { outcome, start, end: state(), cycles, executions };
