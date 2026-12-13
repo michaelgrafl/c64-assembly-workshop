@@ -2,26 +2,16 @@
 // the running program has. Three views, switched in the tab strip: Draw, Bytes, In the C64.
 // The model (pixels, bytes, source, registers) is in ./model.ts; the drawings are saved in
 // progress (`sprites`, src/course/progress.ts), so export and import carry them.
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
-import {
-  MAX_SPRITE_DRAWINGS,
-  setSpriteDrawings,
-  type Progress,
-  type SpriteDrawing,
-} from '../../../course';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { MAX_SPRITE_DRAWINGS, setSpriteDrawings, type SpriteDrawing } from '../../../course';
+import type { MachineClient } from '../../../runtime/client';
 import type { MachineStatus, MemoryRange } from '../../../runtime/protocol';
 import { COLOUR_NAMES } from '../../../checks/format';
-import { progressStore, useProgress } from '../../course/progressStore';
-import { insertAtCursor } from '../../editor/insert';
 import { bytesAt, hex2, hex4 } from '../../machine/format';
 import { useToolState, useWatch, type ToolProps } from '../kit';
+import { EditButtons, PixelGrid } from '../shared/PixelGrid';
+import { DrawingPicker, Pens, ViewSwitch, outputActions, type Pen } from '../shared/parts';
+import { unusedName, useDrawingList } from '../shared/useDrawingList';
 import {
   C64_COLOURS,
   CIA2_PORTS,
@@ -35,6 +25,7 @@ import {
   parseSpriteBytes,
   pixelAt,
   pixelsAcross,
+  readSpriteMemory,
   shifted,
   spriteSource,
   videoMemory,
@@ -44,6 +35,7 @@ import {
   type LiveSprite,
   type SpriteColours,
   type SpriteData,
+  type SpriteMemory,
 } from './model';
 
 type View = 'draw' | 'bytes' | 'machine';
@@ -71,78 +63,19 @@ const coloursOf = (d: SpriteDrawing): SpriteColours => ({
   mc1: d.colours[3],
 });
 
-/** The learner's drawings, or one blank drawing that is saved with the first change. */
-function drawingsIn(p: Progress): SpriteDrawing[] {
-  return p.sprites?.length ? p.sprites : [newDrawing('sprite')];
-}
-
-function unusedName(list: readonly SpriteDrawing[], base: string): string {
-  const names = new Set(list.map((d) => d.name));
-  if (!names.has(base)) return base;
-  for (let i = 2; ; i++) if (!names.has(`${base}${i}`)) return `${base}${i}`;
-}
-
-interface Undo {
-  index: number;
-  drawing: SpriteDrawing;
-}
-
 function useDrawings() {
-  const progress = useProgress();
-  const list = drawingsIn(progress);
-  const [current, setCurrent] = useToolState('sprites.current', 0);
-  const [undo, setUndo] = useToolState<Undo[]>('sprites.undo', []);
-  const index = Math.min(current, list.length - 1);
-  const drawing = list[index]!;
-
-  const save = (next: SpriteDrawing[]) => progressStore.update((p) => setSpriteDrawings(p, next));
-  /** Change the current drawing; `undoable` keeps the state before it for Undo. */
-  const change = (patch: Partial<SpriteDrawing>, undoable = true) => {
-    const latest = drawingsIn(progressStore.get());
-    const before = latest[index] ?? drawing;
-    if (undoable) setUndo((u) => [...u.slice(-49), { index, drawing: before }]);
-    save(latest.map((d, i) => (i === index ? { ...before, ...patch } : d)));
-  };
-  const add = (d: SpriteDrawing) => {
-    const latest = drawingsIn(progressStore.get());
-    if (latest.length >= MAX_SPRITE_DRAWINGS) return false;
-    save([...latest, d]);
-    setCurrent(latest.length);
-    return true;
-  };
-  const remove = () => {
-    const latest = drawingsIn(progressStore.get());
-    setUndo((u) => [...u.slice(-49), { index: -1, drawing: latest[index]! }]);
-    const next = latest.filter((_, i) => i !== index);
-    save(next.length ? next : [newDrawing('sprite')]);
-    setCurrent(Math.max(0, index - 1));
-  };
-  const undoLast = () => {
-    const last = undo[undo.length - 1];
-    if (!last) return;
-    setUndo(undo.slice(0, -1));
-    const latest = drawingsIn(progressStore.get());
-    if (last.index === -1) {
-      save([...latest, last.drawing]);
-      setCurrent(latest.length);
-    } else if (last.index < latest.length) {
-      save(latest.map((d, i) => (i === last.index ? last.drawing : d)));
-      setCurrent(last.index);
-    }
-  };
+  const l = useDrawingList<SpriteDrawing>({
+    prefix: 'sprites',
+    read: (p) => p.sprites,
+    write: setSpriteDrawings,
+    blank: () => newDrawing('sprite'),
+    max: MAX_SPRITE_DRAWINGS,
+  });
   return {
-    list,
-    index,
-    drawing,
-    bytes: fromHex(drawing.bytes),
+    ...l,
+    bytes: fromHex(l.drawing.bytes),
     /** The current drawing's bytes as saved now (changes are saved synchronously). */
-    latest: () => fromHex((drawingsIn(progressStore.get())[index] ?? drawing).bytes),
-    select: setCurrent,
-    change,
-    add,
-    remove,
-    canUndo: undo.length > 0,
-    undoLast,
+    latestBytes: () => fromHex(l.latest().bytes),
   };
 }
 
@@ -150,59 +83,31 @@ type Drawings = ReturnType<typeof useDrawings>;
 
 // ---- the tool ---------------------------------------------------------------------------------
 
-export function SpriteTool({ status }: ToolProps) {
+export function SpriteTool({ client, status }: ToolProps) {
   const [view, setView] = useToolState<View>('sprites.view', 'draw');
   const [message, setMessage] = useToolState('sprites.message', '');
   const drawings = useDrawings();
 
   const source = (format: ByteFormat) =>
     spriteSource(drawings.drawing.name, drawings.bytes, drawings.drawing.multicolour, format);
-  const output = {
-    copy: (format: ByteFormat) => {
-      const text = source(format);
-      const done = () => setMessage('Copied. Paste it into your program.');
-      if (!navigator.clipboard) {
-        setMessage('The browser does not allow copying here: use the Bytes view.');
-        return;
-      }
-      navigator.clipboard
-        .writeText(text)
-        .then(done, () =>
-          setMessage('The browser did not allow copying: select the text in the Bytes view.'),
-        );
-    },
-    insert: (format: ByteFormat) => {
-      const r = insertAtCursor(source(format));
-      setMessage(
-        r === 'inserted'
-          ? 'Inserted into the editor at the cursor.'
-          : r === 'read-only'
-            ? 'The file open in the editor is read-only: open one of your own files.'
-            : 'There is no editor to insert into.',
-      );
-    },
+  const actions = outputActions(setMessage);
+  const output: Output = {
+    copy: (format) => actions.copy(source(format)),
+    insert: (format) => actions.insert(source(format)),
   };
 
   // The views' switch, at the start of each view's first row (not in the tab strip: with it
   // there the tabs would wrap to a second row whenever this tool is open).
   const head = (
-    <span className="segmented" role="group" aria-label="Sprite editor view">
-      {VIEWS.map(([id, label, title]) => (
-        <button
-          key={id}
-          type="button"
-          className="btn"
-          aria-pressed={view === id}
-          title={title}
-          onClick={() => {
-            setView(id);
-            setMessage('');
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </span>
+    <ViewSwitch
+      label="Sprite editor view"
+      views={VIEWS}
+      view={view}
+      onChange={(v) => {
+        setView(v);
+        setMessage('');
+      }}
+    />
   );
 
   return (
@@ -210,7 +115,7 @@ export function SpriteTool({ status }: ToolProps) {
       {view !== 'machine' && (
         <div className="spritehead">
           {head}
-          <DrawingPicker d={drawings} />
+          <SpritePicker d={drawings} />
         </div>
       )}
       {view === 'draw' && <DrawView d={drawings} output={output} message={message} />}
@@ -220,6 +125,7 @@ export function SpriteTool({ status }: ToolProps) {
       {view === 'machine' && (
         <MachineView
           head={head}
+          client={client}
           status={status}
           onEdit={(s, bytes, colours) => {
             const name = unusedName(drawings.list, `sprite${s.n}`);
@@ -245,10 +151,8 @@ interface Output {
 // ---- Draw -------------------------------------------------------------------------------------
 
 /** What each pixel value is, by mode, named as the VIC-II names the colour source. */
-function pens(
-  multicolour: boolean,
-): { value: number; bits: string; name: string; colour: number }[] {
-  return multicolour
+function pens(multicolour: boolean): Pen[] {
+  const list = multicolour
     ? [
         { value: 1, bits: '01', name: '$D025 multicolour 0', colour: 1 },
         { value: 2, bits: '10', name: 'sprite colour $D027+n', colour: 2 },
@@ -259,6 +163,12 @@ function pens(
         { value: 1, bits: '1', name: 'sprite colour $D027+n', colour: 2 },
         { value: 0, bits: '0', name: 'transparent', colour: 0 },
       ];
+  return list.map((p) => ({
+    ...p,
+    title: p.value
+      ? `Draw ${p.bits}: ${p.name}`
+      : `Draw ${p.bits}: transparent, what is behind the sprite shows (here the background, $D021)`,
+  }));
 }
 
 const COLOUR_REG = ['$D021 background', '$D025', '$D027+n', '$D026'];
@@ -268,62 +178,20 @@ function DrawView({ d, output, message }: { d: Drawings; output: Output; message
   const mc = drawing.multicolour;
   const colours = coloursOf(drawing);
   const [pen, setPen] = useToolState('sprites.pen', 1);
-  const [cursor, setCursor] = useToolState('sprites.cursor', { x: 0, y: 0 });
   const across = pixelsAcross(mc);
   const usePen = mc ? pen : Math.min(pen, 1);
-  const stroke = useRef<number | null>(null);
-
-  useEffect(() => {
-    const end = () => (stroke.current = null);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-    return () => {
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-    };
-  }, []);
 
   const paint = (x: number, y: number, value: number, undoable: boolean) => {
     // the store's bytes, not this render's: a stroke changes several pixels between renders
-    const now = d.latest();
+    const now = d.latestBytes();
     if (pixelAt(now, mc, x, y) === value && !undoable) return;
     d.change({ bytes: toHex(withPixel(now, mc, x, y, value)) }, undoable);
   };
   /** Start a stroke: paint with the pen, or erase when the pixel already has the pen's value. */
   const begin = (x: number, y: number, erase: boolean) => {
-    const value = erase || pixelAt(d.latest(), mc, x, y) === usePen ? 0 : usePen;
-    stroke.current = value;
+    const value = erase || pixelAt(d.latestBytes(), mc, x, y) === usePen ? 0 : usePen;
     paint(x, y, value, true);
-  };
-
-  const cellAt = (e: PointerEvent): { x: number; y: number } | null => {
-    const el = document.elementFromPoint?.(e.clientX, e.clientY) as HTMLElement | null;
-    const x = Number(el?.dataset.x);
-    const y = Number(el?.dataset.y);
-    return el?.dataset.x !== undefined && Number.isInteger(x) && Number.isInteger(y)
-      ? { x, y }
-      : null;
-  };
-
-  const onKey = (e: KeyboardEvent) => {
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    const m = moves[e.key];
-    if (m) {
-      e.preventDefault();
-      setCursor({
-        x: Math.min(across - 1, Math.max(0, cursor.x + m[0])),
-        y: Math.min(SPRITE_HEIGHT - 1, Math.max(0, cursor.y + m[1])),
-      });
-    } else if (e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault();
-      begin(Math.min(cursor.x, across - 1), cursor.y, false);
-      stroke.current = null;
-    }
+    return value;
   };
 
   const edit = (bytesNext: number[]) => d.change({ bytes: toHex(bytesNext) });
@@ -332,82 +200,24 @@ function DrawView({ d, output, message }: { d: Drawings; output: Output; message
   return (
     <div className="spritedraw">
       <div className="spriteleft">
-        <div
-          className={'spritegrid' + (mc ? ' mc' : '')}
-          role="application"
-          tabIndex={0}
-          aria-label={`Sprite grid, ${across} by ${SPRITE_HEIGHT} pixels. Arrow keys move, Space paints with the chosen colour or clears a pixel that has it.`}
-          data-testid="sprite-grid"
-          onKeyDown={onKey}
-          onContextMenu={(e) => e.preventDefault()}
-          onPointerMove={(e) => {
-            if (stroke.current === null) return;
-            const c = cellAt(e);
-            if (c) paint(c.x, c.y, stroke.current, false);
-          }}
-        >
-          {Array.from({ length: SPRITE_HEIGHT }, (_, y) =>
-            Array.from({ length: across }, (_, x) => {
-              const v = pixelAt(bytes, mc, x, y);
-              return (
-                <div
-                  key={`${x},${y}`}
-                  data-x={x}
-                  data-y={y}
-                  data-v={v}
-                  className={
-                    'px' + (v ? ' on' : '') + (cursor.x === x && cursor.y === y ? ' cur' : '')
-                  }
-                  style={{ background: C64_COLOURS[colourOf(v, mc, colours)] }}
-                  onPointerDown={(e) => {
-                    if (e.button !== 0 && e.button !== 2) return;
-                    e.preventDefault();
-                    (e.currentTarget.parentElement as HTMLElement | null)?.focus();
-                    setCursor({ x, y });
-                    begin(x, y, e.button === 2);
-                  }}
-                />
-              );
-            }),
-          )}
-        </div>
-        <div className="spriteedits">
-          <button
-            type="button"
-            className="btn"
-            title="Clear every pixel"
-            onClick={() => edit(blankSprite())}
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            className="btn"
-            title="Flip every bit (in multicolour 00↔11, 01↔10)"
-            onClick={() => edit(inverted(bytes))}
-          >
-            Invert
-          </button>
-          {(
-            [
-              ['left', '←'],
-              ['right', '→'],
-              ['up', '↑'],
-              ['down', '↓'],
-            ] as const
-          ).map(([dir, arrow]) => (
-            <button
-              key={dir}
-              type="button"
-              className="btn"
-              aria-label={`Shift ${dir}`}
-              title={`Shift the picture ${dir} by one pixel (what falls off comes back on the other side)`}
-              onClick={() => shift(dir)}
-            >
-              {arrow}
-            </button>
-          ))}
-        </div>
+        <PixelGrid
+          across={across}
+          rows={SPRITE_HEIGHT}
+          value={(x, y) => pixelAt(bytes, mc, x, y)}
+          colour={(v) => colourOf(v, mc, colours)}
+          begin={begin}
+          paint={(x, y, v) => paint(x, y, v, false)}
+          cursorKey="sprites.cursor"
+          className={'pixgrid spritegrid' + (mc ? ' mc' : '')}
+          testId="sprite-grid"
+          label={`Sprite grid, ${across} by ${SPRITE_HEIGHT} pixels. Arrow keys move, Space paints with the chosen colour or clears a pixel that has it.`}
+        />
+        <EditButtons
+          className="spriteedits"
+          clear={() => edit(blankSprite())}
+          invert={() => edit(inverted(bytes))}
+          shift={shift}
+        />
       </div>
       <div className="spriteside">
         <div className="spritemode">
@@ -433,48 +243,19 @@ function DrawView({ d, output, message }: { d: Drawings; output: Output; message
             Undo
           </button>
         </div>
-        <fieldset className="pens">
-          <legend>Pixel colour (bits: source)</legend>
-          {pens(mc).map((p) => (
-            <div key={p.value} className="pen">
-              <label
-                title={
-                  p.value
-                    ? `Draw ${p.bits}: ${p.name}`
-                    : `Draw ${p.bits}: transparent, what is behind the sprite shows (here the background, $D021)`
-                }
-              >
-                <input
-                  type="radio"
-                  name="sprite-pen"
-                  checked={usePen === p.value}
-                  onChange={() => setPen(p.value)}
-                />
-                <span
-                  className="swatch"
-                  style={{ background: C64_COLOURS[drawing.colours[p.colour]!] }}
-                />
-                <code>{p.bits}</code> {p.name}
-              </label>
-              <select
-                aria-label={`Preview colour of ${COLOUR_REG[p.colour]}`}
-                title="Only for the preview: your program sets this colour"
-                value={drawing.colours[p.colour]}
-                onChange={(e) => {
-                  const c = [...drawing.colours] as SpriteDrawing['colours'];
-                  c[p.colour] = Number(e.target.value);
-                  d.change({ colours: c }, false);
-                }}
-              >
-                {COLOUR_NAMES.map((name, i) => (
-                  <option key={i} value={i}>
-                    {i} {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </fieldset>
+        <Pens
+          pens={pens(mc)}
+          pen={usePen}
+          setPen={setPen}
+          colours={drawing.colours}
+          setColour={(i, colour) => {
+            const c = [...drawing.colours] as SpriteDrawing['colours'];
+            c[i] = colour;
+            d.change({ colours: c }, false);
+          }}
+          colourLabels={COLOUR_REG}
+          radioName="sprite-pen"
+        />
         <div className="spriteout">
           <button
             type="button"
@@ -501,47 +282,18 @@ function DrawView({ d, output, message }: { d: Drawings; output: Output; message
   );
 }
 
-function DrawingPicker({ d }: { d: Drawings }) {
+function SpritePicker({ d }: { d: Drawings }) {
   return (
-    <div className="spritepick">
-      <select
-        aria-label="Drawing"
-        value={d.index}
-        onChange={(e) => d.select(Number(e.target.value))}
-      >
-        {d.list.map((s, i) => (
-          <option key={i} value={i}>
-            {s.name || '(no name)'}
-          </option>
-        ))}
-      </select>
-      <input
-        aria-label="Name of the drawing (the label in the source)"
-        value={d.drawing.name}
-        maxLength={40}
-        spellCheck={false}
-        onChange={(e) => d.change({ name: e.target.value }, false)}
-      />
-      <button
-        type="button"
-        className="btn"
-        aria-label="New drawing"
-        title="New drawing"
-        disabled={d.list.length >= MAX_SPRITE_DRAWINGS}
-        onClick={() => d.add(newDrawing(unusedName(d.list, 'sprite')))}
-      >
-        +
-      </button>
-      <button
-        type="button"
-        className="btn"
-        aria-label="Delete drawing"
-        title="Delete this drawing (Undo brings it back)"
-        onClick={d.remove}
-      >
-        ✕
-      </button>
-    </div>
+    <DrawingPicker
+      noun="drawing"
+      names={d.list.map((s) => s.name)}
+      index={d.index}
+      select={d.select}
+      rename={(name) => d.change({ name }, false)}
+      add={() => d.add(newDrawing(unusedName(d.list, 'sprite')))}
+      remove={d.remove}
+      canAdd={d.list.length < MAX_SPRITE_DRAWINGS}
+    />
   );
 }
 
@@ -631,40 +383,80 @@ function BytesView({
 
 // ---- In the C64 -------------------------------------------------------------------------------
 
-/** The memory the live view reads: registers, ports, then the pointers and data they name. */
-function useLiveMemory(status: MachineStatus | null) {
+/** The VIC-II registers and the bank: read with every status while the live view is open. */
+const LIVE_RANGES: readonly MemoryRange[] = [VIC_REGS, CIA2_PORTS];
+
+/**
+ * The live view's memory. The registers and ports come with each status; the pointers and the
+ * data are read after each status with `readVic` (T-121), as the VIC-II sees them: the character
+ * ROM at $1000-$1FFF in banks 0 and 2, the RAM under I/O and the ROMs in bank 3. One read at a
+ * time; a status that arrives during a read starts another when it ends.
+ */
+function useLiveMemory(client: MachineClient | null, status: MachineStatus | null) {
+  useWatch(LIVE_RANGES);
   const vic = bytesAt(status, VIC_REGS.addr, VIC_REGS.length)?.bytes ?? null;
   const cia = bytesAt(status, CIA2_PORTS.addr, CIA2_PORTS.length)?.bytes ?? null;
   const mem = vic && cia ? videoMemory(vic[0x18]!, cia[0]!, cia[2]!) : null;
-  const pointers = mem ? (bytesAt(status, mem.pointers, 8)?.bytes ?? null) : null;
-  const sprites = vic && mem ? liveSprites(vic, pointers, mem) : null;
 
-  // Memoised by value: a new array would send `watch` again with every status.
-  const key = [mem?.pointers, ...(sprites ?? []).map((s) => s.dataAddr)].join(',');
-  const ranges = useMemo<MemoryRange[]>(() => {
-    const [ptrs, ...data] = key.split(',').map((s) => (s === '' ? null : Number(s)));
-    const r: MemoryRange[] = [VIC_REGS, CIA2_PORTS];
-    if (ptrs != null) r.push({ addr: ptrs, length: 8 });
-    for (const a of new Set(data)) if (a != null) r.push({ addr: a, length: 64 });
-    return r;
-  }, [key]);
-  useWatch(ranges);
+  const [read, setRead] = useState<SpriteMemory | null>(null);
+  const busy = useRef(false);
+  const again = useRef<(() => void) | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const bank = mem?.bank ?? null;
+  const at = mem?.pointers ?? null;
+  useEffect(() => {
+    if (!client || bank === null || at === null) return;
+    const run = () => {
+      busy.current = true;
+      readSpriteMemory({ bank, screen: at - 0x3f8, pointers: at }, (addr, length) =>
+        client.call({ op: 'readVic', addr, length }),
+      )
+        .then((r) => {
+          if (mounted.current) setRead(r);
+        })
+        .catch(() => {})
+        .finally(() => {
+          busy.current = false;
+          const next = again.current;
+          again.current = null;
+          if (next && mounted.current) next();
+        });
+    };
+    if (busy.current) again.current = run;
+    else run();
+  }, [client, status, bank, at]);
 
+  const current = read && mem && read.at === mem.pointers ? read : null;
+  const sprites = vic && mem ? liveSprites(vic, current?.pointers ?? null, mem) : null;
   const data = (s: LiveSprite) =>
-    s.dataAddr === null ? null : (bytesAt(status, s.dataAddr, SPRITE_BYTES)?.bytes ?? null);
+    s.dataAddr === null ? null : (current?.data.get(s.dataAddr) ?? null);
   return { vic, mem, sprites, data };
 }
 
+/** Why a sprite in the character-ROM window does not show the program's bytes (T-121). */
+const CHAR_ROM_NOTE =
+  'ROM: the VIC-II reads $1000-$1FFF of this bank from the character ROM, not from RAM. ' +
+  'The picture shows the ROM’s bytes, as the screen does; the bytes your program stored there ' +
+  'are not shown. Put sprite data outside $1000-$1FFF (and $9000-$9FFF) to see it.';
+
 function MachineView({
   head,
+  client,
   status,
   onEdit,
 }: {
   head: ReactNode;
+  client: MachineClient | null;
   status: MachineStatus | null;
   onEdit: (s: LiveSprite, bytes: number[], colours: SpriteDrawing['colours']) => void;
 }) {
-  const { vic, mem, sprites, data } = useLiveMemory(status);
+  const { vic, mem, sprites, data } = useLiveMemory(client, status);
   if (!vic || !mem || !sprites) {
     return (
       <div className="spritehead">
@@ -708,7 +500,7 @@ function MachineView({
                   className="livepic"
                   disabled={!bytes}
                   aria-label={`Edit a copy of sprite ${s.n}`}
-                  title={`Edit a copy of sprite ${s.n}'s picture in a new drawing${s.charRom ? '. The VIC-II reads this address from the character ROM, not the RAM shown here.' : ''}`}
+                  title={`Edit a copy of sprite ${s.n}'s picture in a new drawing${s.charRom ? `. ${CHAR_ROM_NOTE}` : ''}`}
                   onClick={() =>
                     bytes && onEdit(s, Array.from(bytes), [background, mc0, s.colour, mc1])
                   }
@@ -744,9 +536,17 @@ function MachineView({
               <div className="livetext" title="$D000+2n, the 9th bit in $D010; $D001+2n">
                 X {s.x} · Y {s.y}
               </div>
-              <div className="livetext" title="Pointer × 64 = the data's address">
+              <div
+                className="livetext"
+                title={`Pointer × 64 = the data's address${s.charRom ? `. ${CHAR_ROM_NOTE}` : ''}`}
+              >
                 {s.pointer === null ? '…' : `$${hex2(s.pointer)} → ${dollar(s.dataAddr!)}`}
-                {s.charRom && <span className="warn"> ROM</span>}
+                {s.charRom && (
+                  <span className="warn" data-testid={`live-sprite-${s.n}-rom`}>
+                    {' '}
+                    ROM
+                  </span>
+                )}
               </div>
             </div>
           );

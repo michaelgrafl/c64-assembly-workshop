@@ -1,7 +1,7 @@
 ---
 id: T-082
 title: Write module 5: time and input, a paddle at 50 Hz
-status: review
+status: done
 depends: [T-081, T-070]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -125,3 +125,12 @@ Open:
 - `wait` is copied into each module 5 program; later modules may move it into a library file.
 - Quiz and review answers are not machine-measured; they restate facts tested above.
 - No human has worked through module 5 or played the paddle with a real keyboard by hand.
+
+### 2026-12-12 orchestrator
+
+Merged to main; conflicts in `content/README.md` and `scripts/walk-lessons.mjs` resolved as unions.
+On main: 1491 tests pass with none skipped, lint, typecheck, format check and build pass,
+`npm run test:browser` passes and the lesson walk completes all 28 lessons with 0 notes. Done.
+Accepted the two departures from the brief (game variables at named addresses in free RAM; the
+keyboard read through the matrix, not GETIN): both are argued and tested. Follow-up: T-127, given to
+the module 6 agent.

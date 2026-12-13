@@ -41,10 +41,14 @@ function start(): void {
       set({ phase: 'ready' });
       // Debug and test hook (the browser smoke test uses it): the client of the running C64.
       (globalThis as { __c64?: MachineClient }).__c64 = client;
-      return client.call({ op: 'setAudio', enabled: true });
+      (globalThis as { __c64audio?: AudioOut }).__c64audio = audioOut;
+      // The worker sends audio messages only while sound is on and playing (T-077).
+      audioOut.onWant = (want) =>
+        void client.call({ op: 'setAudio', enabled: want }).catch(() => {});
+      return client.call({ op: 'setAudio', enabled: audioOut.wanted });
     })
     .catch((e: Error) => set({ phase: 'failed', error: e.message }));
-  // Audio may only start after a user gesture.
+  // Audio may only start after a user gesture (with sound remembered as on, the first one starts it).
   const unlock = () => audioOut.unlock();
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });

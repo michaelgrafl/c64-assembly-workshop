@@ -125,6 +125,55 @@ export interface FrameRecord {
   counts: Map<number, number>;
 }
 
+/** Where a SID voice's envelope is (T-077): `decay` includes holding at the sustain level. */
+export type EnvelopePhase = 'off' | 'attack' | 'decay' | 'release';
+const ENV_PHASES: EnvelopePhase[] = ['off', 'attack', 'decay', 'release'];
+
+/**
+ * The SID's registers as the chip holds them (T-077). The CPU cannot read them back ($D400-$D418
+ * are write-only), so they come from the emulated chip, which keeps every written value. Bits the
+ * chip ignores read 0: bits 4-7 of $D403/$D40A/$D411, bit 3 of $D417 (EXT IN), bits 3-7 of $D415.
+ */
+export interface SidState {
+  /** 25 bytes: $D400-$D418. */
+  regs: Uint8Array;
+  /** Each voice's envelope level now, 0-255 (voice 3's is also $D41C). */
+  envelope: number[];
+  phase: EnvelopePhase[];
+  /** Voice 3's oscillator, upper 8 bits ($D41B). */
+  osc3: number;
+}
+
+/** One CPU store to the SID, logged while `recordSid` is on (T-077). */
+export interface SidWrite {
+  /** 1 for the first store logged since recording was switched on, then counting up. */
+  serial: number;
+  /** CPU cycles since cold start (CpuState.cycles) and the machine's frame count at the store. */
+  cycles: number;
+  frame: number;
+  /** Where the raster beam was: line 0-311, cycle 0-62. */
+  line: number;
+  cycle: number;
+  /** SID register $00-$1F (the address minus $D400; the SID repeats every 32 bytes up to $D7FF). */
+  reg: number;
+  value: number;
+  /** The instruction that stored. */
+  pc: number;
+}
+
+/**
+ * The rate at which the core really produces samples when asked for `requested` Hz: chips' SID
+ * counts the sample period in 1/16 cycles as an integer (m6581_init: `sample_period =
+ * tick_hz * 16 / sound_hz`), so 44100 Hz requested gives 985248 * 16 / 357 = 44156.6 samples per
+ * emulated second. Measured in sid.test.ts.
+ */
+export function coreSampleRate(requested: number): number {
+  return (CPU_HZ * 16) / Math.floor((CPU_HZ * 16) / requested);
+}
+
+/** How many SID stores `sidWrites` keeps (the newest). */
+export const SID_LOG_SIZE = 2048;
+
 export interface Machine {
   /** Cold start: power-on RAM pattern, all chips reset, cycle counter 0. Breakpoints are kept. */
   reset(): void;
@@ -141,6 +190,13 @@ export interface Machine {
   readRam(addr: number, length: number): Uint8Array;
   /** The 1 KB colour RAM ($D800). Only the low nibble is meaningful. */
   readColorRam(): Uint8Array;
+  /**
+   * Bytes as the VIC-II sees them (T-075), `addr` counting in the CPU's 64 KB (the VIC bank
+   * included): RAM, except the character ROM at $1000-$1FFF and $9000-$9FFF. The VIC-II never sees
+   * I/O, BASIC or the KERNAL, only the RAM under them. Bauer, "The MOS 6567/6569 video controller
+   * (VIC-II)", 2.4.2; chips' `mem_vic` map (c64.h, `_c64_init_memory_map`) does the same.
+   */
+  readVic(addr: number, length: number): Uint8Array;
   /**
    * 1 for each address the CPU stored to since the last clearWritten() (or cold start / restore),
    * even if it stored the value that was already there; 0 elsewhere. CPU address space: a store to
@@ -208,6 +264,19 @@ export interface Machine {
   lastFrame(): FrameRecord | null;
   /** Its serial (0: none yet), cheaply; null while recording is off. */
   lastFrameSerial(): number | null;
+  /** The SID's registers and envelopes now (always available, costs nothing until called). */
+  sid(): SidState;
+  /**
+   * Log every CPU store to the SID (on) or not (off, the default; then it costs nothing). Switching
+   * either way empties the log. Not part of snapshots: restore drops the stores later than the
+   * restored state (if the ring had already overwritten some of the earlier ones, it empties the
+   * log and counts from 0 again), cold start drops all.
+   */
+  recordSid(on: boolean): void;
+  /** Stores logged since recording was switched on (the newest's serial); null while it is off. */
+  sidWriteCount(): number | null;
+  /** The logged stores with a serial above `since`, oldest first; at most the newest SID_LOG_SIZE. */
+  sidWrites(since?: number): SidWrite[];
 }
 
 interface Exports {
@@ -265,6 +334,13 @@ interface Exports {
   c64w_rec_last_header(): number;
   c64w_rec_last_counts(): number;
   c64w_rec_count_addrs(): number;
+  c64w_sid_state(): number;
+  c64w_sid_log_enable(on: number): void;
+  c64w_sid_log(): number;
+  c64w_sid_log_total(): number;
+  c64w_sid_log_valid(): number;
+  c64w_sid_log_size(): number;
+  c64w_sid_event_size(): number;
 }
 
 const STOP: StopReason[] = ['limit', 'breakpoint', 'jam', 'step'];
@@ -316,6 +392,10 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
 
   let breakpoints: number[] = [];
   let recording = false;
+  let recordingSid = false;
+  if (w.c64w_sid_log_size() !== SID_LOG_SIZE || w.c64w_sid_event_size() !== 24) {
+    throw new Error('c64.wasm does not match machine.ts (SID log); rebuild it');
+  }
   const stop = (code: number): StopReason => STOP[code] ?? 'limit';
   const IO_MAX = 0x10000;
 
@@ -373,6 +453,18 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
     },
     readColorRam() {
       return mem().slice(w.c64w_color_ram(), w.c64w_color_ram() + 0x400);
+    },
+    readVic(addr, length) {
+      const out = new Uint8Array(Math.max(0, Math.min(length, IO_MAX)));
+      const all = mem();
+      const ram = all.subarray(w.c64w_ram(), w.c64w_ram() + 0x10000);
+      // the ROM image the machine was started with (c64w_rom_buffer keeps it; chargen first)
+      const chars = all.subarray(romBuf, romBuf + 0x1000);
+      for (let i = 0; i < out.length; i++) {
+        const a = (addr + i) & 0xffff;
+        out[i] = (a & 0x7000) === 0x1000 ? chars[a & 0xfff]! : ram[a]!;
+      }
+      return out;
     },
     write(addr, bytes) {
       for (let off = 0; off < bytes.length; off += IO_MAX) {
@@ -532,6 +624,43 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
         irqMask: h.getUint32(20, true),
         counts,
       };
+    },
+    sid() {
+      const b = mem().slice(w.c64w_sid_state(), w.c64w_sid_state() + 32);
+      return {
+        regs: b.slice(0, 25),
+        envelope: [b[25]!, b[26]!, b[27]!],
+        phase: [28, 29, 30].map((i) => ENV_PHASES[b[i]!] ?? 'off'),
+        osc3: b[31]!,
+      };
+    },
+    recordSid(on) {
+      recordingSid = on;
+      w.c64w_sid_log_enable(on ? 1 : 0);
+    },
+    sidWriteCount() {
+      return recordingSid ? w.c64w_sid_log_total() : null;
+    },
+    sidWrites(since = 0) {
+      if (!recordingSid) return [];
+      const total = w.c64w_sid_log_total();
+      const first = Math.max(since, total - w.c64w_sid_log_valid(), 0);
+      const d = new DataView(w.memory.buffer, w.c64w_sid_log(), SID_LOG_SIZE * 24); // sid_event_t
+      const out: SidWrite[] = [];
+      for (let n = first; n < total; n++) {
+        const o = (n % SID_LOG_SIZE) * 24;
+        out.push({
+          serial: n + 1,
+          cycles: d.getFloat64(o, true),
+          frame: d.getFloat64(o + 8, true),
+          line: d.getUint16(o + 16, true),
+          cycle: d.getUint8(o + 18),
+          reg: d.getUint8(o + 19),
+          pc: d.getUint16(o + 20, true),
+          value: d.getUint8(o + 22),
+        });
+      }
+      return out;
     },
   };
   return machine;

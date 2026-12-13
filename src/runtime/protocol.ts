@@ -1,7 +1,7 @@
 // Messages between the UI thread (MachineClient) and the web worker that owns the Machine
 // (MachineHost). Everything here is structured-clone friendly. See docs/runtime.md.
 
-import type { C64Key, CpuState, FrameRecord, StopReason } from '../emulator';
+import type { C64Key, CpuState, FrameRecord, SidState, SidWrite, StopReason } from '../emulator';
 import type { BreakCondition } from './condition';
 import type { DebugStatus, MoveInfo, TraceEntry } from './debug';
 import type { LaunchPlan } from './launch';
@@ -91,6 +91,20 @@ export interface MachineStatus {
    * recorded (0 until one has ended), fetched with `lastFrame`. Null while it is off.
    */
   frameSerial: number | null;
+  /**
+   * While the SID write log is on (`recordSid`, T-077): how many stores to the SID it has logged
+   * (the newest one's serial), fetched with `sid`. Null while it is off.
+   */
+  sidSerial: number | null;
+}
+
+/** `sid` result: the SID's registers now and the newest logged stores (T-077). */
+export interface SidReport {
+  state: SidState;
+  /** Oldest first; empty while the log is off. */
+  writes: SidWrite[];
+  /** CPU cycles now (CpuState.cycles), to say how long ago a store was. */
+  cycles: number;
 }
 
 export interface InitOptions {
@@ -132,6 +146,8 @@ export interface Commands {
   read: { args: MemoryRange; result: Uint8Array };
   readRam: { args: MemoryRange; result: Uint8Array };
   readColorRam: { args: object; result: Uint8Array };
+  /** Bytes as the VIC-II sees them: RAM, and the character ROM at $1000 and $9000 (T-075). */
+  readVic: { args: MemoryRange; result: Uint8Array };
   write: { args: { addr: number; bytes: Uint8Array }; result: void };
   snapshot: { args: object; result: Uint8Array };
   restore: { args: { snapshot: Uint8Array }; result: void };
@@ -149,7 +165,10 @@ export interface Commands {
   setJoystick: { args: { port: 1 | 2; mask: number }; result: void };
   /** Replace the memory ranges included in every status. */
   watch: { args: { ranges: MemoryRange[] }; result: void };
-  /** Emit audio messages (only at speed 1 while running). */
+  /**
+   * Emit audio messages (only at speed 1 while running: at other speeds, paused and stepping there
+   * is no sound). The UI turns them on only while the learner has sound on (T-077).
+   */
   setAudio: { args: { enabled: boolean }; result: void };
   /** Ask for a status and a frame now. */
   refresh: { args: object; result: void };
@@ -183,6 +202,14 @@ export interface Commands {
   recordFrames: { args: { map: Uint8Array | null }; result: void };
   /** The last whole frame recorded, or null (recording off, or no frame has ended yet). */
   lastFrame: { args: object; result: FrameRecord | null };
+  /**
+   * The SID write log for the SID view (T-077): on, every CPU store to the SID is logged with when
+   * it happened (Machine.recordSid). The SID tab turns it on while it is open; off, it costs
+   * nothing.
+   */
+  recordSid: { args: { on: boolean }; result: void };
+  /** The SID's registers (always) and the newest `last` logged stores (default 64). */
+  sid: { args: { last?: number }; result: SidReport };
   /** Undo the newest move (step, stepFrame or one of the above). False if there is none. */
   stepBack: { args: object; result: boolean };
   /** The last TRACE_SIZE traced instructions, oldest first. */

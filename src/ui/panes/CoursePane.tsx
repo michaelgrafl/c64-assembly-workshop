@@ -1,6 +1,6 @@
 // The course pane: the lesson text step by step, quiz questions, predictions, checks, hints and
 // notes (T-007, T-021).
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   STEP_TITLES,
   canComplete,
@@ -30,7 +30,8 @@ import { Markdown } from '../course/Markdown';
 import { Predictions } from '../course/Predictions';
 import { ProjectBrief, ProjectHints } from '../course/ProjectView';
 import { Quiz } from '../course/Quiz';
-import { courseLessons, progressStore } from '../course/progressStore';
+import { courseLessons, progressStore, useProgress } from '../course/progressStore';
+import { ReferenceTab } from '../reference/ReferenceTab';
 import { routeHref } from '../useHashRoute';
 
 export interface CheckState {
@@ -54,17 +55,34 @@ interface Props {
   trace?: readonly TraceEntry[] | null;
 }
 
-const TABS = ['Lesson', 'Hints', 'Notes'] as const;
+const TABS = ['Lesson', 'Hints', 'Reference', 'Notes'] as const;
 type Tab = (typeof TABS)[number];
 /** T-073: a project's tabs; its Brief takes the place of the Lesson tab. */
-const PROJECT_TABS: Record<Tab, string> = { Lesson: 'Brief', Hints: 'Hints', Notes: 'Notes' };
+const PROJECT_TABS: Record<Tab, string> = {
+  Lesson: 'Brief',
+  Hints: 'Hints',
+  Reference: 'Reference',
+  Notes: 'Notes',
+};
 
 export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
   const [tab, setTab] = useState<Tab>('Lesson');
   // T-115: the milestone a project's Hints tab shows; null: the current one.
   const [hintsMilestone, setHintsMilestone] = useState<string | null>(null);
+  // T-078: the Reference tab's search and the instructions opened in it, kept while other tabs show.
+  const [refQuery, setRefQuery] = useState('');
+  const [refOpen, setRefOpen] = useState<string[]>([]);
+  const body = useRef<HTMLDivElement>(null);
+  const progress = useProgress();
   const project = !!lesson.project;
   const act = (f: LessonUpdate) => progressStore.update((p) => updateLesson(p, lesson, f));
+  /** An instruction name or address clicked in the lesson text: show its Reference entry. */
+  const openRef = useCallback((ref: string) => {
+    setRefQuery(ref);
+    setRefOpen([]);
+    setTab('Reference');
+    body.current?.scrollTo?.({ top: 0 });
+  }, []);
   return (
     <section className="pane" aria-label="Course">
       <div className="tabs" role="tablist" aria-label="Course">
@@ -85,7 +103,7 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
           </span>
         ))}
       </div>
-      <div className="body course">
+      <div className="body course" ref={body}>
         {!project && <StepBar lesson={lesson} lp={lp} onGo={(s) => act(goToStep(lesson, s))} />}
         {/* A lesson the UI cannot display shows a message here instead of breaking the app. */}
         <LessonBoundary
@@ -122,6 +140,20 @@ export function CoursePane({ lesson, progress: lp, check, trace }: Props) {
               check={check}
               act={act}
               onHints={() => setTab('Hints')}
+              onRef={openRef}
+            />
+          )}
+          {tab === 'Reference' && (
+            <ReferenceTab
+              lessons={courseLessons().lessons}
+              progress={progress}
+              current={lesson.id}
+              query={refQuery}
+              onQuery={setRefQuery}
+              open={refOpen}
+              onToggle={(m) =>
+                setRefOpen((o) => (o.includes(m) ? o.filter((x) => x !== m) : [...o, m]))
+              }
             />
           )}
           {!project && tab === 'Hints' && (
@@ -243,12 +275,14 @@ function LessonTab({
   check,
   act,
   onHints,
+  onRef,
 }: {
   lesson: Lesson;
   lp: LessonProgress;
   check: CheckState;
   act: (f: LessonUpdate) => void;
   onHints: () => void;
+  onRef: (ref: string) => void;
 }) {
   const step = lp.step;
   const section = lesson.sections.find((s) => s.step === step);
@@ -267,7 +301,7 @@ function LessonTab({
     <>
       <h1>{lesson.title}</h1>
       <div className="steptitle">{STEP_TITLES[step]}</div>
-      {section && <Markdown text={section.markdown} />}
+      {section && <Markdown text={section.markdown} onRef={onRef} />}
       {questions.length > 0 && <Quiz lesson={lesson} questions={questions} lp={lp} act={act} />}
       {showPredictions && (
         <Predictions

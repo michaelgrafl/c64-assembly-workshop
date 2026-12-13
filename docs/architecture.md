@@ -11,10 +11,11 @@ A static single-page app (ADR-0002, ADR-0005). No backend.
 | `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface, `runtime/launch.ts` (boot and launch) |
 | `src/course/` | Lesson format, loader, progress and its storage, the check service, review queue. | checks |
 | `src/runtime/` | Running programs: boot snapshot and launch, the web worker that owns the `Machine`, its message protocol and the async `MachineClient`. Pure TS apart from the worker entry. | assembler (types), emulator |
+| `src/reference/` | The Reference tab's data (T-078): instructions with modes, bytes, cycles and flags (`timing.ts`, measured in the emulator by `timing.test.ts`), the one-line texts, landmarks, which lesson introduces what, the search. Pure TS. The tab itself is `src/ui/reference/`. | assembler, course (lesson types, LANDMARKS) |
 | `src/ui/` | The three panes, course map, debugger views, the tools in the C64 pane (`src/ui/tools/`). | everything above |
 | `content/` | Lessons: Markdown with front matter, plus reference solutions. | lesson format |
 
-Rule: `assembler`, `emulator`, `checks` and `course` must run under Node without a DOM, so the test
+Rule: `assembler`, `emulator`, `checks`, `course` and `reference` must run under Node without a DOM, so the test
 suite can assemble every reference solution, run it in the real emulator and evaluate its checks.
 
 ## Interfaces
@@ -90,6 +91,7 @@ export interface Machine {
   read(addr: number, length: number): Uint8Array;  // CPU view, no side effects (read-to-clear regs stay)
   readRam(addr: number, length: number): Uint8Array;
   readColorRam(): Uint8Array;                      // 1 KB, low nibbles meaningful
+  readVic(addr: number, length: number): Uint8Array; // as the VIC-II sees it: RAM, char ROM at $1000/$9000 (T-075)
   write(addr: number, bytes: Uint8Array): void;    // like CPU stores, I/O side effects included
   written(addr: number, length: number): Uint8Array; // 1 where the CPU stored since clearWritten (T-015)
   clearWritten(): void;
@@ -174,7 +176,7 @@ export class MachineClient {
 }
 export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
-// cpu, read, readRam, readColorRam, write, snapshot, restore, setBreakpoints, typeText,
+// cpu, read, readRam, readColorRam, readVic, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
 // stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109).
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
@@ -464,14 +466,21 @@ in jsdom with a fake status). What the next tool author needs to know:
   five tabs already wrapped to a second row while the tool was open, so the strip jumped.
   `ToolBar` suits one small control (Memory's address). Give each view's controls a fixed place
   and check in the browser smoke that nothing scrolls (`scripts/smoke-sprites.mjs`, `fits`).
-- Memory that depends on memory (registers → sprite pointers → sprite data): one `useWatch` with
-  every range, memoised on a string of the addresses so a status does not re-send `watch`. Each
-  step arrives one status later; a test or smoke check must wait for it. Ask for nothing in views
-  that do not show the machine (the sprite editor's Draw and Bytes views watch nothing).
+- Memory that depends on memory (registers → addresses → data): watch the fixed ranges with
+  `useWatch`, and read the rest with a command after each status, one call at a time (a status
+  that arrives during a read starts one more when it ends). The sprite editor's live view
+  (`readSpriteMemory` in `sprites/model.ts`, T-121) watches $D000-$D02E and $DD00-$DD02 and reads
+  the pointers and then the data with `readVic`. A test or smoke check must wait for the read.
+  Ask for nothing in views that do not show the machine (the sprite editor's Draw and Bytes
+  views watch nothing).
 - `m.read` (what the worker watches) is the CPU's view, without side effects. Where the VIC-II
-  sees something else (the character ROM at $1000-$1FFF in banks 0 and 2) say so in the view.
-- The C64's 16 colours as CSS: `C64_COLOURS` in `sprites/model.ts`, checked against the
-  emulator's `palette()`. Import it from there.
+  sees something else (the character ROM at $1000-$1FFF in banks 0 and 2, RAM under I/O and the
+  ROMs) a view of what the screen shows reads with the `readVic` command (T-075:
+  `Machine.readVic`, RAM plus the character ROM at $1000 and $9000, as chips' `mem_vic` maps
+  it), as both live views do, and says so where the learner's bytes are not what they see (the
+  sprite editor's "ROM" mark).
+- The C64's 16 colours as CSS: `C64_COLOURS` in `shared/colours.ts`, checked against the
+  emulator's `palette()`.
 - Insert text at the editor's cursor: `insertAtCursor(text)` (`src/ui/editor/insert.ts`) returns
   `'inserted'`, `'read-only'` (a library file is open) or `'no-editor'`; the editor registers
   itself. Text goes in as whole lines and is selected.
@@ -484,6 +493,31 @@ The Raster tool (T-076, docs/raster.md) is the first that needs per-frame data: 
 turns the core's per-cycle recording on with a map of the program while its tab is open, the
 status carries `frameSerial`, and the tool fetches each new frame with `lastFrame`. Its styles
 are in its own `RasterTool.css`, imported by the component.
+
+**Shared by the drawing tools (T-075), `src/ui/tools/shared/`.** The character-set editor
+(`src/ui/tools/charset/`, the "Characters" tab) is built from the sprite editor's parts, moved here:
+`bits.ts` (pixels of a picture stored as the VIC-II reads it: rows of bytes, bit pairs in
+multicolour; edits and one-pixel shifts that wrap), `source.ts` (number formats, labels from the
+learner's names, `assemblePasted` for text pasted back in), `vic.ts` (`VIC_REGS`, `CIA2_PORTS`,
+the bank from `$DD00`, where the VIC-II sees the character ROM), `colours.ts`, `PixelGrid.tsx`
+(the grid with click, drag, right-button erase and the keyboard cursor, plus the edit buttons),
+`parts.tsx` (the view switch, the drawing picker, the pens with preview colours, copy and insert
+at the cursor) and `useDrawingList.ts` (a list of drawings in progress with Undo). The character
+set's own parts: `charset/model.ts` (the 8 bytes of a character, the source of a set of edited
+characters, reading it back, the set's address from `$D018` and the bank) and `CharsetTool.tsx`.
+Its sets are `Progress.charsets` (docs/progress-format.md). Its Draw and Bytes views watch
+nothing; the character ROM a new character starts from is read once with `readVic` ($1000,
+4 KB) and kept; "In the C64" watches `$D000-$D02E` and `$DD00-$DD02` and reads the 2 KB the
+VIC-II uses with `readVic` after each status, one call at a time.
+
+The SID tool (T-077, `src/ui/tools/sid/`): the SID's registers are write-only for the CPU, so
+`Machine.sid()` rebuilds them from the emulated chip (always available, also on the check machine)
+and `Machine.recordSid(on)` logs every store to the SID with its frame, beam position and
+instruction (in the core, opt-in like frame recording; the tab turns it on while open). The status
+carries `sidSerial` (null while off) and the tab fetches `sid` with each status. `src/emulator/sid.ts` holds
+the register meanings, the PAL frequency formula and the envelope table with their references;
+`SidTool.css` its styles. The Sound control took the place of the header's "PAL · 50 Hz" pill so
+that the header stays one row at 1440 and 1280 px.
 
 ### Copy for AI chat (T-008)
 

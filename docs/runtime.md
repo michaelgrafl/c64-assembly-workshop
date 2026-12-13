@@ -94,6 +94,7 @@ types):
 | `stepInto`, `stepOver`, `stepOut`, `runToSource`, `runToReturn` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
 | `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
 | `recordFrames { map }`, `lastFrame` | Frame recording for the Raster tab (T-076, docs/raster.md): on with a 64 KB map of the program, off with null; the last whole frame recorded. |
+| `recordSid { on }`, `sid { last? }` | The SID write log for the SID tab (T-077): on, every CPU store to the SID is logged (frame, beam position, instruction); `sid` returns the SID's registers as the chip holds them (always), the newest `last` logged stores (default 64) and the cycle count now. |
 
 Messages from the worker besides results:
 
@@ -110,10 +111,15 @@ Messages from the worker besides results:
   `debug` is the debugger's state (docs/debugger.md), `program` the followed program (above). `raster` is the VIC-II's beam position
   (line 0-311, cycle 0-62), read in the same instant as `cpu`. `frameSerial` is the serial of the
   last frame recorded while frame recording is on (docs/raster.md), null while it is off.
+  `sidSerial` is how many SID stores the write log holds while it is on (T-077), null while off.
 - `frame`: the 392 x 272 RGBA picture (transferred). Sent with every status. While paused it
   carries two pictures (T-022): `rgba`, drawn from memory and chip registers as they are now, and
   `beam`, what the VIC-II has really drawn so far (see "The paused picture" below).
-- `audio`: mono float samples at the init sample rate, only at speed 1 while running.
+- `audio`: mono float samples, only while `setAudio` is on, at speed 1 and running. Their rate
+  is `coreSampleRate(sampleRate)` per emulated second, not exactly the init rate: chips counts the
+  sample period in whole 1/16 cycles, so 44100 asked gives 44156.6 (`machine.ts`, measured in
+  `sid.test.ts`). The stream is exactly the core's, without gaps or repeats (`host-audio.test.ts`
+  compares it sample for sample with a second machine).
 
 While running, the host runs the frames that are due every 4 ms (at most 8 per tick, so a slow
 device drops time rather than spiralling) and sends one frame and one status per tick that ran
@@ -158,9 +164,20 @@ warns and the app shows how to fetch them.
   `globalThis.__c64` to the client (a debugging and test hook).
   While the C64 runs, the views get at most 10 statuses a second (`statusThrottle.ts`, T-023);
   statuses of a paused machine go through at once. The screen still gets every frame.
-- Audio: browsers start audio only after a user gesture. The app creates its `AudioContext` on the
-  first click or key press; before that the samples are dropped. At speeds other than 100% there is
-  no sound.
+- Sound (T-077, `src/ui/machine/audio.ts`): off until the learner switches it on with the Sound
+  control in the C64 pane's header (`SoundControl.tsx`: on/off and volume, remembered in
+  localStorage `workbench.sound`). Browsers start audio only after a user gesture: switching it on
+  is one; with sound remembered as on, the first click or key press starts it. The worker sends
+  audio messages only while sound is on and the `AudioContext` runs (`setAudio`). The samples go to
+  an AudioWorklet (`sidWorklet.ts`) whose buffer (`audioRing.ts`, tested with a simulated clock)
+  waits for 60 ms of samples before it plays, resamples from the core's rate to the context's,
+  follows the drift between the worker's clock and the audio clock (at most ±0.5%), fades in, and
+  fades to exact silence within about 10 ms when no samples come: paused, stepping, or at a speed
+  other than 100% there is no sound, never a stuck tone. A first-order high-pass at about 10 Hz
+  removes the constant offset of the emulated SID's output. Where `AudioWorklet` is missing (a
+  page served over plain http from another host) the old path schedules buffer sources.
+  `globalThis.__c64audio` is the player (`debug()` gives the context state and the worklet's
+  counts; the browser smoke uses it).
 - Keyboard: when the C64 screen has focus, keys are held on the C64 while they are held in the
   browser (`keyDown`/`keyUp`; `src/ui/machine/keymap.ts`), so programs that scan the matrix see
   held keys and the KERNAL's own key repeat works. Browser auto-repeat is ignored. Keys are tracked

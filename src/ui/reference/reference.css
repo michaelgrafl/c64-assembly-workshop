@@ -1,0 +1,179 @@
+/* The Reference tab (T-078). The course pane is about 390 px wide at 1440: nothing here may need
+   horizontal scrolling. */
+.reference h2 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--dim);
+  margin: 14px 0 6px;
+}
+.reference h2 .count {
+  margin-left: 4px;
+}
+.refsearch {
+  width: 100%;
+  font: 13px var(--mono);
+  color: var(--text);
+  background: var(--ed-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.refsearch:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.refkey {
+  margin: 6px 0 0;
+}
+.reflist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.refitem {
+  border-bottom: 1px solid var(--line);
+}
+.refrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.refhead {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 2px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.refhead.static {
+  cursor: default;
+}
+button.refhead:hover .refname,
+button.refhead:focus-visible .refname {
+  color: var(--accent);
+}
+.refhead .refname {
+  flex: none;
+  min-width: 3.4em;
+  font-weight: 600;
+}
+.refline {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.refhead[aria-expanded='true'] .refline {
+  visibility: hidden;
+}
+.refchip {
+  flex: none;
+  font: 11px var(--mono);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 5px;
+  text-decoration: none;
+}
+a.refchip:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.refchip.later {
+  font-family: var(--sans);
+  border-style: dashed;
+}
+.refitem.notyet .refname,
+.refitem.notyet .refline,
+.refitem.notyet .refdesc {
+  opacity: 0.5;
+}
+.refdesc {
+  margin: -2px 2px 6px;
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+.refdetail {
+  padding: 2px 2px 10px;
+  font-size: 13px;
+}
+.refdetail p {
+  margin-bottom: 6px;
+  color: var(--text-soft);
+}
+.refdetail .refnote {
+  border-left: 2px solid var(--warn);
+  padding-left: 8px;
+}
+.refmodes {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 6px;
+  font-size: 12px;
+}
+.refmodes th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+  padding: 2px 6px 2px 0;
+}
+.refmodes td {
+  padding: 2px 6px 2px 0;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+.refmodes td.mono {
+  font-family: var(--mono);
+  color: var(--code-text);
+}
+.refmodes th:nth-child(n + 4),
+.refmodes td:nth-child(n + 4) {
+  text-align: right;
+  padding-right: 0;
+  padding-left: 4px;
+}
+.refflags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 4px 0 6px;
+}
+.flagboxes {
+  display: inline-flex;
+  gap: 2px;
+}
+.flagboxes span {
+  font: 11px var(--mono);
+  width: 16px;
+  text-align: center;
+  border-radius: 3px;
+  color: var(--dim);
+  background: var(--panel2);
+}
+.flagboxes span.on {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* Instruction names and addresses in the lesson text open their entry (T-078). */
+.md code[data-ref] {
+  cursor: pointer;
+  text-decoration: underline dotted var(--ed-gutter);
+  text-underline-offset: 3px;
+}
+.md code[data-ref]:hover {
+  text-decoration-color: var(--accent);
+}

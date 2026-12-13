@@ -10,7 +10,7 @@
 // double-click restores the default; the paused note shows all of itself on one click.
 
 const LAYOUTS = [1440, 1280];
-const TABS = ['Memory', 'Watch', 'Stack', 'Trace', 'Raster', 'Sprites'];
+const TABS = ['Memory', 'Watch', 'Stack', 'Trace', 'Raster', 'Sprites', 'Characters', 'SID'];
 /** The height T-095 guarantees the open tool at 1440 x 900 and 1280 x 900 (measured: 330). */
 const MIN_TOOL_HEIGHT = 280;
 
