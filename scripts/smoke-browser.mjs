@@ -848,7 +848,7 @@ async function mapAndReview(page, url) {
   check(
     statuses.join() ===
       '0:started,1:current,2:ahead,3:ahead,4:ahead,5:ahead,6:ahead,' +
-        'pong:ahead,7:ahead,8:unwritten,9:unwritten,10:unwritten',
+        'pong:ahead,7:ahead,8:ahead,9:unwritten,10:unwritten',
     `map: module states ${statuses.join(' ')}`,
   );
   const ops = {

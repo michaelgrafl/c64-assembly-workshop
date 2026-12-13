@@ -348,6 +348,10 @@ export const LANDMARK_TEXT: Record<number, string> = {
   0x0314: 'The IRQ vector: the address the KERNAL’s interrupt jumps through.',
   0xd019:
     'The VIC-II’s interrupt register: bit 0 is set when the raster interrupt’s line came. A handler writes a 1 there to say “seen”.',
+  0xd01f:
+    'Sprites touching characters: bit n is set when a pixel of sprite n was drawn over a character’s pixel. Reading it clears it.',
+  0xd018:
+    'Where the VIC-II reads the screen and the characters: bits 1–3 × $0800 is the character set’s address.',
   0xd400: 'The first SID register, the start of voice 1.',
   0xd418: 'The SID register with the volume.',
 };
