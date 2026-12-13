@@ -4,7 +4,8 @@
 //
 // Each run: a stopped machine (KERNAL interrupts off, screen blanked so the VIC-II steals no
 // cycles) jumps to a short setup that loads S, P, A, X and Y, then runs the instruction under test
-// once with step(). The run is repeated for a grid of register and memory values and for four
+// once with step(). The run is repeated for a grid of register and memory values (all of VALUES
+// in an instruction's first mode, FEW_VALUES in the others) and for four
 // patterns of the flags before it (FLAG_PATTERNS). Per opcode the test requires:
 // - cycles = base, +1 for a page crossing (`page`), +1/+2 for a branch taken to the same/another
 //   page (`branch`); indexed modes without `page` are run crossing a page too and must not slow down;
@@ -70,6 +71,8 @@ beforeAll(async () => {
 });
 
 const VALUES = [0x00, 0x01, 0x40, 0x7f, 0x80, 0xff];
+/** For the other modes of an instruction: the flags were already seen changing in its first mode. */
+const FEW_VALUES = [0x00, 0x7f, 0x80, 0xff];
 const INDEX = 0x20;
 const ZP = 0x30;
 const PTR_INDY = 0x22;
@@ -243,10 +246,9 @@ describe('reference table against the emulator', () => {
       const t = TIMING[mn];
       const rises = new Set<FlagName>();
       const falls = new Set<FlagName>();
-      for (const [mode, [baseCycles, extra]] of Object.entries(t.cycles) as [
-        Mode,
-        readonly [number, string?],
-      ][]) {
+      const modes = Object.entries(t.cycles) as [Mode, readonly [number, string?]][];
+      for (const [index, [mode, [baseCycles, extra]]] of modes.entries()) {
+        const values = index === 0 ? VALUES : FEW_VALUES;
         const label = `${mn} ${mode}`;
         const indexed = mode === 'absx' || mode === 'absy' || mode === 'indy';
         const runs: { cross: boolean; at: number; offset?: number }[] =
@@ -263,8 +265,8 @@ describe('reference table against the emulator', () => {
                 ]
               : [{ cross: false, at: 0xc240 }];
         for (const where of runs) {
-          for (const r of VALUES) {
-            for (const mv of readsByte(mn, mode) ? VALUES : [0]) {
+          for (const r of values) {
+            for (const mv of readsByte(mn, mode) ? values : [0]) {
               for (const p of FLAG_PATTERNS) {
                 const res = run({ mnemonic: mn, mode, r, m: mv, p, ...where });
                 const what = `${label} r=${r} m=${mv} p=${p} cross=${where.cross}`;

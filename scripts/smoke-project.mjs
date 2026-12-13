@@ -35,8 +35,8 @@ export async function projectSmoke({ browser, url, check, screenshotDir = null }
       .evaluateAll((els) => els.map((e) => `${e.dataset.milestone}:${e.dataset.state}`).join(' '));
   const courseTabs = await course.getByRole('tab').allTextContents();
   check(
-    courseTabs.join(' | ') === 'Brief | Hints | Notes',
-    `5.91: a project's course pane has Brief, Hints and Notes (${courseTabs.join(' | ')})`,
+    courseTabs.join(' | ') === 'Brief | Hints | Reference | Notes',
+    `5.91: a project's course pane has Brief, Hints, Reference and Notes (${courseTabs.join(' | ')})`,
   );
   check(
     (await states()) === 'frame-loop:current draw:later move:later',
