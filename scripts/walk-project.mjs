@@ -8,6 +8,10 @@
 // in the Brief and Hints tabs as the walk does for lesson steps, and screenshots the course pane
 // after each milestone.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { playPong } from './play-pong.mjs';
+
+/** Projects the walk also plays after the last milestone: lesson id to player (T-084). */
+const PLAYS = { 6.5: playPong };
 
 /** The files of a milestone's solution directory, by the learner's names (subdirectories too). */
 function solutionFiles(dir, prefix = '') {
@@ -45,7 +49,7 @@ async function renderingProblems(page) {
  * Walk project lesson `l` ({ id, dir, front } as walk-lessons.mjs reads it) on `page`. `open` is the
  * URL of the lesson; `note(id, where, text)` records a problem.
  */
-export async function walkProject({ page, l, open, out, note }) {
+export async function walkProject({ page, l, open, out, note, shots = out, fixtures = false }) {
   const milestones = l.front.project.milestones;
   const course = page.getByRole('region', { name: 'Course' });
   const editor = page.getByRole('region', { name: 'Editor' });
@@ -136,4 +140,11 @@ export async function walkProject({ page, l, open, out, note }) {
   await look('hints');
   await course.screenshot({ path: `${out}/${l.id}-hints.png` });
   await course.getByRole('tab', { name: 'Brief' }).click();
+
+  // T-084: play the finished game for a whole match.
+  const play = PLAYS[l.id];
+  if (play && !fixtures) {
+    const r = await play({ page, id: l.id, shots, note });
+    console.log(`  ${l.id}: played a whole match: ${JSON.stringify(r)}`);
+  }
 }

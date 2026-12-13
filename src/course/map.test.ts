@@ -40,11 +40,14 @@ describe('module views', () => {
     const v = moduleViews(lessons, emptyProgress());
     expect(v).toHaveLength(12);
     const written = v.filter((m) => m.lessons.length > 0).map((m) => m.module.id);
-    expect(written).toEqual([...new Set(lessons.map((l) => String(l.module)))]);
+    // Module numbers of the lessons, and the Pong milestone, whose project is lesson 6.5 (T-084).
+    expect(written).toEqual(['0', '1', '2', '3', '4', '5', '6', 'pong']);
+    expect(v.find((m) => m.module.id === 'pong')!.lessons.map((l) => l.id)).toEqual(['6.5']);
+    expect(v.find((m) => m.module.id === '6')!.lessons.map((l) => l.id)).not.toContain('6.5');
     expect(v.filter((m) => m.lessons.length === 0).every((m) => m.status === 'unwritten')).toBe(
       true,
     );
-    expect(v.find((m) => m.module.id === 'pong')!.status).toBe('unwritten');
+    expect(v.find((m) => m.module.id === 'pong')!.status).toBe('ahead');
     // Nothing done yet: the first module is where "continue" goes.
     expect(v[0]!.status).toBe('current');
     expect(v[1]!.status).toBe('ahead');

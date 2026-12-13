@@ -6,7 +6,7 @@
 export interface CourseModule {
   /** "0" … "10", or "pong" for the milestone. */
   id: string;
-  /** The module number lessons use (`2` for lessons 2.x); null for the milestone, which has none yet. */
+  /** The module number lessons use (`2` for lessons 2.x); null for the milestone (see `lessons`). */
   number: number | null;
   title: string;
   /** One sentence: what the module covers. */
@@ -14,6 +14,11 @@ export interface CourseModule {
   /** What the learner builds at the end. */
   project: string;
   milestone?: true;
+  /**
+   * The milestone's lessons, by id (T-084). A lesson's id carries a module number, and the Pong
+   * milestone has none: its project is lesson 6.5 on disk and belongs here, not to module 6.
+   */
+  lessons?: readonly string[];
 }
 
 export const MODULES: readonly CourseModule[] = [
@@ -73,6 +78,7 @@ export const MODULES: readonly CourseModule[] = [
     summary: 'Two paddles, a ball, a score.',
     project: 'Your first complete game',
     milestone: true,
+    lessons: ['6.5'],
   },
   {
     id: '7',

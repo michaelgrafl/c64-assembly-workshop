@@ -22,8 +22,14 @@ export interface ModuleView {
 /** Every planned module with its written lessons and how far the learner is. */
 export function moduleViews(lessons: readonly Lesson[], p: Progress): ModuleView[] {
   const next = continueLesson(lessons, p);
+  // T-084: a lesson a module lists by id (the Pong milestone's project) is that module's, not its number's.
+  const listed = new Set(MODULES.flatMap((m) => m.lessons ?? []));
   return MODULES.map((module) => {
-    const own = lessons.filter((l) => module.number !== null && l.module === module.number);
+    const own = lessons.filter((l) =>
+      module.lessons
+        ? module.lessons.includes(l.id)
+        : module.number !== null && l.module === module.number && !listed.has(l.id),
+    );
     const complete = own.filter((l) => lessonComplete(l, p.lessons[l.id])).length;
     const status: ModuleStatus =
       own.length === 0

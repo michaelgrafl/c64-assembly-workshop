@@ -50,6 +50,7 @@ introduces; everything else it uses comes from an earlier row.
 | 6.2    | The 9th bit of X                | X = 24 + 8 × column, Y = 50 + 8 × row; the border hides sprites (whole sprite X 24–320, Y 50–229; the ball X 24–336, Y 50–242); bit 8 of X in `$D010`; X in two bytes `ballx`/`ballxh`                                                                                                                                           | Run, Modify, Make                                        |
 | 6.3    | Velocity                        | velocity `dx`/`dy` added each frame; two's complement (−1 = `$FF`, −n = 256 − n, bit 7 the sign, N copies it); −2 in two bytes is `$FFFE`; turning round is 0 − v                                                                                                                                                                | Run, Modify, Make                                        |
 | 6.4    | A bouncing ball                 | the ball inside `field` (X 32–328, Y 58–234); a 9-bit X compared with the walls; 0 − `dx` in two bytes; subroutines `showball`, `moveball`, `bouncex`; moving the sprite right after line 250                                                                                                                                    | Run, Modify, Make: **project**, a ball that bounces      |
+| 6.5    | Pong (the milestone: a project) | nothing new: three sprites at once, `showball` keeping the other bits of `$D010`, a paddle hit as one subtraction (`bally` + 7 − `pady`, 0–27), `dy` from a table by the quarter hit, score digits with `plot`, a serve counter, an `over` flag                                                                                  | Project: 7 milestones (ADR-0021)                         |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
 and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
@@ -143,27 +144,32 @@ column `paddle` to `paddle` + 4, moved one column per frame by joystick 2.
   range and `every` for "stays inside", and `sprite` with `by` for "reaches the wall". Leave a
   frame of slack around each bounce (the frame of the turn moves by the old velocity).
 
-### For Pong (T-084): what module 6 leaves
+### Pong (lesson 6.5, T-084)
 
-- Variables `ballx` … `dy` at `$C010`–`$C015` (table above), next to `paddle` at `$C000`; a second
-  paddle fits at `$C001`. The velocity is signed: `dx`/`dxh` a 16-bit two's complement number,
-  `dy` one byte. Turning round is 0 − v (`turnx` for X in two bytes, `turny` for Y).
-- Routines in `content/module-6/6.4-a-bouncing-ball/ball-solution.asm`, each with a header comment
-  and changing only A and the flags: `showball` (copies `ballx`, `ballxh`, `bally` into `$D000`,
-  `$D010`, `$D001`; note it writes all of `$D010`, so a game with more sprites must set and clear
-  bit 0 with `ora`/`and` instead), `moveball` (adds the velocity), `bouncex` (side walls, X 32 and 328) and `bouncey` (the learner's own in the 6.4 Make; the reference turns round at Y 58 and 234).
-  The ball's setup (pointer `$80`, colour, `$D015`) is in the program's start.
-- **Worth a library file** `ball.asm` for Pong: `showball`, `moveball`, `bouncey` and the ball's
-  picture, like `plot.asm` and `field.asm` (read-only, included after them; the picture needs its
-  own `* = $2000`, so the include must come last). `bouncex` is what Pong replaces: the side walls
-  become goals, and the paddles bounce the ball. Labels taken by these routines: `showball`,
-  `moveball`, `bouncex`, `right`, `turnx`, `bouncey`, `turny`, `yok`, `ball`, plus `wait`, `wait2`.
-- Where the ball meets a paddle in cells: the ball's cell is column (X − 24) ÷ 8, row
-  (Y − 50) ÷ 8; the 5.4 paddle is on row 23, so the ball touches it when Y reaches 50 + 8 × 22 = 226
-  (its bottom pixel row then is line 234, right above row 23) and its X overlaps columns
-  `paddle` to `paddle` + 4 (X from 24 + 8 × (`paddle` − 1) + 1 to 24 + 8 × (`paddle` + 4) + 7). Not
-  yet checked in the emulator: Pong's author should measure it as module 6 measured the walls.
-- The project is `keys: two-joysticks` (docs/lesson-format.md): module 6 reads no input.
+The milestone between modules 6 and 7 is a project (ADR-0021): `content/module-6/6.5-pong/`, on
+the course map under "Milestone: Pong" (`lessons: ['6.5']` in `src/course/modules.ts`). The brief in
+its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
+
+- **The game:** you (joystick 2, sprite 1, X 40) against the computer (sprite 2, X 320), paddles 4
+  × 21 pixels moving in Y 58–218; the ball as in 6.4 but `dx` ±4. Serve: 40 frames in the middle
+  (X 176, Y 138), then on with the `dx`, `dy` it had. First to 3 wins (the tests of the last
+  milestone must fit 300 frames, ADR-0021: an idle player has lost by frame 229); fire restarts.
+- **Variables:** `pady1` `$C000`, `pady2` `$C001`, the ball at `$C010`–`$C015` as in module 6,
+  `score1` `$C020`, `score2` `$C021`, `serve` `$C022`, `over` `$C023`.
+- **Files:** the learner's `main.asm`, `paddles.asm`, `score.asm`, `pictures.asm` (ball at `$2000`,
+  paddle at `$2040`; included last); library `ball.asm` (`showball` that keeps the other sprites'
+  bits of `$D010`, `moveball`, `bouncey`, `wait`), `plot.asm`, `field.asm`. Labels taken by the
+  library: `showball`, `moveball`, `bouncey`, `turny`, `yok`, `wait`, `wait2`, and those of
+  `plot.asm` and `field.asm`.
+- **The reference directories** `court/` … `win/` were cut from one source by level; when a
+  routine changes, change it in every later directory too (the harness runs each against every
+  earlier milestone's tests, about 30 s in all).
+- **The computer** moves 2 pixels per frame towards a band (`bally` between `pady2` + 2 and + 10),
+  so it returns every ball with `dy` ±1 and loses steep ones (`dy` ±3 from a paddle's end
+  quarters). Measured: middle hits rally for 4000 frames without a point; bottom-end hits win 3 : 0.
+- **The walk** plays a whole match after the last milestone (`scripts/play-pong.mjs`).
+- **For later modules:** module 7 can move the score out of the top wall into a panel; module 8's
+  sprite collision register would replace the subtraction; module 9 adds the sounds.
 
 ## Programs that never return (module 5 on)
 
