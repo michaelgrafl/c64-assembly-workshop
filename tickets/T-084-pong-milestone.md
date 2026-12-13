@@ -1,7 +1,7 @@
 ---
 id: T-084
 title: Milestone: Pong
-status: review
+status: done
 depends: [T-083, T-073]
 decisions: [ADR-0003]
 ---
@@ -54,3 +54,12 @@ Set the milestone module in `src/course/modules.ts`.
   - **Open:** nobody has played it by hand, so how it feels (ball speed, paddle speed, the
     40-frame serve) is untested. The computer never misses a gentle ball, so a rally of middle
     hits does not end; a point needs a hit with a paddle's end. For T-089.
+- 2026-12-13 (orchestrator): merged into `main` before the full run, which then failed; fixed on
+  `main`: the reference used `bpl`, which no lesson introduces (now `beq` on `dxh` and a loop
+  counting up); `AllLessons.test.tsx` and the 64tass comparison in `prg.test.ts` did not know
+  project lessons (Pong's final program is byte-identical to 64tass output); and the played
+  match could go on for ever, because a paddle left standing can meet a gentle ball again and
+  again, so `play-pong.mjs` now keeps the paddle away from the ball after the first return.
+  Then on `main`: `npm test` 1768 passed in 83 files, none skipped; lint, typecheck,
+  format:check, build pass; browser smoke passed; 33 lessons walked, 0 notes, a whole match
+  played (0 : 3). Done.

@@ -167,7 +167,9 @@ its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
 - **The computer** moves 2 pixels per frame towards a band (`bally` between `pady2` + 2 and + 10),
   so it returns every ball with `dy` ±1 and loses steep ones (`dy` ±3 from a paddle's end
   quarters). Measured: middle hits rally for 4000 frames without a point; bottom-end hits win 3 : 0.
-- **The walk** plays a whole match after the last milestone (`scripts/play-pong.mjs`).
+- **The walk** plays a whole match after the last milestone (`scripts/play-pong.mjs`). A paddle
+  left standing can meet a gentle ball again and again (seen: a rally that did not end in 120 s),
+  so the walk keeps the paddle away from the ball to lose.
 - **For later modules:** module 7 can move the score out of the top wall into a panel; module 8's
   sprite collision register would replace the subtraction; module 9 adds the sounds.
 

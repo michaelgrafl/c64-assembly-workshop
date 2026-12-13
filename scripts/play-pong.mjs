@@ -1,7 +1,8 @@
 // T-084: the lesson walk plays Pong's reference solution for a whole match in the browser, after
 // walk-project.mjs has passed the last milestone (so the final program is in the editor).
 // The match: the walk steers the paddle to the ball's Y with the arrow keys (joystick 2) for the
-// first rally, so the ball comes back at least once, then lets go; the computer wins, GAME OVER
+// first rally, so the ball comes back at least once, then keeps the paddle away from the ball;
+// the computer wins, GAME OVER
 // shows, and SPACE (fire) starts a new match. It notes what does not happen and writes
 // T-084-pong-play.png (mid-match) and T-084-pong.png (GAME OVER) into `shots`.
 
@@ -49,12 +50,18 @@ export async function playPong({ page, id, shots, note }) {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${shots}/T-084-pong-play.png` });
 
-  // Let go: the computer wins.
+  // Then keep the paddle away from the ball, so the computer wins. (A paddle left standing can
+  // meet a gentle ball again and again: the rally then never ends.)
   let over = false;
-  for (let i = 0; i < 600 && !over; i++) {
+  for (let i = 0; i < 6000 && !over; i++) {
     over = (await read(page, 0xc023))[0] === 1;
-    if (!over) await page.waitForTimeout(200);
+    if (over) break;
+    const [pady1] = await read(page, 0xc000);
+    const [bally] = await read(page, 0xc012);
+    await hold(bally > pady1 + 6 ? 'ArrowUp' : 'ArrowDown');
+    await page.waitForTimeout(20);
   }
+  await hold(null);
   if (!over) note(id, where, 'the match did not end within 120 s');
   await page.waitForTimeout(300);
   const score = await read(page, 0x0411, 6);

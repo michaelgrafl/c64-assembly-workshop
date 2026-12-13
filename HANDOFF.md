@@ -77,7 +77,9 @@ of the owner's Claude account (it resets on 2026-12-14 at 10:00, Europe/Vienna).
 finished their branches itself (T-078 and T-083 were written but not committed or logged; T-012 had
 not started). Until the limit resets, the orchestrator does the tickets itself, one at a time.
 
-**Next:** T-084 (Pong), T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild
+Done since: T-084 (Pong, lesson 6.5, a project of seven milestones; the walk plays a whole match).
+
+**Next:** T-085 (module 7), T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild
 `c64.wasm`; ADR-0025 is reserved for it), then T-085 to T-087, T-088, T-089. Not yet done for
 module 6: nobody has tried its Run steps' prose by hand in the browser (T-089).
 
@@ -89,7 +91,8 @@ Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
 append the other side's added block; git interleaves them badly). With several agents running the full check run takes more than 10 minutes and a long test can
 time out: run it in the background, and rerun a timed-out test alone before believing it. On `main`
-now: 1753 tests, 32 lessons walked with 0 notes, all checks green.
+now: 1768 tests, 33 lessons walked with 0 notes, all checks green. Run the full checks on a
+branch before merging it: Pong was merged first and broke three tests on `main` for an hour.
 
 ## How the work is run
 
