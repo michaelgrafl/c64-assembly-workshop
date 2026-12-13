@@ -2,6 +2,7 @@
 // in docs/lesson-format.md, "How a program is run"; keep the two in step.
 import { BASIC_START } from '../assembler';
 import { CYCLES_PER_FRAME, type C64Key, type CpuState, type Machine } from '../emulator';
+import type { SidState } from '../emulator/machine';
 import { bootToReady as bootMachine, launch, type LaunchPlan } from '../runtime/launch';
 import type { InputHold, RunOptions } from './spec';
 
@@ -16,6 +17,8 @@ export interface State {
    * it is the last frame's lines below the beam and this frame's above.
    */
   picture?: Uint8Array;
+  /** T-087: the SID's registers as last written and its envelopes (`Machine.sid`). */
+  sid?: SidState;
 }
 
 export type Outcome =
@@ -100,6 +103,7 @@ export class ProgramRunner {
       memory: m.read(0, 0x10000),
       cpu: m.cpu(),
       ...(hooks.picture ? { picture: m.framebufferIndexed().slice() } : {}),
+      sid: m.sid(),
     });
     const finish = (outcome: Outcome, start: Uint8Array | null, cycles: number): RunRecord => {
       m.setBreakpoints([]);

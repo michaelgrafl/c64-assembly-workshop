@@ -352,6 +352,11 @@ export const LANDMARK_TEXT: Record<number, string> = {
     'Sprites touching characters: bit n is set when a pixel of sprite n was drawn over a character’s pixel. Reading it clears it.',
   0xd018:
     'Where the VIC-II reads the screen and the characters: bits 1–3 × $0800 is the character set’s address.',
-  0xd400: 'The first SID register, the start of voice 1.',
-  0xd418: 'The SID register with the volume.',
+  0xd400:
+    'The first SID register: the low byte of voice 1’s frequency value. The high byte is at $D401. The registers cannot be read back.',
+  0xd404:
+    'Voice 1’s control register: bit 0 is the gate, bits 4 to 7 pick triangle, sawtooth, pulse, noise.',
+  0xd405:
+    'Voice 1’s envelope: attack (upper 4 bits) and decay. $D406 has sustain (upper 4 bits) and release.',
+  0xd418: 'The SID’s volume, 0 to 15, in the low 4 bits.',
 };

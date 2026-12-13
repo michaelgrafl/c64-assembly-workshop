@@ -58,7 +58,9 @@ export type Condition =
   /** T-083: a sprite moved by `dx`, `dy` since the end of the previous frame. */
   | SpriteMovesCondition
   /** T-085: the colour of the border or the screen at a raster line of the picture. */
-  | PictureCondition;
+  | PictureCondition
+  /** T-087: what the program has stored to the SID, and whether a voice sounds. */
+  | SidCondition;
 
 export type CheckBody =
   | Condition
@@ -97,6 +99,7 @@ export const CHECK_KINDS: readonly CheckKind[] = [
   'sprite',
   'sprite-moves',
   'picture',
+  'sid',
 ];
 const CONDITION_KINDS = [
   'memory',
@@ -108,6 +111,7 @@ const CONDITION_KINDS = [
   'ink',
   'sprite',
   'picture',
+  'sid',
 ] as const;
 
 /** How a program is run for its checks. See docs/lesson-format.md, "How a program is run". */
@@ -194,6 +198,7 @@ function parseCondition(
     sprite: { required: ['sprite'], optional: [...SPRITE_KEYS] },
     'sprite-moves': { required: ['sprite', 'dx', 'dy'] },
     picture: { required: ['line', 'equals'], optional: ['where'] },
+    sid: { required: [], optional: [...SID_KEYS] },
   };
   const keys = keysFor[kind];
   record(v, path, issues, {
@@ -299,6 +304,8 @@ function parseCondition(
       return parseSpriteMoves(v, path, issues);
     case 'picture':
       return parsePicture(v, path, issues);
+    case 'sid':
+      return parseSid(v, path, issues);
   }
 }
 
@@ -355,6 +362,7 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
     case 'sprite':
     case 'sprite-moves':
     case 'picture':
+    case 'sid':
       body = parseCondition(v, kind, path, issues, [...base, ...TIMING_KEYS]);
       break;
     case 'assembles':
@@ -877,4 +885,87 @@ function parsePicture(
   }
   if (issues.list.length > before || line === null || colour === null) return null;
   return { kind: 'picture', line, where, colour };
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-087: SID checks, for sound (module 9 on). The SID's registers cannot be read back by a
+// program, so a `memory` check on $D400-$D418 would not see them; this check looks at the
+// registers as last written and at the envelope (`Machine.sid`). See docs/lesson-format.md,
+// "SID checks"; measured in src/checks/sid.test.ts.
+
+export const SID_WAVEFORMS = ['triangle', 'sawtooth', 'pulse', 'noise'] as const;
+export type SidWaveform = (typeof SID_WAVEFORMS)[number];
+export const SID_KEYS = [
+  'voice',
+  'frequency',
+  'pulse',
+  'waveform',
+  'gate',
+  'attack',
+  'decay',
+  'sustain',
+  'release',
+  'sounding',
+  'volume',
+] as const;
+/** The keys that need a `voice`. */
+const SID_VOICE_KEYS = SID_KEYS.filter((k) => k !== 'voice' && k !== 'volume');
+
+/** What a `sid` check requires; keys left out are not looked at. */
+export interface SidCondition {
+  kind: 'sid';
+  /** 1 to 3; needed by every key but `volume`. */
+  voice?: number;
+  /** The 16-bit frequency register (low byte first in the SID). */
+  frequency?: ValueSpan;
+  /** The 12-bit pulse width. */
+  pulse?: ValueSpan;
+  /** The one waveform bit set in the control register; `none` for no waveform. */
+  waveform?: SidWaveform | 'none';
+  /** Bit 0 of the control register. */
+  gate?: boolean;
+  attack?: number;
+  decay?: number;
+  sustain?: number;
+  release?: number;
+  /** The voice's envelope level is above 0 (true) or 0 (false). */
+  sounding?: boolean;
+  /** The low 4 bits of $D418. */
+  volume?: number;
+}
+
+function parseSid(v: Record<string, unknown>, path: string, issues: Issues): SidCondition | null {
+  const before = issues.list.length;
+  if (SID_KEYS.every((k) => k === 'voice' || v[k] === undefined)) {
+    issues.add(path, `a sid check needs at least one of ${SID_KEYS.slice(1).join(', ')}`);
+  }
+  const out: SidCondition = { kind: 'sid' };
+  const set = <K extends keyof SidCondition>(key: K, value: SidCondition[K] | null) => {
+    if (value !== null) out[key] = value;
+  };
+  if (v.voice !== undefined) set('voice', int(v.voice, join(path, 'voice'), issues, 1, 3));
+  else if (SID_VOICE_KEYS.some((k) => v[k] !== undefined)) {
+    issues.add(path, 'say which voice: voice: 1, 2 or 3');
+  }
+  if (v.frequency !== undefined) {
+    set('frequency', valueSpan(v.frequency, join(path, 'frequency'), issues, 0xffff));
+  }
+  if (v.pulse !== undefined) set('pulse', valueSpan(v.pulse, join(path, 'pulse'), issues, 0xfff));
+  if (v.waveform !== undefined) {
+    const w = v.waveform;
+    if (w === 'none' || (SID_WAVEFORMS as readonly unknown[]).includes(w)) {
+      set('waveform', w as SidWaveform | 'none');
+    } else {
+      issues.add(
+        join(path, 'waveform'),
+        `expected ${SID_WAVEFORMS.join(', ')} or none, got ${describe(w)}`,
+      );
+    }
+  }
+  if (v.gate !== undefined) set('gate', bool(v.gate, join(path, 'gate'), issues));
+  for (const k of ['attack', 'decay', 'sustain', 'release', 'volume'] as const) {
+    if (v[k] !== undefined) set(k, int(v[k], join(path, k), issues, 0, 15));
+  }
+  if (v.sounding !== undefined) set('sounding', bool(v.sounding, join(path, 'sounding'), issues));
+  return issues.list.length > before ? null : out;
 }

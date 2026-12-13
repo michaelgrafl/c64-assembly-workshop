@@ -7,11 +7,11 @@ programs. The format is documented in `docs/lesson-format.md`.
 `npm test` runs every reference solution in the emulator against its own checks, checks that every
 Modify and Make starter fails, and measures every prediction's answer on the machine (ADR-0003).
 `src/course/facts-modules-0-2.test.ts` and `src/course/facts-module-3.test.ts` to
-`src/course/facts-module-8.test.ts` check the C64 facts
+`src/course/facts-module-9.test.ts` check the C64 facts
 the lesson text states (screen-code glyphs, the colours after boot, flag behaviour, decimal mode)
 against the emulator and its ROMs.
 
-## Outline: modules 0 to 8
+## Outline: modules 0 to 9
 
 Each lesson may use only what it or an earlier lesson introduces. "New" lists what a lesson
 introduces; everything else it uses comes from an earlier row.
@@ -59,6 +59,9 @@ introduces; everything else it uses comes from an earlier row.
 | 8.3    | A wall of bricks                | a level as a table `map`, one byte per brick (0 or the colour); bricks 4 cells wide at columns 4, 8 … 32, rows 5 to 9; `wall`, `brick`; the hit brick's first column with `and #%11111100`; `left` counts the bricks                                                                                                                                      | Run, Modify, Make                                        |
 | 8.4    | Your own characters             | a character: 8 bytes; a set: 256 of them, screen code n at set + n × 8; `$D018` bits 1–3 × `$0800`; the character ROM behind the I/O chips, bit 2 of `$01`, `sei` round the copy; copying the set to `$3000` and replacing `$40`–`$42`; the Characters tab                                                                                                | Run, Modify, Make                                        |
 | 8.5    | Game states                     | a state byte and one piece of code per state; `.word`, a table of addresses, `asl` for the offset, `jmp (jump)`; a state changes the state; things done once on the way in; `hitpad` (Y 218, look at row 22)                                                                                                                                              | Run, Modify, Make: **project**, the ball breaks bricks   |
+| 9.1    | One voice                       | the SID at `$D400`–`$D418`, three voices of 7 registers; the frequency value (Hz × 17.03 on PAL), a note table; the control register `$D404`: waveform bits 4–7 and the gate; the pulse width; the volume in `$D418`; the registers cannot be read; the SID tab; the app's Sound switch                                                                   | Run, Modify, Make                                        |
+| 9.2    | The envelope                    | attack, decay, sustain, release in `$D405` and `$D406`; times and the sustain level (S × 17); the envelope starts when the gate goes from 0 to 1, so the gate has to go off                                                                                                                                                                               | Run, Modify, Make: debugging (the gate left on)          |
+| 9.3    | Sound effects                   | a driver: `sfx` starts, `sfxtick` once per frame ends; effects as tables (`efreq`, `ewave`, `etime`, `estep`); one voice, the newest sound wins; a slide with a copy of the frequency byte; subroutines that report in the carry flag                                                                                                                     | Run, Modify, Make: **project**, bounce and break sounds  |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
 and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
@@ -236,6 +239,31 @@ its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
 - **In the browser:** `node scripts/try-module-8.mjs` (after `npm run build`) tries the Run steps
   of the five lessons in Chromium. A program that returns to BASIC over the playfield leaves
   READY. on it (8.3, 8.4): the lesson text does not hide that.
+
+## Sound (module 9)
+
+- **Checks:** `kind: sid` (what was last stored to a voice, and whether its envelope is above 0)
+  and the prediction measures `{ kind: sid, register }` and `{ kind: sid, envelope }`
+  (`docs/lesson-format.md`, "SID checks"). `memory` checks cannot see the SID: it reads as 0.
+- **`wait.asm`** (library, 9.1 to 9.3): `wait` alone, for programs without the ball.
+- **The driver** (`sfx.asm`, a library file in the 9.3 project; written out in the 9.3 Run and
+  Modify programs): `sfxinit` (volume 15, attack 0, decay 0, sustain 15, release 0), `sfx` (X =
+  the effect's number: gate off, frequency byte, step, time, waveform with the gate), `sfxtick`
+  (once per frame: adds the step to the frequency's high byte, counts the time down, gate off at
+  0). Bytes: `sfxtime` `$C050`, `sfxfreq` `$C051`, `sfxstep` `$C052`. Tables in the learner's
+  file: `efreq`, `ewave`, `etime`, `estep`. All effects on voice 1; voices 2 and 3 are free.
+- **The project's effects:** 0 bounce (triangle, `$20`, 3 frames), 1 brick (noise, `$28`, 6
+  frames, step `$FC`), 2 lost ball (sawtooth, `$18`, 20 frames, step `$FF`).
+- **Hits in the carry flag:** the 9.3 copies of `ball.asm`, `bricks.asm` and `paddle.asm` differ
+  from module 8's only in this: `bouncex`, `bouncey`, `hitbrick` and `hitpad` return with carry
+  set after a hit and clear otherwise, and `turny` is a subroutine of its own
+  (`facts-module-9.test.ts` compares the files). T-088 should start from these.
+- **Measured timeline** (the 8.5 one, unchanged): brick noise at frames 9 and 103, paddle bounce
+  at 56, wall bounce at 80 (fire in 3 to 5, right in 10 to 24); lost balls at 64, 152 and 258.
+- **Nobody has listened** to the effects (T-138): pitch, envelope and silence are measured from
+  the emulator's samples and registers, but whether they sound good is for a human to say.
+- **In the browser:** `node scripts/try-module-9.mjs` (after `npm run build`) tries the Run steps
+  in Chromium, including the Sound switch.
 
 ## What the emulator does not do (T-012, ADR-0008)
 

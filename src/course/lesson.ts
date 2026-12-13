@@ -68,7 +68,11 @@ export type Measure =
   | { kind: 'flag'; flag: Flag }
   | { kind: 'memory'; address: number }
   | { kind: 'executions'; label: string }
-  | { kind: 'executions'; line: number };
+  | { kind: 'executions'; line: number }
+  /** T-087: the value last stored to a SID register ($D400-$D418), which memory does not show. */
+  | { kind: 'sid'; register: number }
+  /** T-087: the envelope level (0-255) of voice 1, 2 or 3. */
+  | { kind: 'sid'; envelope: number };
 
 export interface Prediction {
   id: string;

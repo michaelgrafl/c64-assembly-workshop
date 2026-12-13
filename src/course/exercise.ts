@@ -134,6 +134,14 @@ export function measurePredictions(
         return { id: p.id, actual: run.end.memory[m.address]! };
       case 'executions':
         return { id: p.id, actual: run.executions.get(counted.get(p.id)!) ?? 0 };
+      case 'sid': {
+        const sid = run.end.sid;
+        if (!sid) return { id: p.id, actual: null, problem: 'the SID was not recorded' };
+        return {
+          id: p.id,
+          actual: 'register' in m ? sid.regs[m.register - 0xd400]! : sid.envelope[m.envelope - 1]!,
+        };
+      }
     }
   });
 }
