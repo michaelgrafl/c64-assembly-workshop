@@ -1,7 +1,7 @@
 ---
 id: T-124
 title: 'Raster view: the current frame up to the beam while paused, sprite DMA apart'
-status: review
+status: done
 depends: [T-076]
 decisions: [ADR-0016]
 ---
@@ -55,4 +55,6 @@ lumps sprite DMA in with bad lines; module 6 (sprites) could use the difference.
   - **Open:** the budget and the event list do not follow the paused frame; the sprite class is
     told by the cycle of the line, which is right for this core's timing but not a general rule
     for a line where a bad line is delayed.
-
+- 2026-12-13 (orchestrator): done. Checked on the branch before merging: 1919 tests in 86 files,
+  lint (after one fix in `RasterTool.tsx`: no `setState` in the effect body), typecheck, format
+  and build ok, browser smoke passed, 41 lessons walked with 0 notes; the emulator tests and the browser smoke pass.

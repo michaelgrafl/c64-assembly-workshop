@@ -87,8 +87,13 @@ state machine; the project is a ball, a paddle and bricks with three lives;
 `scripts/try-module-8.mjs` tries the Run steps in Chromium; notes for the capstone are in
 `content/README.md`, "Bricks and states").
 
-**Next:** T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild `c64.wasm`;
-ADR-0025 is reserved for it), then T-087 (module 9, sound), T-088 (the capstone), T-089. Not yet
+T-141, T-012, T-124 (the Raster list names an interrupt by its cause; colour RAM keeps 4 bits and
+reads its upper nibble as 1s, with lessons 1.4 and 3.4 changed to say so; the Raster tab shows the
+frame in progress while paused and counts sprite fetches apart from bad lines; `c64.wasm` was
+rebuilt with `sh tools/emulator/build.sh`). What the core still does not do is in
+`content/README.md`, "What the emulator does not do". ADR-0025 was reserved for T-012 and not used.
+
+**Next:** T-087 (module 9, sound; it needs a SID check kind), T-088 (the capstone), T-089. Not yet
 done by anyone: the Run steps' prose of module 6 tried by hand in the browser, and Pong and the
 module 8 game played by hand for feel (T-089).
 
@@ -100,7 +105,7 @@ Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
 append the other side's added block; git interleaves them badly). With several agents running the full check run takes more than 10 minutes and a long test can
 time out: run it in the background, and rerun a timed-out test alone before believing it. On `main`
-now: 1913 tests, 41 lessons walked with 0 notes, all checks green. Run the full checks on a
+now: 1919 tests, 41 lessons walked with 0 notes, all checks green. Run the full checks on a
 branch before merging it: Pong was merged first and broke three tests on `main` for an hour.
 
 ## How the work is run

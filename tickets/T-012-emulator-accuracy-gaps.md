@@ -1,7 +1,7 @@
 ---
 id: T-012
 title: Close or fence off the known emulator accuracy gaps
-status: review
+status: done
 depends: [T-002]
 decisions: [ADR-0004, ADR-0008]
 ---
@@ -48,4 +48,6 @@ Fix the ones a learner can plausibly hit, and make sure no lesson depends on the
     looked at the pins before the CPU's tick); after the fix only the three colour RAM
     expectations above failed.
   - **Open:** the upper nibble is a stand-in, not what any one real machine shows.
-
+- 2026-12-13 (orchestrator): done. Checked on the branch before merging: 1919 tests in 86 files,
+  lint (after one fix in `RasterTool.tsx`: no `setState` in the effect body), typecheck, format
+  and build ok, browser smoke passed, 41 lessons walked with 0 notes; the emulator tests pass; the gaps left are listed in content/README.md.

@@ -1,7 +1,7 @@
 ---
 id: T-141
 title: 'Raster view: the KERNAL timer interrupt is listed as a "raster interrupt"'
-status: review
+status: done
 depends: [T-076]
 decisions: []
 ---
@@ -43,4 +43,6 @@ may need `$D01A` (or the CIA's ICR) recorded with it.
   `sei` has interrupts with bit 7 clear and bit 0 set on some; a unit test of the names.
   `docs/raster.md` says how an interrupt is named. Open: lesson 5.1 could now quote the list's
   words; left as it is.
-
+- 2026-12-13 (orchestrator): done. Checked on the branch before merging: 1919 tests in 86 files,
+  lint (after one fix in `RasterTool.tsx`: no `setState` in the effect body), typecheck, format
+  and build ok, browser smoke passed, 41 lessons walked with 0 notes; the unit test and the emulator test pass.
