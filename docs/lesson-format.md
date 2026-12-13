@@ -177,7 +177,7 @@ when the program returned to BASIC, or when its frames ran out.
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
 | `uses` | `instruction` | One of the learner's files contains the instruction (any addressing mode). | `your program never uses dex` |
 | `avoids` | `instruction` | None of the learner's files contains it. | `lines 6 and 12 use inx`; with several files `fill.asm line 4 uses inx` |
-| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count`, `ink`, `sprite` or `picture` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
+| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count`, `ink`, `sprite`, `picture` or `sid` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
 | `ink` | `range`, `equals`, `blank`? | Every cell of screen memory in `range` ($0400–$07E7) that does not hold `blank` (default `$20`, space) has colour `equals` (0–15) in colour RAM. Passes when there are no characters at all, so pair it with a `count` or `text` check. | `1 of 2 characters has the wrong colour; $0401 (row 0, column 1) is $0E (light blue), expected $07 (yellow)` |
@@ -295,7 +295,7 @@ like a real tap, so a one-frame hold lasts 2 frames. A program sees a key by sca
 scan in its interrupt (`GETIN`), which only runs while interrupts are on.
 
 **Checks at a frame.** Every state check (`memory`, `unchanged`, `register`, `flag`, `text`,
-`count`, `ink`, `change`, `sprite`, `sprite-moves`, `picture`) may say when it is judged, in any run or in the exercise's own checks.
+`count`, `ink`, `change`, `sprite`, `sprite-moves`, `picture`, `sid`) may say when it is judged, in any run or in the exercise's own checks.
 Without one of these keys it is judged when the run ends, as before.
 
 | Key | Judged | Passes when | Example failure detail |
@@ -406,6 +406,55 @@ For raster splits (module 7 on). Ticket: T-085. Tests: `src/checks/picture.test.
   reads as the wall's colour).
 - A program that returns to BASIC with its interrupt handler installed is checked with
   `stop: frames`: the run goes on for its frames after the return.
+
+## SID checks
+
+For sound (module 9 on). Ticket: T-087. Tests: `src/checks/sid.test.ts`.
+
+A program cannot read back what it stored to the SID (`$D400`–`$D418` are write-only: a read gives
+something else), and `memory` checks read memory the way the CPU does, so they cannot judge sound.
+A `sid` check looks at the registers as they were last written and at the voice's envelope
+(`Machine.sid`). It is a state check: it takes `after`, `every` and `by`, and works inside `within`.
+
+```yaml
+- id: beep-on
+  title: Voice 1 plays a sawtooth at 7493 with the gate on
+  kind: sid
+  voice: 1
+  frequency: 7493        # or a range: "7400-7600"
+  waveform: sawtooth     # triangle, sawtooth, pulse, noise, none
+  gate: true
+  after: 5
+- id: quiet-again
+  title: The sound has ended by frame 40
+  kind: sid
+  voice: 1
+  gate: false
+  sounding: false
+- id: loud
+  title: The volume is 15
+  kind: sid
+  volume: 15
+```
+
+| Key | Looks at | Failure text |
+| --- | --- | --- |
+| `voice` | 1, 2 or 3: which voice the other keys are about. Needed by every key but `volume`. | |
+| `frequency` | The 16-bit frequency (`$D400`/`$D401` for voice 1, 7 registers further for each next voice); a number or a range. | `voice 1's frequency ($D400, $D401) is 7493, expected 100` |
+| `pulse` | The 12-bit pulse width (`$D402`/`$D403`); a number or a range. | `voice 1's pulse width ($D402, $D403) is 0, expected 2048` |
+| `waveform` | Bits 4 to 7 of the control register (`$D404`): exactly this waveform and no other; `none` for none. | `voice 1's waveform ($D404) is sawtooth, expected pulse` |
+| `gate` | Bit 0 of the control register. | `voice 1's gate (bit 0 of $D404) is on, expected off` |
+| `attack`, `decay`, `sustain`, `release` | The four 4-bit halves of `$D405` and `$D406`, 0–15. | `voice 1's attack (the upper 4 bits of $D405) is 0, expected 2` |
+| `sounding` | `true`: the voice's envelope is above 0. `false`: it is at 0. | `voice 1 still sounds (its envelope is at 170), expected silence` |
+| `volume` | The low 4 bits of `$D418`. | `the volume ($D418) is 15, expected 8` |
+
+- Keys left out are not looked at. A check needs at least one key besides `voice`.
+- `sounding` is about the envelope only. A voice with its envelope up, but no waveform, frequency 0
+  or volume 0, counts as sounding though nothing is heard; ask for those keys too when it matters.
+- A sound that starts and ends between two frames a check looks at is not seen. Sounds in the
+  lessons last several frames; check a start with `within` or `after`, an end with `sounding: false`.
+- With sustain S the envelope settles at S × 17 (sustain 10: 170); after the gate goes off it falls
+  to 0 at the release rate (measured in `sid.test.ts` and `facts-module-9.test.ts`).
 
 ## What the keys do
 
@@ -580,6 +629,8 @@ measure when the `run` starter is run like its checks:
 | `{ kind: memory, address: $0400 }` | The byte at the address when the run ends. |
 | `{ kind: executions, line: 5 }` | How often the instruction on that line of the starter ran. |
 | `{ kind: executions, label: loop }` | How often the instruction at that label ran. |
+| `{ kind: sid, register: $d404 }` | The byte last stored to that SID register (`$D400`–`$D418`) when the run ends (T-087; memory does not show it). |
+| `{ kind: sid, envelope: 1 }` | The envelope level, 0–255, of voice 1, 2 or 3 when the run ends. |
 
 The content tests check every `answer` against the machine. Write the answer the way the app
 should show values: `$28` shows hex, `40` decimal (`formatAnswer`). `explain` is shown after the

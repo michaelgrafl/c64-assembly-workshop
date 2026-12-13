@@ -148,5 +148,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { address: 0xd01f, name: 'sprite collisions' },
   { address: 0xd018, name: 'character set' },
   { address: 0xd400, name: 'SID voice 1' },
+  { address: 0xd404, name: 'voice 1 waveform and gate' },
+  { address: 0xd405, name: 'voice 1 envelope' },
   { address: 0xd418, name: 'SID volume' },
 ];

@@ -2,7 +2,7 @@
 // each result in words a learner can act on.
 import type { AssembleResult } from '../assembler';
 import { CYCLES_PER_FRAME } from '../emulator';
-import { FIRST_VISIBLE_LINE, SCREEN_WIDTH } from '../emulator/machine';
+import { FIRST_VISIBLE_LINE, SCREEN_WIDTH, type SidState } from '../emulator/machine';
 import {
   colourText,
   describeAddress,
@@ -18,11 +18,14 @@ import type { ProgramRunner, RunRecord, State } from './runner';
 import {
   FLAG_BITS,
   FLAG_NAMES,
+  SID_WAVEFORMS,
   defaultMask,
   type CheckSpec,
   type Condition,
   type InputHold,
   type PictureCondition,
+  type SidCondition,
+  type SidWaveform,
   type SpriteCondition,
   type SpriteMovesCondition,
   type ValueSpan,
@@ -129,6 +132,8 @@ function describeCondition(c: Condition): string {
       return describeSprite(c);
     case 'picture':
       return `the ${c.where} at raster line ${c.line} is ${colourText(c.colour)}`;
+    case 'sid':
+      return describeSid(c);
   }
 }
 
@@ -312,6 +317,8 @@ export function evaluateCondition(
       return evaluateSprite(c, state.memory, previous);
     case 'picture':
       return evaluatePicture(c, state.picture);
+    case 'sid':
+      return evaluateSid(c, state.sid);
   }
 }
 
@@ -827,4 +834,102 @@ function evaluatePicture(c: PictureCondition, picture: Uint8Array | undefined): 
     return `at raster line ${c.line} the border is ${colourText(l.border[0]!)}, expected ${colourText(c.colour)}`;
   }
   return `at raster line ${c.line} the border changes colour (${l.border.map(colourText).join(', then ')}), expected ${colourText(c.colour)} all along the line`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-087: SID checks (docs/lesson-format.md, "SID checks"). Register layout: three voices of 7
+// registers from $D400 (frequency low, high; pulse width low, high (4 bits); control; attack and
+// decay; sustain and release), then the filter's and $D418, whose low 4 bits are the volume
+// ("Mapping the Commodore 64", 54272-54296; measured in sid.test.ts).
+
+const WAVE_BITS: Record<SidWaveform, number> = {
+  triangle: 0x10,
+  sawtooth: 0x20,
+  pulse: 0x40,
+  noise: 0x80,
+};
+
+/** One voice's registers as last written, and its envelope level. */
+export function sidVoice(sid: SidState, voice: number) {
+  const r = sid.regs.subarray((voice - 1) * 7, voice * 7);
+  const control = r[4]!;
+  const waves = SID_WAVEFORMS.filter((w) => control & WAVE_BITS[w]);
+  return {
+    frequency: r[0]! | (r[1]! << 8),
+    pulse: r[2]! | ((r[3]! & 0x0f) << 8),
+    control,
+    waveform: waves.length === 0 ? 'none' : waves.join(' and '),
+    gate: (control & 1) !== 0,
+    attack: r[5]! >> 4,
+    decay: r[5]! & 15,
+    sustain: r[6]! >> 4,
+    release: r[6]! & 15,
+    level: sid.envelope[voice - 1]!,
+  };
+}
+
+function describeSid(c: SidCondition): string {
+  const parts: string[] = [];
+  if (c.frequency) parts.push(`frequency ${spanText(c.frequency)}`);
+  if (c.pulse) parts.push(`pulse width ${spanText(c.pulse)}`);
+  if (c.waveform !== undefined) parts.push(`waveform ${c.waveform}`);
+  if (c.gate !== undefined) parts.push(`gate ${c.gate ? 'on' : 'off'}`);
+  for (const k of ['attack', 'decay', 'sustain', 'release'] as const) {
+    if (c[k] !== undefined) parts.push(`${k} ${c[k]}`);
+  }
+  if (c.sounding !== undefined) parts.push(c.sounding ? 'sounding' : 'silent');
+  const voice = parts.length ? `voice ${c.voice}: ${parts.join(', ')}` : '';
+  const volume = c.volume !== undefined ? `volume ${c.volume}` : '';
+  return [voice, volume].filter(Boolean).join('; ');
+}
+
+/** What is wrong with the SID's state, in words a beginner can act on, or null. */
+function evaluateSid(c: SidCondition, sid: SidState | undefined): string | null {
+  if (!sid) return 'the SID was not recorded for this check';
+  const wrong: string[] = [];
+  if (c.volume !== undefined) {
+    const volume = sid.regs[0x18]! & 15;
+    if (volume !== c.volume) wrong.push(`the volume ($D418) is ${volume}, expected ${c.volume}`);
+  }
+  if (c.voice !== undefined) {
+    const v = sidVoice(sid, c.voice);
+    const base = 0xd400 + (c.voice - 1) * 7;
+    const reg = (n: number) => hex4(base + n);
+    const who = `voice ${c.voice}`;
+    const outside = (span: ValueSpan, value: number) => value < span.min || value > span.max;
+    if (c.frequency && outside(c.frequency, v.frequency)) {
+      wrong.push(
+        `${who}'s frequency (${reg(0)}, ${reg(1)}) is ${v.frequency}, expected ${spanText(c.frequency)}`,
+      );
+    }
+    if (c.pulse && outside(c.pulse, v.pulse)) {
+      wrong.push(
+        `${who}'s pulse width (${reg(2)}, ${reg(3)}) is ${v.pulse}, expected ${spanText(c.pulse)}`,
+      );
+    }
+    if (c.waveform !== undefined && v.waveform !== c.waveform) {
+      wrong.push(`${who}'s waveform (${reg(4)}) is ${v.waveform}, expected ${c.waveform}`);
+    }
+    if (c.gate !== undefined && v.gate !== c.gate) {
+      wrong.push(
+        `${who}'s gate (bit 0 of ${reg(4)}) is ${v.gate ? 'on' : 'off'}, expected ${c.gate ? 'on' : 'off'}`,
+      );
+    }
+    for (const k of ['attack', 'decay', 'sustain', 'release'] as const) {
+      const want = c[k];
+      if (want !== undefined && v[k] !== want) {
+        const where = k === 'attack' || k === 'decay' ? reg(5) : reg(6);
+        const half = k === 'attack' || k === 'sustain' ? 'upper' : 'lower';
+        wrong.push(`${who}'s ${k} (the ${half} 4 bits of ${where}) is ${v[k]}, expected ${want}`);
+      }
+    }
+    if (c.sounding !== undefined && v.level > 0 !== c.sounding) {
+      wrong.push(
+        c.sounding
+          ? `${who} is silent (its envelope is at 0), expected it to sound`
+          : `${who} still sounds (its envelope is at ${v.level}), expected silence`,
+      );
+    }
+  }
+  return wrong.length ? wrong.join('; ') : null;
 }

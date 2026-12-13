@@ -89,3 +89,6 @@ export { spriteState, type SpriteState } from './evaluate';
 // T-085: picture checks
 export { PICTURE_LINES, WINDOW_LINES, type PictureCondition } from './spec';
 export { WINDOW_LEFT, pictureLine } from './evaluate';
+// T-087: sid checks
+export { SID_KEYS, SID_WAVEFORMS, type SidCondition, type SidWaveform } from './spec';
+export { sidVoice } from './evaluate';

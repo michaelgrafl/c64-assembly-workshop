@@ -93,9 +93,16 @@ frame in progress while paused and counts sprite fetches apart from bad lines; `
 rebuilt with `sh tools/emulator/build.sh`). What the core still does not do is in
 `content/README.md`, "What the emulator does not do". ADR-0025 was reserved for T-012 and not used.
 
-**Next:** T-087 (module 9, sound; it needs a SID check kind), T-088 (the capstone), T-089. Not yet
-done by anyone: the Run steps' prose of module 6 tried by hand in the browser, and Pong and the
-module 8 game played by hand for feel (T-089).
+T-087 (module 9: one voice, the envelope, a sound effects driver; the project adds bounce, brick
+and lost-ball sounds to the module 8 game; a new `sid` check kind and `sid` prediction measures;
+`scripts/try-module-9.mjs` tries the Run steps in Chromium; notes for the capstone are in
+`content/README.md`, "Sound"). The app's sound is off until the learner switches it on, and
+lesson 9.1 says so.
+
+**Next:** T-088 (the capstone; start from the 9.3 project and its library files, which report
+hits in the carry flag), T-089. Not yet done by anyone: the Run steps' prose of module 6 tried by
+hand in the browser, Pong and the module 8 game played by hand for feel (T-089), and the module 9
+effects listened to (T-138).
 
 Notes for whoever writes later content: `plot` uses `$02` and `$FB`-`$FD`, only `$FE` is free in
 zero page (see `content/README.md`); code blocks in lesson text must stay under about 37 characters
@@ -105,7 +112,7 @@ Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
 append the other side's added block; git interleaves them badly). With several agents running the full check run takes more than 10 minutes and a long test can
 time out: run it in the background, and rerun a timed-out test alone before believing it. On `main`
-now: 1919 tests, 41 lessons walked with 0 notes, all checks green. Run the full checks on a
+now: 1977 tests, 44 lessons walked with 0 notes, all checks green. Run the full checks on a
 branch before merging it: Pong was merged first and broke three tests on `main` for an hour.
 
 ## How the work is run

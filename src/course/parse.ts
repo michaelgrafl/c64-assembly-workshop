@@ -355,6 +355,7 @@ function parseMeasure(v: unknown, path: string, issues: Issues): Measure | null 
     'flag',
     'memory',
     'executions',
+    'sid',
   ] as const);
   switch (kind) {
     case 'register': {
@@ -371,6 +372,22 @@ function parseMeasure(v: unknown, path: string, issues: Issues): Measure | null 
       record(v, path, issues, { required: ['kind', 'address'] });
       const address = int(v.address, join(path, 'address'), issues, 0, 0xffff);
       return address === null ? null : { kind, address };
+    }
+    case 'sid': {
+      record(v, path, issues, { required: ['kind'], optional: ['register', 'envelope'] });
+      if ((v.register === undefined) === (v.envelope === undefined)) {
+        issues.add(
+          path,
+          'sid needs either register (a SID register, $d400 to $d418) or envelope (a voice, 1 to 3)',
+        );
+        return null;
+      }
+      if (v.register !== undefined) {
+        const register = int(v.register, join(path, 'register'), issues, 0xd400, 0xd418);
+        return register === null ? null : { kind, register };
+      }
+      const envelope = int(v.envelope, join(path, 'envelope'), issues, 1, 3);
+      return envelope === null ? null : { kind, envelope };
     }
     case 'executions': {
       record(v, path, issues, { required: ['kind'], optional: ['label', 'line'] });
