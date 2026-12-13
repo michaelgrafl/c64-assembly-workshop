@@ -2,6 +2,7 @@
 // each result in words a learner can act on.
 import type { AssembleResult } from '../assembler';
 import { CYCLES_PER_FRAME } from '../emulator';
+import { FIRST_VISIBLE_LINE, SCREEN_WIDTH } from '../emulator/machine';
 import {
   colourText,
   describeAddress,
@@ -21,6 +22,7 @@ import {
   type CheckSpec,
   type Condition,
   type InputHold,
+  type PictureCondition,
   type SpriteCondition,
   type SpriteMovesCondition,
   type ValueSpan,
@@ -125,6 +127,8 @@ function describeCondition(c: Condition): string {
     case 'sprite':
     case 'sprite-moves':
       return describeSprite(c);
+    case 'picture':
+      return `the ${c.where} at raster line ${c.line} is ${colourText(c.colour)}`;
   }
 }
 
@@ -306,6 +310,8 @@ export function evaluateCondition(
     case 'sprite':
     case 'sprite-moves':
       return evaluateSprite(c, state.memory, previous);
+    case 'picture':
+      return evaluatePicture(c, state.picture);
   }
 }
 
@@ -526,8 +532,12 @@ function judgeRun(
   let lastSampled = 0;
   let run: RunRecord | null = null;
   if (doRun && !assembleProblem && program.prg) {
+    const picture = checks.some(
+      (c) => c.kind === 'picture' || (c.kind === 'within' && c.condition.kind === 'picture'),
+    );
     run = runner.run(program.prg, options, {
       ...(input.length ? { input } : {}),
+      ...(picture ? { picture } : {}),
       sample:
         withins.length === 0 && timed.length === 0
           ? undefined
@@ -772,4 +782,49 @@ function evaluateSprite(
     );
   }
   return wrong.length ? wrong.join('; ') : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-085: picture checks (docs/lesson-format.md, "Picture checks"). The picture's geometry is
+// measured in picture.test.ts: the display window's 320 columns start at picture column
+// WINDOW_LEFT, and picture row 0 is raster line FIRST_VISIBLE_LINE.
+
+/** The first picture column of the display window (40 columns; the border is left of it). */
+export const WINDOW_LEFT = 32;
+const WINDOW_WIDTH = 320;
+
+/** The colours of raster line `line` of the picture: its side borders and the screen between. */
+export function pictureLine(picture: Uint8Array, line: number) {
+  const row = picture.subarray(
+    (line - FIRST_VISIBLE_LINE) * SCREEN_WIDTH,
+    (line - FIRST_VISIBLE_LINE + 1) * SCREEN_WIDTH,
+  );
+  const tally = (from: number, to: number) => {
+    const n = new Array<number>(16).fill(0);
+    for (let x = from; x < to; x++) n[row[x]! & 15]!++;
+    return n;
+  };
+  const sides = [...row.subarray(0, WINDOW_LEFT), ...row.subarray(WINDOW_LEFT + WINDOW_WIDTH)];
+  const screen = tally(WINDOW_LEFT, WINDOW_LEFT + WINDOW_WIDTH);
+  return {
+    /** The border's colours on this line, in the order met: one colour when the line is whole. */
+    border: [...new Set(sides.map((c) => c & 15))],
+    /** The most common colour between the borders: the background when the line is mostly empty. */
+    screen: screen.indexOf(Math.max(...screen)),
+  };
+}
+
+function evaluatePicture(c: PictureCondition, picture: Uint8Array | undefined): string | null {
+  if (!picture) return 'the picture was not recorded for this check';
+  const l = pictureLine(picture, c.line);
+  if (c.where === 'screen') {
+    return l.screen === c.colour
+      ? null
+      : `at raster line ${c.line} the screen is ${colourText(l.screen)}, expected ${colourText(c.colour)}`;
+  }
+  if (l.border.length === 1 && l.border[0] === c.colour) return null;
+  if (l.border.length === 1) {
+    return `at raster line ${c.line} the border is ${colourText(l.border[0]!)}, expected ${colourText(c.colour)}`;
+  }
+  return `at raster line ${c.line} the border changes colour (${l.border.map(colourText).join(', then ')}), expected ${colourText(c.colour)} all along the line`;
 }

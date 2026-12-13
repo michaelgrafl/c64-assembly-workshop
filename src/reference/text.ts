@@ -346,7 +346,8 @@ export const LANDMARK_TEXT: Record<number, string> = {
   0xd010: 'Bit 8 of each sprite’s X, one bit per sprite: set, the sprite’s X is 256 more.',
   0x07f8: 'The sprite pointers: the last 8 bytes of the 1 KB of screen RAM, one per sprite.',
   0x0314: 'The IRQ vector: the address the KERNAL’s interrupt jumps through.',
-  0xd019: 'The VIC-II interrupt register.',
+  0xd019:
+    'The VIC-II’s interrupt register: bit 0 is set when the raster interrupt’s line came. A handler writes a 1 there to say “seen”.',
   0xd400: 'The first SID register, the start of voice 1.',
   0xd418: 'The SID register with the volume.',
 };

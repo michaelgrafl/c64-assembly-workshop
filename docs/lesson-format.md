@@ -177,7 +177,7 @@ when the program returned to BASIC, or when its frames ran out.
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
 | `uses` | `instruction` | One of the learner's files contains the instruction (any addressing mode). | `your program never uses dex` |
 | `avoids` | `instruction` | None of the learner's files contains it. | `lines 6 and 12 use inx`; with several files `fill.asm line 4 uses inx` |
-| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count`, `ink` or `sprite` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
+| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count`, `ink`, `sprite` or `picture` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
 | `ink` | `range`, `equals`, `blank`? | Every cell of screen memory in `range` ($0400–$07E7) that does not hold `blank` (default `$20`, space) has colour `equals` (0–15) in colour RAM. Passes when there are no characters at all, so pair it with a `count` or `text` check. | `1 of 2 characters has the wrong colour; $0401 (row 0, column 1) is $0E (light blue), expected $07 (yellow)` |
@@ -295,7 +295,7 @@ like a real tap, so a one-frame hold lasts 2 frames. A program sees a key by sca
 scan in its interrupt (`GETIN`), which only runs while interrupts are on.
 
 **Checks at a frame.** Every state check (`memory`, `unchanged`, `register`, `flag`, `text`,
-`count`, `ink`, `change`, `sprite`, `sprite-moves`) may say when it is judged, in any run or in the exercise's own checks.
+`count`, `ink`, `change`, `sprite`, `sprite-moves`, `picture`) may say when it is judged, in any run or in the exercise's own checks.
 Without one of these keys it is judged when the run ends, as before.
 
 | Key | Judged | Passes when | Example failure detail |
@@ -365,6 +365,47 @@ registers are checked against the emulator's picture in `src/course/facts-module
   inside", `sprite` with a range and `every`.
 - The checks look at the registers, not the picture: a sprite that is on with X 0 is behind the
   border and not seen, and the check does not know that.
+
+## Picture checks
+
+For raster splits (module 7 on). Ticket: T-085. Tests: `src/checks/picture.test.ts`.
+
+```yaml
+- id: band
+  title: The border at line 140 is red
+  kind: picture
+  line: 140           # a raster line, 15-286 (what the picture shows)
+  equals: 2           # the colour, 0-15
+- id: field
+  title: The screen at line 150, in the playfield, is blue
+  kind: picture
+  line: 150           # 51-250 for the screen
+  where: screen       # border (the default) or screen
+  equals: 6
+  after: 100          # optional, like every state check
+```
+
+| Kind | Keys | Passes when | Example failure detail |
+|---|---|---|---|
+| `picture` | `line`, `equals`, `where`? | `where: border` (default): every pixel of the side borders on that raster line has the colour. `where: screen`: the most common colour between the borders on that line is the colour. | `at raster line 140 the border is $0E (light blue), expected $02 (red)`; `at raster line 100 the border changes colour ($0E (light blue), then $02 (red)), expected $02 (red) all along the line` |
+
+- The check looks at the picture the emulated VIC-II drew (`Machine.framebufferIndexed`, 392 × 272
+  pixels: raster lines 15 to 286; the 320 columns of the screen start at picture column 32, the
+  border is left and right of them). Raster lines are counted as `$D012` counts them: the first
+  line of the screen's top row is 51, the last line of row 24 is 250 (measured in
+  `picture.test.ts` and `facts-module-7.test.ts`).
+- The emulator draws into the picture as the beam goes, so at the end of a frame the picture is
+  one whole frame only if the split is the same in every frame. Check a split once it is set up
+  (leave a few frames), not while it changes.
+- **Stay away from the line of the change.** An interrupt at line L changes the colour somewhere
+  along line L or L + 1, two lines later when L is a bad line (51, 59, …: the first line of a
+  character row). Check lines at least 3 away from a split; on the line of the change itself a
+  `border` check fails with "changes colour".
+- `screen` is the background where the line is mostly empty: it reads the most common colour, so
+  a few characters or a sprite on the line do not matter, but a row of solid blocks does (a wall
+  reads as the wall's colour).
+- A program that returns to BASIC with its interrupt handler installed is checked with
+  `stop: frames`: the run goes on for its frames after the return.
 
 ## What the keys do
 

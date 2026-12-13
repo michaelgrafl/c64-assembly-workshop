@@ -56,7 +56,9 @@ export type Condition =
   /** T-083: a sprite's switch, position (9th X bit included), colour and data. */
   | SpriteCondition
   /** T-083: a sprite moved by `dx`, `dy` since the end of the previous frame. */
-  | SpriteMovesCondition;
+  | SpriteMovesCondition
+  /** T-085: the colour of the border or the screen at a raster line of the picture. */
+  | PictureCondition;
 
 export type CheckBody =
   | Condition
@@ -94,6 +96,7 @@ export const CHECK_KINDS: readonly CheckKind[] = [
   'change',
   'sprite',
   'sprite-moves',
+  'picture',
 ];
 const CONDITION_KINDS = [
   'memory',
@@ -104,6 +107,7 @@ const CONDITION_KINDS = [
   'count',
   'ink',
   'sprite',
+  'picture',
 ] as const;
 
 /** How a program is run for its checks. See docs/lesson-format.md, "How a program is run". */
@@ -189,6 +193,7 @@ function parseCondition(
     change: { required: ['address', 'amount'], optional: ['mask'] },
     sprite: { required: ['sprite'], optional: [...SPRITE_KEYS] },
     'sprite-moves': { required: ['sprite', 'dx', 'dy'] },
+    picture: { required: ['line', 'equals'], optional: ['where'] },
   };
   const keys = keysFor[kind];
   record(v, path, issues, {
@@ -292,6 +297,8 @@ function parseCondition(
       return parseSprite(v, path, issues);
     case 'sprite-moves':
       return parseSpriteMoves(v, path, issues);
+    case 'picture':
+      return parsePicture(v, path, issues);
   }
 }
 
@@ -347,6 +354,7 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
     case 'change':
     case 'sprite':
     case 'sprite-moves':
+    case 'picture':
       body = parseCondition(v, kind, path, issues, [...base, ...TIMING_KEYS]);
       break;
     case 'assembles':
@@ -823,4 +831,50 @@ function parseSpriteMoves(
   const dy = int(v.dy, join(path, 'dy'), issues, -255, 255);
   if (sprite === null || dx === null || dy === null) return null;
   return { kind: 'sprite-moves', sprite, dx, dy };
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-085: picture checks, for raster splits (module 7 on). The check looks at one raster line of
+// the picture the emulated VIC-II drew: its border, or the screen (the display window) between
+// the borders. See docs/lesson-format.md, "Picture checks"; measured in src/checks/picture.test.ts.
+
+/** The raster lines the picture shows (`FIRST_VISIBLE_LINE` … + `SCREEN_HEIGHT` − 1 of the emulator). */
+export const PICTURE_LINES = { first: 15, last: 286 } as const;
+/** The raster lines of the display window with 25 rows: the first and last line of the characters. */
+export const WINDOW_LINES = { first: 51, last: 250 } as const;
+
+export interface PictureCondition {
+  kind: 'picture';
+  /** A raster line, as `$D012` (with bit 7 of `$D011`) counts them. */
+  line: number;
+  /** `border`: the side borders of the line; `screen`: its most common colour between them. */
+  where: 'border' | 'screen';
+  colour: number;
+}
+
+function parsePicture(
+  v: Record<string, unknown>,
+  path: string,
+  issues: Issues,
+): PictureCondition | null {
+  const before = issues.list.length;
+  const line = int(v.line, join(path, 'line'), issues, PICTURE_LINES.first, PICTURE_LINES.last);
+  const colour = int(v.equals, join(path, 'equals'), issues, 0, 15);
+  const where = v.where === undefined ? 'border' : v.where;
+  if (where !== 'border' && where !== 'screen') {
+    issues.add(join(path, 'where'), `expected border or screen, got ${describe(where)}`);
+    return null;
+  }
+  if (
+    where === 'screen' &&
+    line !== null &&
+    (line < WINDOW_LINES.first || line > WINDOW_LINES.last)
+  ) {
+    issues.add(
+      join(path, 'line'),
+      `the screen is on raster lines ${WINDOW_LINES.first} to ${WINDOW_LINES.last}; line ${line} is border`,
+    );
+  }
+  if (issues.list.length > before || line === null || colour === null) return null;
+  return { kind: 'picture', line, where, colour };
 }
