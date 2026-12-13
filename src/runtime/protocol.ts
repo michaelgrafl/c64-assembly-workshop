@@ -203,6 +203,11 @@ export interface Commands {
   /** The last whole frame recorded, or null (recording off, or no frame has ended yet). */
   lastFrame: { args: object; result: FrameRecord | null };
   /**
+   * T-124: the frame being recorded, up to the beam (`upTo`), over the one before; for the raster
+   * view while paused. Read-only: it keeps the Back history (ADR-0016).
+   */
+  currentFrame: { args: object; result: FrameRecord | null };
+  /**
    * The SID write log for the SID view (T-077): on, every CPU store to the SID is logged with when
    * it happened (Machine.recordSid). The SID tab turns it on while it is open; off, it costs
    * nothing.

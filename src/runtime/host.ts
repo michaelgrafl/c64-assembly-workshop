@@ -53,6 +53,7 @@ const KEEPS_HISTORY = new Set<Command['op']>([
   'trace',
   'recordFrames',
   'lastFrame',
+  'currentFrame',
   'recordSid',
   'sid',
 ]);
@@ -314,6 +315,8 @@ export class MachineHost {
         return this.publishStatus();
       case 'lastFrame':
         return m.lastFrame();
+      case 'currentFrame':
+        return m.currentFrame();
       case 'recordSid':
         m.recordSid(cmd.on);
         return this.publishStatus();

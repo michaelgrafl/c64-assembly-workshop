@@ -5,8 +5,8 @@ its 19,656 cycles, laid out as the beam draws them, and how many of them the lea
 
 | Where | File |
 |---|---|
-| Recording, per cycle, in the core | `tools/emulator/c64wasm.c` (`rec_*`), `Machine.recordFrames`, `lastFrame` |
-| Protocol | `recordFrames { map }`, `lastFrame`; status `frameSerial` (`src/runtime/protocol.ts`) |
+| Recording, per cycle, in the core | `tools/emulator/c64wasm.c` (`rec_*`), `Machine.recordFrames`, `lastFrame`, `currentFrame` |
+| Protocol | `recordFrames { map }`, `lastFrame`, `currentFrame`; status `frameSerial` (`src/runtime/protocol.ts`) |
 | Which addresses are the program, its parts and its wait loops; the sums | `src/runtime/frame-budget.ts` |
 | The tab | `src/ui/tools/RasterTool.tsx`, `RasterTool.css` |
 | Tests | `src/runtime/frame-budget.test.ts` (real emulator), `src/ui/tools/RasterTool.test.tsx`, `scripts/smoke-raster.mjs` |
@@ -34,7 +34,12 @@ C. Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in th
 
 - **Frame budget**: "your code uses 510 of 19 656 cycles (2.6%)", a bar split by part, and a
   legend with the rest of the frame: *waiting* (the program's idle-wait loops), *KERNAL
-  interrupt*, *VIC-II* (stolen cycles) and *other* (BASIC, the KERNAL's own loops).
+  interrupt*, *bad lines* and *sprites* (cycles the VIC-II stole) and *other* (BASIC, the
+  KERNAL's own loops).
+- **While paused** (T-124): the map shows the frame being drawn up to the beam and, dimmed below
+  it, the frame before (`currentFrame`, a read-only command that keeps the Back history). The
+  budget and the list stay the last whole frame's; a note says so. After a Step the map grows by
+  that instruction's cycles.
 - **The frame map**: 63 cycles across, 312 lines down, one cell per cycle in the colour of what the
   CPU did then (the tool's height, about 280-320 px, so each line is about one pixel; the canvas
   blends lines when it has fewer pixels than lines). On the left: line numbers, a grey bar for the
@@ -61,7 +66,9 @@ C. Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in th
   hatched), and part of "your code uses …". Interrupts that hit meanwhile are not your code,
   unless they run your code (your own handler: then they are, marked as in an interrupt).
   A `jmp $ea31` at the end of a handler leaves your code: the KERNAL's part is "KERNAL interrupt".
-- Cycles in which the VIC-II held the CPU are **VIC-II**, whoever was running. So a loop of known
+- Cycles in which the VIC-II held the CPU are **bad lines** or **sprites**, whoever was running:
+  a bad line takes cycles 12 to 54 of its line, sprite fetches the cycles 55 to 62 and 0 to 10
+  (measured in `frame-budget.test.ts`), so the core tells them apart by the cycle. So a loop of known
   length shows exactly its instruction cycles: the frame loop in the tests shows 504 (tolerance 0).
 - **Parts**: the code from the first instruction, and from each top-level code label that no branch
   goes to, up to the next. A label a branch goes to (`loop:`, `bottom:`) is a loop or a condition

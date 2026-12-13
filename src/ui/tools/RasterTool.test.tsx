@@ -55,7 +55,12 @@ function fakeClient() {
 }
 
 const status = (frameSerial: number | null) =>
-  ({ running: true, frameSerial, raster: { line: 0, cycle: 0 } }) as unknown as MachineStatus;
+  ({
+    running: true,
+    frameSerial,
+    raster: { line: 0, cycle: 0 },
+    cpu: { cycles: 0 },
+  }) as unknown as MachineStatus;
 
 describe('irqName (T-141)', () => {
   it('names an interrupt by what pulled the IRQ line', () => {

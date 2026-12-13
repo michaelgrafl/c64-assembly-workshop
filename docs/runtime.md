@@ -93,7 +93,7 @@ types):
 | `setSource { addrs }` | Debugger: addresses of the program's instructions that have a source line. |
 | `stepInto`, `stepOver`, `stepOut`, `runToSource`, `runToReturn` | Debugger moves (docs/debugger.md). Resolve to what the move did, or `null` if it goes on in real time until its goal. |
 | `stepBack`, `trace` | Undo the newest move exactly / the last 256 traced instructions. |
-| `recordFrames { map }`, `lastFrame` | Frame recording for the Raster tab (T-076, docs/raster.md): on with a 64 KB map of the program, off with null; the last whole frame recorded. |
+| `recordFrames { map }`, `lastFrame`, `currentFrame` | Frame recording for the Raster tab (T-076, docs/raster.md): on with a 64 KB map of the program, off with null; the last whole frame recorded; the frame being recorded up to the beam, over the one before (T-124, for a paused machine). |
 | `recordSid { on }`, `sid { last? }` | The SID write log for the SID tab (T-077): on, every CPU store to the SID is logged (frame, beam position, instruction); `sid` returns the SID's registers as the chip holds them (always), the newest `last` logged stores (default 64) and the cycle count now. |
 
 Messages from the worker besides results:

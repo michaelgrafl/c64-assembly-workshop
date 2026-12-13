@@ -143,7 +143,7 @@ async function frameLoop({ browser, url, check, screenshotDir }) {
   check(
     new RegExp(`work ${WORK}`).test(legend) &&
       /waiting \d/.test(legend) &&
-      /VIC-II \d/.test(legend),
+      /bad lines \d/.test(legend),
     `the legend splits it: "${legend.replace(/\s+/g, ' ')}"`,
   );
   const list = (await page.getByTestId('raster-events').textContent()).replace(/\s+/g, ' ');
@@ -199,6 +199,38 @@ async function split({ browser, url, check, screenshotDir }) {
   check(irqLines === 2, `both interrupt lines are drawn (${irqLines})`);
   if (screenshotDir) {
     await page.screenshot({ path: `${screenshotDir}/T-076-raster-interrupt.png` });
+  }
+  // T-124: paused, the map is this frame up to the beam over the frame before, and follows Step.
+  const upTo = () =>
+    page.locator('.raster').evaluate((el) => Number(el.getAttribute('data-upto') || -1));
+  check((await upTo()) === -1, 'running: the map is the last whole frame');
+  await page.getByRole('region', { name: 'C64' }).getByRole('button', { name: 'Pause' }).click();
+  await page.getByTestId('raster-paused').waitFor();
+  const first = await upTo();
+  const beam = await page.evaluate(() => globalThis.__c64.lastStatus.raster);
+  check(
+    Math.floor(first / 63) === beam.line,
+    `paused: the map ends at the beam (cycle ${first} of the frame, the beam on line ${beam.line})`,
+  );
+  const cpuBefore = await page.evaluate(() => globalThis.__c64.lastStatus.cpu.cycles);
+  await page
+    .getByRole('region', { name: 'C64' })
+    .getByRole('button', { name: 'Step', exact: true })
+    .click();
+  await page.waitForFunction((c) => globalThis.__c64.lastStatus.cpu.cycles !== c, cpuBefore);
+  const moved = await page.evaluate(() => globalThis.__c64.lastStatus.cpu.cycles - 0);
+  await page.waitForFunction(
+    (was) => Number(globalThis.document.querySelector('.raster').getAttribute('data-upto')) !== was,
+    first,
+  );
+  const second = await upTo();
+  const stepped = (second - first + 19656) % 19656;
+  check(
+    stepped === moved - cpuBefore,
+    `after Step the map has grown by the instruction's cycles (${stepped}, the CPU ran ${moved - cpuBefore})`,
+  );
+  if (screenshotDir) {
+    await page.screenshot({ path: `${screenshotDir}/T-124-raster-paused.png` });
   }
   check(
     errors.length === 0,
