@@ -1,7 +1,7 @@
 ---
 id: T-127
 title: Mention the raster view in module 5 once it exists
-status: review
+status: done
 depends: [T-076, T-082]
 decisions: [ADR-0003]
 ---
@@ -55,3 +55,6 @@ The walk needs no change (the tab is not part of completing a lesson). The full 
 T-083.
 
 Open: T-141 (interrupt wording in the list).
+- 2026-12-13 (orchestrator): merged into `main`; the merged tree is the one the full check run
+  passed on in the branch (1753 tests after the Reference fix, lint, typecheck, format:check,
+  build, browser smoke, 32 lessons walked with 0 notes). Done.

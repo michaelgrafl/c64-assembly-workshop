@@ -1,7 +1,7 @@
 ---
 id: T-083
 title: Write module 6: sprites and a bouncing ball
-status: review
+status: done
 depends: [T-082, T-074]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -55,3 +55,6 @@ Rules for every content ticket (T-010 is the model; read `content/README.md` and
   - **Open:** the agent left no record of trying the Run steps' prose (breakpoints, the Sprites
     and Raster tabs) by hand in Chromium, and the orchestrator has not done it either; the walk
     does the exercises, not the prose. For the final pass (T-089).
+- 2026-12-13 (orchestrator): merged into `main`; the merged tree is the one the full check run
+  passed on in the branch (1753 tests after the Reference fix, lint, typecheck, format:check,
+  build, browser smoke, 32 lessons walked with 0 notes). Done.
