@@ -1,7 +1,7 @@
 ---
 id: T-012
 title: Close or fence off the known emulator accuracy gaps
-status: todo
+status: review
 depends: [T-002]
 decisions: [ADR-0004, ADR-0008]
 ---
@@ -25,3 +25,27 @@ Fix the ones a learner can plausibly hit, and make sure no lesson depends on the
 - The lesson-writing guide (or lesson format docs) lists the remaining gaps.
 
 ## Log
+
+- 2026-12-13 (orchestrator):
+  - **Colour RAM fixed.** `tools/emulator/c64wasm.c`: after each `_c64_tick`, a CPU access to
+    `$D800`–`$DBFF` (same condition as the core's) keeps only the low nibble in the cell, and a
+    read gets the upper nibble as 1s (`color_ram_read`); the side-effect-free read and the host
+    write do the same. The vendored chips source is untouched. Reference: "Mapping the Commodore
+    64", 55296–56319 (the upper bits are not the cell's; mask with AND 15). A real machine shows
+    bus leftovers there (VICE takes them from the VIC-II's last fetch); the core has no such
+    value at hand, so the choice is 1s: deterministic, like the unused bits of `$D020`, and never
+    equal to the bare colour number, so `lda $d800` / `cmp #5` fails. `c64.wasm` rebuilt with
+    `sh tools/emulator/build.sh` (99 201 bytes).
+  - **Followed from it:** lesson 1.4's predictions are `$F7` and `$FE` and its text says "1s in
+    this emulator"; lesson 3.4's prediction is `$F4` and its explanation says to mask a colour
+    read back; `facts-modules-0-2.test.ts` expects `$FE` at `$D800` after boot.
+  - **Not implemented, fenced off:** the CIA time-of-day clocks and serial ports, and the VIC-II
+    edge cases of ADR-0008. `content/README.md` has a section "What the emulator does not do"
+    with the rule for each. Nothing was sent upstream.
+  - **Verified:** `machine.test.ts`, "known gaps of the core": `$A5` stored reads back `$F5` for
+    the CPU and for `read()`, `cmp #5` leaves Z clear, a host write keeps 4 bits; the TOD
+    registers of both CIAs do not change in 60 frames. First attempt broke most of the suite (it
+    looked at the pins before the CPU's tick); after the fix only the three colour RAM
+    expectations above failed.
+  - **Open:** the upper nibble is a stand-in, not what any one real machine shows.
+

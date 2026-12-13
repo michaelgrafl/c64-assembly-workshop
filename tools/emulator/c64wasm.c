@@ -562,11 +562,33 @@ static void key_frame_tick(void) {
    instruction boundary: a breakpoint fires and a step ends there, and the stolen cycles count
    towards the instruction that follows. Whether a tick was such a repeat is decided from the
    pins going in (RW and RDY both set), which are part of c64_t and so of every snapshot. */
+/* T-012: what the CPU reads from colour RAM. The chip stores 4 bits per cell; the upper 4 data
+   lines are not connected to it, so their value on a read is not the cell's ("Mapping the
+   Commodore 64", 55296-56319: the upper bits are random, mask them with AND 15). A real machine
+   shows whatever was left on the bus. This core returns them as 1s, like the unused bits of the
+   VIC-II's colour registers: deterministic, and never equal to the plain colour number, so code
+   that compares without masking fails here as it would, sooner or later, on hardware. */
+static inline uint8_t color_ram_read(uint16_t addr) {
+    return (uint8_t)((sys.color_ram[addr & 0x3FF] & 0x0F) | 0xF0);
+}
+
 static inline int tick(void) {
     const uint16_t prev_v = sys.vic.rs.v_count;
     const uint8_t prev_h = sys.vic.rs.h_count;
     const bool stalled = (sys.pins & (M6502_RW|M6502_RDY)) == (M6502_RW|M6502_RDY);
+    const uint64_t pins_in = sys.pins;
     uint64_t pins = _c64_tick(&sys, sys.pins);
+    /* T-012: colour RAM is 4 bits wide. chips stores and returns whole bytes; here a write keeps
+       only the low nibble and a CPU read gets the upper nibble as 1s (see color_ram_read). The
+       condition is the one _c64_tick uses to decide that this cycle accessed colour RAM: the
+       address and RW the CPU put out in this tick, and RDY as it came in. */
+    if (!((pins_in & M6502_RDY) && (pins & M6502_RW)) && !M6510_CHECK_IO(pins) && sys.io_mapped) {
+        const uint16_t a = M6502_GET_ADDR(pins);
+        if ((a >= 0xD800) && (a < 0xDC00)) {
+            sys.color_ram[a & 0x3FF] &= 0x0F;
+            if (pins & M6502_RW) { M6502_SET_DATA(pins, color_ram_read(a)); }
+        }
+    }
     sys.pins = pins;
     ws.cycles += 1.0;
     if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
@@ -669,8 +691,7 @@ static uint8_t peek(uint16_t addr) {
             uint64_t p = _m6581_read(&s, M6581_CS | M6581_RW | (addr & M6581_ADDR_MASK));
             return M6581_GET_DATA(p);
         } else if (addr < 0xDC00) {
-            // colour RAM is 4 bits wide; chips returns the stored byte on CPU reads
-            return sys.color_ram[addr & 0x3FF];
+            return color_ram_read(addr);
         } else if (addr < 0xDD00) {
             static m6526_t c;
             c = sys.cia_1;
@@ -710,7 +731,7 @@ static void poke(uint16_t addr, uint8_t data) {
             M6581_SET_DATA(p, data);
             _m6581_write(&sys.sid, p);
         } else if (addr < 0xDC00) {
-            sys.color_ram[addr & 0x3FF] = data;
+            sys.color_ram[addr & 0x3FF] = data & 0x0F;
         } else if (addr < 0xDD00) {
             _m6526_write(&sys.cia_1, addr & M6526_RS, data);
         } else if (addr < 0xDE00) {
