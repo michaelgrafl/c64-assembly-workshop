@@ -1,7 +1,7 @@
 ---
 id: T-085
 title: Write module 7: interrupts, score panel plus playfield
-status: review
+status: done
 depends: [T-084, T-060, T-076]
 decisions: [ADR-0003, ADR-0011]
 ---
@@ -70,3 +70,7 @@ Rules for every content ticket (T-010 is the model; read `content/README.md` and
     emulator (the handler runs without end, red from the top, the main program stands still) but
     not clicked through in the browser. T-012's caution holds: no check or text depends on where
     along a line a colour changes.
+- 2026-12-13 (orchestrator): full check run on the branch before merging: `npm test` 1830 of
+  1831 passed, the one failure a map test that expected `$0314` to have no lesson yet (now it
+  looks at `$D400`; passes); lint, typecheck, format:check, build pass; browser smoke passed;
+  36 lessons walked, 0 notes. Merged into `main`. Done.
