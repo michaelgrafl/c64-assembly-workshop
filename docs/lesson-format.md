@@ -177,7 +177,7 @@ when the program returned to BASIC, or when its frames ran out.
 | `cycles` | `max` | The program returned to BASIC at most `max` cycles after its first instruction. Needs `stop: return`. | `took 1 312 cycles, 312 over the budget of 1 000` |
 | `uses` | `instruction` | One of the learner's files contains the instruction (any addressing mode). | `your program never uses dex` |
 | `avoids` | `instruction` | None of the learner's files contains it. | `lines 6 and 12 use inx`; with several files `fill.asm line 4 uses inx` |
-| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count` or `ink` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
+| `within` | `frames`, `check` | The condition in `check` (a `memory`, `unchanged`, `register`, `flag`, `text`, `count`, `ink` or `sprite` check without id and title) holds at the end of some frame 1 … `frames` after the start, or when the program ends earlier. | `not true at any frame up to frame 1; last seen: $D020 is $0E (light blue), expected $02 (red)` |
 | `text` | `at`, `equals` | Memory from `at` holds the text, as screen codes encoded like `.text` under `.enc "screen"`. Write letters in lower case (they are the capitals the C64 shows); capitals and characters without a screen code are rejected. | `$0400–$0402 (row 0, columns 0–2) reads "HI ", expected "HI!"; $0402 (row 0, column 2) is $20, expected $21` |
 | `count` | `range`, `values`, `min`?, `max`?, `mask`? | The number of bytes in `range` whose value lies in `values` (a byte or a byte range such as `$01-$1a`) is at least `min` and at most `max` (at least one of the two). For tasks whose result is not fixed, e.g. "your name". | `$05EF–$0607 (row 12, columns 15–39): 0 cells hold $01–$1A, expected at least 2` |
 | `ink` | `range`, `equals`, `blank`? | Every cell of screen memory in `range` ($0400–$07E7) that does not hold `blank` (default `$20`, space) has colour `equals` (0–15) in colour RAM. Passes when there are no characters at all, so pair it with a `count` or `text` check. | `1 of 2 characters has the wrong colour; $0401 (row 0, column 1) is $0E (light blue), expected $07 (yellow)` |
@@ -295,7 +295,7 @@ like a real tap, so a one-frame hold lasts 2 frames. A program sees a key by sca
 scan in its interrupt (`GETIN`), which only runs while interrupts are on.
 
 **Checks at a frame.** Every state check (`memory`, `unchanged`, `register`, `flag`, `text`,
-`count`, `ink`, `change`) may say when it is judged, in any run or in the exercise's own checks.
+`count`, `ink`, `change`, `sprite`, `sprite-moves`) may say when it is judged, in any run or in the exercise's own checks.
 Without one of these keys it is judged when the run ends, as before.
 
 | Key | Judged | Passes when | Example failure detail |
@@ -322,6 +322,49 @@ machine state it shows is from the first failing run when the exercise has no ru
 **Time.** A run costs its full `frames` of emulation (about 4.6 ms per frame on an idle machine
 under Node, see "How a program is run") plus about 1 ms per frame sampled for timed checks. Keep
 runs short: three runs of 40 frames cost about as much as a 120-frame run.
+
+## Sprite checks
+
+For lessons with sprites (module 6 on). Ticket: T-083. Tests: `src/checks/sprites.test.ts`; the
+registers are checked against the emulator's picture in `src/course/facts-module-6.test.ts`.
+
+```yaml
+- id: shown
+  title: Sprite 0 is on, white, at X 176, Y 138, its picture at $2000
+  kind: sprite
+  sprite: 0          # 0-7
+  on: true           # any of on, x, y, colour, pointer, data; at least one
+  x: 176             # the whole X, 0-511, with bit 8 from $D010; or a range: 32-328
+  y: 138             # 0-255, or a range: 58-234
+  colour: 1          # 0-15
+  data: $2000        # where its 63 bytes are: pointer x 64 (a multiple of 64)
+- id: moves
+  title: It moves two pixels right per frame, past X 255
+  kind: sprite-moves
+  sprite: 0
+  dx: 2              # change of the whole X since the end of the frame before
+  dy: 0              # change of Y (modulo 256)
+  every: 3-60        # needs after, every or by, like change
+```
+
+| Kind | Keys | Passes when | Example failure detail |
+|---|---|---|---|
+| `sprite` | `sprite`, and `on`?, `x`?, `y`?, `colour`?, `pointer`?, `data`? | Every key given holds for the sprite; keys left out are not looked at. | `sprite 0 is at X 300, expected X 280`; `sprite 1 is off, expected on (bit 1 of $D015)`; `sprite 0's colour ($D027) is $07 (yellow), expected $01 (white)`; `sprite 0's data is at $2040 (pointer $81), expected $2000 (pointer $80)` |
+| `sprite-moves` | `sprite`, `dx`, `dy` | Its X (with bit 8) is the X at the end of the frame before plus `dx`, and its Y the Y before plus `dy`. Needs `after`, `every` or `by`. | `at the end of frame 58: sprite 0 went from X 255, Y 138 to X 0, Y 138, expected X 256, Y 138` |
+
+- The sprite is read from the VIC-II registers as the CPU sees them: X in `$D000` + 2n plus 256
+  when bit n of `$D010` is set, Y in `$D001` + 2n, on in bit n of `$D015`, the colour in the low 4
+  bits of `$D027` + n, the pointer in the last 8 bytes of screen memory (screen + `$3F8` + n, the
+  screen from `$D018` bits 4–7 in the VIC-II's bank, bank 3 − `$DD00` bits 0–1), and `data` =
+  bank + pointer × 64 ("Commodore 64 Programmer's Reference Guide", chapter 3).
+- A `sprite` check can go inside `within`. Several wrong keys are reported together, separated by
+  `;`. A range writes as `32-328`; numbers as anywhere else (`$148`).
+- `sprite-moves` is the sprite's `change`: use it for "moves by dx, dy per frame" whatever the
+  start, also across X 255 to 256, where a `change` check on `$D000` alone would pass a program
+  that forgets bit 8. For "it reaches the wall", use `sprite` with `x` and `by`; for "it stays
+  inside", `sprite` with a range and `every`.
+- The checks look at the registers, not the picture: a sprite that is on with X 0 is behind the
+  border and not seen, and the check does not know that.
 
 ## What the keys do
 

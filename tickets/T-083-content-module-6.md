@@ -1,7 +1,7 @@
 ---
 id: T-083
 title: Write module 6: sprites and a bouncing ball
-status: todo
+status: in-progress
 depends: [T-082, T-074]
 decisions: [ADR-0003, ADR-0011]
 ---

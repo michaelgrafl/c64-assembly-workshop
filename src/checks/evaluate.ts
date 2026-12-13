@@ -21,6 +21,9 @@ import {
   type CheckSpec,
   type Condition,
   type InputHold,
+  type SpriteCondition,
+  type SpriteMovesCondition,
+  type ValueSpan,
   type RunOptions,
   type ScriptedRun,
   type Timing,
@@ -119,6 +122,9 @@ function describeCondition(c: Condition): string {
       return c.amount === 0
         ? `${hex4(c.address)} stays the same from the frame before`
         : `${hex4(c.address)} changes by ${c.amount > 0 ? '+' : ''}${c.amount} from the frame before`;
+    case 'sprite':
+    case 'sprite-moves':
+      return describeSprite(c);
   }
 }
 
@@ -297,6 +303,9 @@ export function evaluateCondition(
       const v = (x: number) => valueText(c.address, x & mask, c.mask);
       return `${hex4(c.address)} went from ${v(was)} to ${v(now)}, expected ${v(want)}`;
     }
+    case 'sprite':
+    case 'sprite-moves':
+      return evaluateSprite(c, state.memory, previous);
   }
 }
 
@@ -660,4 +669,107 @@ function timedResult(
       ? `the program returned to BASIC after ${frames(run.cycles)}`
       : `the run ended after ${frames(run.cycles)}`);
   return r('fail', `the run ended before frame ${need}: ${why}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-083: sprite checks (docs/lesson-format.md, "Sprite checks"). The registers are described in
+// spec.ts and checked against the emulator in src/course/facts-module-6.test.ts.
+
+/** What the VIC-II registers say about sprite `n`, read from memory as the CPU sees it. */
+export interface SpriteState {
+  on: boolean;
+  /** 9-bit X: $D000 + 2n, plus 256 when bit n of $D010 is set. */
+  x: number;
+  y: number;
+  colour: number;
+  pointer: number;
+  /** pointer x 64 in the VIC-II's bank. */
+  data: number;
+}
+
+export function spriteState(memory: Uint8Array, n: number): SpriteState {
+  const bit = 1 << n;
+  // The VIC-II's 16 KB bank: 3 minus the low 2 bits of CIA 2 port A ($DD00); the screen is at
+  // $D018 bits 4-7 x 1 KB in it, and the pointers are its last 8 bytes ($3F8 on).
+  const bank = (3 - (memory[0xdd00]! & 3)) * 0x4000;
+  const screen = bank + (memory[0xd018]! >> 4) * 0x400;
+  const pointer = memory[screen + 0x3f8 + n]!;
+  return {
+    on: (memory[0xd015]! & bit) !== 0,
+    x: memory[0xd000 + 2 * n]! + (memory[0xd010]! & bit ? 256 : 0),
+    y: memory[0xd001 + 2 * n]!,
+    colour: memory[0xd027 + n]! & 0x0f,
+    pointer,
+    data: bank + pointer * 64,
+  };
+}
+
+/** `172`, or `32 to 328` for a range. */
+function spanText(s: ValueSpan): string {
+  return s.min === s.max ? `${s.min}` : `${s.min} to ${s.max}`;
+}
+
+const inSpan = (v: number, s: ValueSpan) => v >= s.min && v <= s.max;
+
+function describeSprite(c: SpriteCondition | SpriteMovesCondition): string {
+  if (c.kind === 'sprite-moves') {
+    const d = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+    return `sprite ${c.sprite} moves by X ${d(c.dx)}, Y ${d(c.dy)} from the frame before`;
+  }
+  const parts: string[] = [];
+  if (c.on !== undefined) parts.push(c.on ? 'on' : 'off');
+  if (c.x) parts.push(`X ${spanText(c.x)}`);
+  if (c.y) parts.push(`Y ${spanText(c.y)}`);
+  if (c.colour !== undefined) parts.push(`colour ${colourText(c.colour)}`);
+  if (c.pointer !== undefined) parts.push(`pointer ${hex2(c.pointer)}`);
+  if (c.data !== undefined) parts.push(`data at ${hex4(c.data)}`);
+  return `sprite ${c.sprite}: ${parts.join(', ')}`;
+}
+
+/**
+ * What is wrong with sprite `c.sprite`, in words a beginner can act on ("sprite 0 is at X 300,
+ * expected 280"), or null. `previous`: memory at the end of the frame before (`sprite-moves`).
+ */
+function evaluateSprite(
+  c: SpriteCondition | SpriteMovesCondition,
+  memory: Uint8Array,
+  previous: Uint8Array,
+): string | null {
+  const n = c.sprite;
+  const now = spriteState(memory, n);
+  if (c.kind === 'sprite-moves') {
+    const was = spriteState(previous, n);
+    const want = { x: was.x + c.dx, y: (was.y + c.dy) & 0xff };
+    if (now.x === want.x && now.y === want.y) return null;
+    return `sprite ${n} went from X ${was.x}, Y ${was.y} to X ${now.x}, Y ${now.y}, expected X ${want.x}, Y ${want.y}`;
+  }
+  const wrong: string[] = [];
+  if (c.on !== undefined && now.on !== c.on) {
+    wrong.push(
+      `sprite ${n} is ${now.on ? 'on' : 'off'}, expected ${c.on ? 'on' : 'off'} (bit ${n} of $D015)`,
+    );
+  }
+  const badX = c.x && !inSpan(now.x, c.x);
+  const badY = c.y && !inSpan(now.y, c.y);
+  if (badX || badY) {
+    const at = [c.x ? `X ${now.x}` : '', c.y ? `Y ${now.y}` : ''].filter(Boolean);
+    const want = [badX ? `X ${spanText(c.x!)}` : '', badY ? `Y ${spanText(c.y!)}` : ''].filter(
+      Boolean,
+    );
+    wrong.push(`sprite ${n} is at ${at.join(', ')}, expected ${want.join(' and ')}`);
+  }
+  if (c.colour !== undefined && now.colour !== c.colour) {
+    wrong.push(
+      `sprite ${n}'s colour (${hex4(0xd027 + n)}) is ${colourText(now.colour)}, expected ${colourText(c.colour)}`,
+    );
+  }
+  if (c.pointer !== undefined && now.pointer !== c.pointer) {
+    wrong.push(`sprite ${n}'s pointer is ${hex2(now.pointer)}, expected ${hex2(c.pointer)}`);
+  }
+  if (c.data !== undefined && now.data !== c.data) {
+    wrong.push(
+      `sprite ${n}'s data is at ${hex4(now.data)} (pointer ${hex2(now.pointer)}), expected ${hex4(c.data)} (pointer ${hex2((c.data & 0x3fff) / 64)})`,
+    );
+  }
+  return wrong.length ? wrong.join('; ') : null;
 }
