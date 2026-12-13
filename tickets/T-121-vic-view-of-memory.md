@@ -1,7 +1,7 @@
 ---
 id: T-121
 title: Read memory as the VIC-II sees it, for the tools
-status: review
+status: done
 depends: [T-074]
 decisions: []
 ---
@@ -74,3 +74,6 @@ C64 pane").
     of them, at the same relative positions.
   - **Open:** nothing for this ticket. The live card still shows sprites unexpanded (T-074).
 
+- 2026-12-13 (orchestrator): merged into `main`. Full check run on `main`: `npm test` 1672 passed
+  in 80 files, none skipped; lint, typecheck, format:check, build pass; browser smoke passed;
+  28 lessons walked, 0 notes. Done.

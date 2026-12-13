@@ -1,7 +1,7 @@
 ---
 id: T-078
 title: Reference tab in the course pane
-status: review
+status: done
 depends: [T-007]
 decisions: []
 ---
@@ -47,3 +47,6 @@ The mockups' Reference tab: the learner looks up an instruction or an address wi
     tests (114) pass, typecheck, lint and format pass. Screenshot looked at:
     `docs/progress/T-078-reference.png`.
   - **Open:** opening the Reference from the editor's hover (optional in the ticket) is not done.
+- 2026-12-13 (orchestrator): merged into `main`. Full check run on `main`: `npm test` 1672 passed
+  in 80 files, none skipped; lint, typecheck, format:check, build pass; browser smoke passed;
+  28 lessons walked, 0 notes. Done.

@@ -1,7 +1,7 @@
 ---
 id: T-064
 title: In a narrow editor the gutters leave little room for the code and the paused note
-status: review
+status: done
 depends: [T-024]
 decisions: []
 ---
@@ -62,3 +62,6 @@ them), shrink their padding, or let the note span the gutters. Check with the T-
   - **Open:** the title shows on hover only, like the gutters themselves (they take no keyboard
     focus); a keyboard user reads the bytes in the Memory view or a wider editor.
 
+- 2026-12-13 (orchestrator): merged into `main`. Full check run on `main`: `npm test` 1672 passed
+  in 80 files, none skipped; lint, typecheck, format:check, build pass; browser smoke passed;
+  28 lessons walked, 0 notes. Done.
