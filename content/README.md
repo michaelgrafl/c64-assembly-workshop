@@ -7,11 +7,11 @@ programs. The format is documented in `docs/lesson-format.md`.
 `npm test` runs every reference solution in the emulator against its own checks, checks that every
 Modify and Make starter fails, and measures every prediction's answer on the machine (ADR-0003).
 `src/course/facts-modules-0-2.test.ts` and `src/course/facts-module-3.test.ts` to
-`src/course/facts-module-6.test.ts` check the C64 facts
+`src/course/facts-module-8.test.ts` check the C64 facts
 the lesson text states (screen-code glyphs, the colours after boot, flag behaviour, decimal mode)
 against the emulator and its ROMs.
 
-## Outline: modules 0 to 6
+## Outline: modules 0 to 8
 
 Each lesson may use only what it or an earlier lesson introduces. "New" lists what a lesson
 introduces; everything else it uses comes from an earlier row.
@@ -54,6 +54,11 @@ introduces; everything else it uses comes from an earlier row.
 | 7.1    | Interrupts                      | an interrupt: the CPU pushes the return address and the flags, sets I, goes through `$FFFE` to `$FF48`; the KERNAL pushes A, X, Y and does `jmp ($0314)`; the vector `$0314`/`$0315` (normally `$EA31`); hooking it between `sei` and `cli`; `#<label`, `#>label`; the handler ends with `jmp $ea31`; it outlives the program                             | Run, Modify, Make                                        |
 | 7.2    | The raster interrupt            | `$D012` written: the line to interrupt at, bit 8 in `$D011` bit 7; `$D01A` bit 0 allows it; `$D019` bit 0 written: "seen" (also once in the setup); `$7F` to `$DC0D` and a read switch the timer off; `jmp $ea81` (`pla tay pla tax pla rti`) or `$EA31` once per frame; a raster split; telling two interrupts apart by reading `$D012`, or with a table | Run, Modify, Make                                        |
 | 7.3    | A panel and a playfield         | rows and raster lines (row r is lines 51 + 8r to 58 + 8r); a split hidden behind a wall row; a colour stored below the screen counts for the next frame; the frame's work in the interrupt (`tick`), once per frame; the main program left in `stay: jmp stay`; what a handler shares with the main program; D and interrupts                             | Run, Modify, Make: **project**, the panel counts bounces |
+| 8.1    | Which cell?                     | from sprite coordinates to a cell: column = (X + 4 − 24) ÷ 8, row = (Y + 4 − 50) ÷ 8, the middle of the ball; a 9-bit number divided by 2 with `lsr` and `ror`; `cell`, `col`/`row`                                                                                                                                                                       | Run, Modify, Make: debugging (the forgotten 9th bit)     |
+| 8.2    | Hitting a brick                 | reading the screen: `lda ($fb),y`, `look`; a hit is "the cell is not a space"; rub out and `jsr turny`; the screen is the map, the screen code says what was hit; `$D01F` (and `$D01E`) shown, and why the game does not use them                                                                                                                         | Run, Modify, Make                                        |
+| 8.3    | A wall of bricks                | a level as a table `map`, one byte per brick (0 or the colour); bricks 4 cells wide at columns 4, 8 … 32, rows 5 to 9; `wall`, `brick`; the hit brick's first column with `and #%11111100`; `left` counts the bricks                                                                                                                                      | Run, Modify, Make                                        |
+| 8.4    | Your own characters             | a character: 8 bytes; a set: 256 of them, screen code n at set + n × 8; `$D018` bits 1–3 × `$0800`; the character ROM behind the I/O chips, bit 2 of `$01`, `sei` round the copy; copying the set to `$3000` and replacing `$40`–`$42`; the Characters tab                                                                                                | Run, Modify, Make                                        |
+| 8.5    | Game states                     | a state byte and one piece of code per state; `.word`, a table of addresses, `asl` for the offset, `jmp (jump)`; a state changes the state; things done once on the way in; `hitpad` (Y 218, look at row 22)                                                                                                                                              | Run, Modify, Make: **project**, the ball breaks bricks   |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
 and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
@@ -201,6 +206,36 @@ its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
   program returned to BASIC. At such a stop the X box holds the stack pointer the KERNAL's `tsx`
   left there, not the interrupted program's X. `node scripts/try-module-7.mjs` (after
   `npm run build`) tries the Run steps of the three lessons in Chromium.
+
+## Bricks and states (module 8)
+
+- **`cell` and `look`** (`cell.asm`, a library file from 8.2 on): `cell` puts the cell under the
+  middle of the ball into `col` (`$C016`) and `row` (`$C017`); `look` returns that cell's screen
+  code in A (changes Y, `$FB`, `$FC`). Include `cell.asm` before `plot.asm`.
+- **`ball.asm`** (library, all lessons): `showball`, `moveball`, `bouncex`, `bouncey` (with
+  `turny`, called on its own to turn the ball round), `wait`, and the ball's picture at `$2000`.
+  Include it last. It is the 6.4 project cut into a file (checked in `facts-module-8.test.ts`).
+- **The wall:** bricks are 4 cells wide, 8 per row at columns 4, 8 … 32, on rows 5 to 9; the table
+  `map` has one byte per brick, 0 or the colour (red, orange, yellow, green, cyan: not blue, which
+  is the background). `wall` draws it and counts `left` (`$C023`; `bnum`, `bcol`, `brow` at
+  `$C024`–`$C026`). The hit brick starts at `col and #%11111100`.
+- **Characters:** the set is copied from the ROM to `$3000` (`$D018` = `%00011100`), with `$40`,
+  `$41`, `$42` (brick left end, middle, right end) and `$43`, `$44` (the paddle's ends) replaced,
+  at `$3200` on. A brick is told by its screen code, `$40` to `$42`.
+- **The project (8.5):** `state` `$C030` (0 title, 1 playing, 2 ball lost, 3 game over), `timer`
+  `$C031`, `lives` `$C032`, `jump` `$C040`/`$C041`, `paddle` `$C000`. Library `bricks.asm`
+  (`setchars`, `wall`, `brick`, `hitbrick`, `smash`, the characters) and `paddle.asm` (`movepad`,
+  `drawpad`, `hitpad`: the paddle is 5 cells on row 22, the ball turns at Y 218 to 225 when the
+  cell under its middle is not a space). `serve` starts the ball at X 176, Y 134, up and right.
+- **Measured timeline** (fire in frames 3 to 5): playing from frame 4, first brick at frame 9; a
+  ball left alone is lost at frame 64, the third at 258, game over at 278. With the joystick
+  held right in frames 10 to 24 the paddle returns the ball at frame 56.
+- **Known limits, for T-088:** a hit always turns `dy`, also from the side; the paddle does not
+  change `dx`; the ball's middle is the only point tested, so it sinks 4 pixels into a brick
+  before the brick goes.
+- **In the browser:** `node scripts/try-module-8.mjs` (after `npm run build`) tries the Run steps
+  of the five lessons in Chromium. A program that returns to BASIC over the playfield leaves
+  READY. on it (8.3, 8.4): the lesson text does not hide that.
 
 ## Programs that never return (module 5 on)
 
