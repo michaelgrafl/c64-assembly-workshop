@@ -82,9 +82,15 @@ Done since: T-084 (Pong, lesson 6.5, a project of seven milestones; the walk pla
 T-085 (module 7: interrupts; a new `picture` check kind for raster splits;
 `scripts/try-module-7.mjs` tries the Run steps in Chromium).
 
-**Next:** T-086 (module 8), T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild
-`c64.wasm`; ADR-0025 is reserved for it), then T-085 to T-087, T-088, T-089. Not yet done for
-module 6: nobody has tried its Run steps' prose by hand in the browser (T-089).
+T-086 (module 8: collisions by reading the screen cell, a wall from a table, own characters, a
+state machine; the project is a ball, a paddle and bricks with three lives;
+`scripts/try-module-8.mjs` tries the Run steps in Chromium; notes for the capstone are in
+`content/README.md`, "Bricks and states").
+
+**Next:** T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild `c64.wasm`;
+ADR-0025 is reserved for it), then T-087 (module 9, sound), T-088 (the capstone), T-089. Not yet
+done by anyone: the Run steps' prose of module 6 tried by hand in the browser, and Pong and the
+module 8 game played by hand for feel (T-089).
 
 Notes for whoever writes later content: `plot` uses `$02` and `$FB`-`$FD`, only `$FE` is free in
 zero page (see `content/README.md`); code blocks in lesson text must stay under about 37 characters
@@ -94,7 +100,7 @@ Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
 append the other side's added block; git interleaves them badly). With several agents running the full check run takes more than 10 minutes and a long test can
 time out: run it in the background, and rerun a timed-out test alone before believing it. On `main`
-now: 1831 tests, 36 lessons walked with 0 notes, all checks green. Run the full checks on a
+now: 1913 tests, 41 lessons walked with 0 notes, all checks green. Run the full checks on a
 branch before merging it: Pong was merged first and broke three tests on `main` for an hour.
 
 ## How the work is run
