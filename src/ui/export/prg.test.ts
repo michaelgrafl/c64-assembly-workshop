@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { basicStub } from '../../assembler';
 import { assembleExercise, assembleScratch, loadCourse } from '../../course';
+import { milestoneSolutionFiles } from '../../course/project';
 import { SCRATCH_FILE } from '../../course/progress';
 import { EXERCISE_STEPS, type Lesson } from '../../course/lesson';
 import { createMachine, type Machine, type Roms } from '../../emulator';
@@ -137,10 +138,15 @@ const workDir = mkdtempSync(join(tmpdir(), 'prg-export-'));
 afterAll(() => rmSync(workDir, { recursive: true, force: true }));
 
 describe.runIf(tass)('the exported file equals 64tass output', () => {
+  // A project (T-084) has no solution of its own: export its last milestone's reference program.
   const cases = lessons.flatMap((l) =>
     EXERCISE_STEPS.flatMap((step) => {
       const e = l.exercises[step];
-      return e ? [{ l, step, e }] : [];
+      if (!e) return [];
+      const code: string | Record<string, string> = l.project
+        ? milestoneSolutionFiles(l, l.project.milestones.at(-1)!)
+        : l.files[e.solution]!;
+      return [{ l, step, e, code }];
     }),
   );
 
@@ -149,13 +155,14 @@ describe.runIf(tass)('the exported file equals 64tass output', () => {
   });
 
   it.each(cases.map((c) => [`${c.l.id} ${c.step}`, c] as const))('%s solution', (name, c) => {
-    const code = c.l.files[c.e.solution]!;
+    const code = c.code;
     const e = prgExport(assembleExercise(c.l, c.step, code), 'x.prg');
     if (!e.ok) throw new Error(e.reason);
 
     // What assembleProgram builds: the stub, then an .include of the learner's file.
     const dir = join(workDir, name.replace(/[^\w.]+/g, '-'));
-    const files = { ...c.l.files, [c.e.starter]: code };
+    const files =
+      typeof code === 'string' ? { ...c.l.files, [c.e.starter]: code } : { ...c.l.files, ...code };
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
       writeFileSync(join(dir, file), text);

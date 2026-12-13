@@ -234,7 +234,7 @@ project:
       hints:
         - >-
           Write `hitpads` in `paddles.asm` and call it after `bouncey`. For your paddle: only
-          when the ball flies left (`dxh` is `$FF`, so `bmi`), `ballxh` is 0 and `ballx` is from
+          when the ball flies left (`dxh` is `$FF`, not 0), `ballxh` is 0 and `ballx` is from
           37 to 44. Then `bally` + 7 − `pady1` is 0 to 27 when they touch.
         - check: low-back
           text: >-

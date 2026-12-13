@@ -49,6 +49,15 @@ async function walk(lesson: Lesson) {
   render(<App />);
   const course = screen.getByRole('region', { name: 'Course' });
   expect(within(course).getByRole('heading', { name: lesson.title })).toBeTruthy();
+  if (lesson.project) {
+    // T-084: a project has no steps: the brief's tab and every milestone's title.
+    expect(within(course).getByRole('tab', { name: 'Brief' })).toBeTruthy();
+    for (const m of lesson.project.milestones) {
+      expect(within(course).getAllByText(new RegExp(m.title)).length).toBeGreaterThan(0);
+    }
+    expect(within(course).queryByRole('alert')).toBeNull();
+    return;
+  }
   for (const step of lessonSteps(lesson)) {
     await act(async () => {
       fireEvent.click(within(course).getByRole('button', { name: STEP_TITLES[step] }));

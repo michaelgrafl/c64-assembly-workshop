@@ -50,12 +50,7 @@ describe('course map', () => {
     const cards = document.querySelectorAll('[data-module]');
     expect(cards).toHaveLength(12);
     const unwritten = [...cards].filter((c) => c.getAttribute('data-status') === 'unwritten');
-    expect(unwritten.map((c) => c.getAttribute('data-module'))).toEqual([
-      '7',
-      '8',
-      '9',
-      '10',
-    ]);
+    expect(unwritten.map((c) => c.getAttribute('data-module'))).toEqual(['7', '8', '9', '10']);
     expect(within(unwritten[0] as HTMLElement).getByText('not yet written')).toBeTruthy();
     expect(screen.getByText(/Complete a lesson/)).toBeTruthy();
   });

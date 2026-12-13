@@ -37,8 +37,8 @@ notdown:
 ; hits the paddle sets how steeply it flies on
 ; changes: A, X, the flags
 hitpads:
-        lda dxh
-        bpl hright      ; flying right: only the computer's paddle
+        lda dxh         ; $FF flying left, 0 flying right
+        beq hright      ; flying right: only the computer's paddle
         lda ballxh
         bne hno
         lda ballx

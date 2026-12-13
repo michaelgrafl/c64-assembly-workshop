@@ -26,13 +26,14 @@ won:    lda #1
         sta over        ; the match is over
         lda #%00000110
         sta $d015       ; the ball off, the paddles stay
-        ldx #8          ; write GAME OVER in white
+        ldx #0          ; write GAME OVER in white
 gloop:  lda gtext,x
         sta $05ef,x     ; row 12, from column 15
         lda #1
         sta $d9ef,x
-        dex
-        bpl gloop
+        inx
+        cpx #9          ; nine characters
+        bne gloop
 gno:    rts
 
 ; showscore: both scores as digits in the top wall
