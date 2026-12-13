@@ -46,7 +46,11 @@ C. Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in th
 - **The list**: the lines the program's own code ran on ("your code ran on lines 100–101,
   200–201"), the raster interrupt lines and where they were set, how often each code label ran in
   the frame ("ran: frame 1 983×, work 1×, loop 100×"), then every event: interrupts, `rti`s and
-  register writes with their lines.
+  register writes with their lines. An interrupt is named by what pulled the IRQ line (T-141,
+  `irqName`): "raster interrupt" when bits 7 and 0 of `$D019` were set as the CPU took it, "VIC-II
+  interrupt" for bit 7 with another source, and "CIA 1 interrupt" when bit 7 was clear (the
+  KERNAL's timer). Bit 0 alone does not make it a raster interrupt: the VIC-II sets it at the
+  compare line in every frame, enabled or not.
 - Cycle 0 of a line is the VIC-II's (`h_count`), not the left edge of the picture.
 
 ## The rules

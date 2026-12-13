@@ -213,6 +213,29 @@ describe('the raster view', () => {
     m.recordFrames(null);
   });
 
+  it("T-141: $D019 bit 7 tells a raster interrupt from the KERNAL's timer interrupt", () => {
+    const latches = (source: string) => {
+      const out: number[] = [];
+      for (const e of run(source).rec.events) if (e.kind === 'irq') out.push(e.latch);
+      m.recordFrames(null);
+      return out;
+    };
+    // The raster interrupt is enabled: the VIC-II pulls IRQ, bits 7 and 0 are set.
+    expect(latches(rasterIrq(100)).map((l) => l & 0x81)).toEqual([0x81]);
+    // A frame loop without sei: CIA 1's timer interrupts. Bit 7 is clear, whatever bit 0 says
+    // (it is latched at the compare line although $D01A is 0).
+    const timer = latches(`* = $0810
+loop:   lda $d012
+        cmp #250
+        bne loop
+        inc $c000
+        jmp loop
+`);
+    expect(timer.length).toBeGreaterThan(0);
+    expect(timer.every((l) => (l & 0x80) === 0)).toBe(true);
+    expect(timer.some((l) => (l & 1) === 1)).toBe(true);
+  });
+
   it('$D011 bit 7 is bit 8 of the interrupt line: line 300', () => {
     const { rec } = run(rasterIrq(300));
     expect(rec.irqLine).toBe(300);

@@ -217,14 +217,26 @@ export function tagText(tag: number, parts: Part[]): string {
   return 'BASIC or the KERNAL';
 }
 
+/**
+ * What caused an interrupt, from $D019 as it was when the CPU took it (T-141). Bit 7 is set only
+ * while the VIC-II itself pulls the IRQ line, that is while a latched source is enabled in $D01A
+ * (Bauer, "The MOS 6567/6569 video controller (VIC-II)", 3.12); bit 0 alone is set at the compare
+ * line in every frame, enabled or not. With bit 7 clear the request came from the only other
+ * source on the IRQ line of a plain C64, CIA 1 (its timer, for the KERNAL's 60 Hz interrupt).
+ * Measured in src/runtime/frame-budget.test.ts.
+ */
+export function irqName(latch: number): string {
+  if (!(latch & 0x80)) return 'CIA 1 interrupt';
+  return latch & 1 ? 'raster interrupt' : 'VIC-II interrupt';
+}
+
 function eventText(e: FrameEvent, labelOf: (a: number) => string | null): string {
   if (e.kind === 'write') {
     const name = vicName(e.reg);
     return `$D0${hex2(e.reg)} ← $${hex2(e.value)}${name ? ` (${name})` : ''}`;
   }
   if (e.kind === 'irq') {
-    const raster = e.latch & 1 ? 'raster interrupt' : 'interrupt';
-    return `${raster} → $${hex4(e.handler)}`;
+    return `${irqName(e.latch)} → $${hex4(e.handler)}`;
   }
   const to = labelOf(e.to);
   return `rti → $${hex4(e.to)}${to ? ` (${to})` : ''}`;

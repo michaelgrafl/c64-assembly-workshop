@@ -14,7 +14,7 @@ import {
 } from '../../emulator';
 import type { MachineClient } from '../../runtime/client';
 import type { MachineStatus } from '../../runtime/protocol';
-import { RasterTool, budgetText, ownLines, tagText } from './RasterTool';
+import { RasterTool, budgetText, irqName, ownLines, tagText } from './RasterTool';
 import { frameBudget } from '../../runtime/frame-budget';
 
 afterEach(cleanup);
@@ -56,6 +56,15 @@ function fakeClient() {
 
 const status = (frameSerial: number | null) =>
   ({ running: true, frameSerial, raster: { line: 0, cycle: 0 } }) as unknown as MachineStatus;
+
+describe('irqName (T-141)', () => {
+  it('names an interrupt by what pulled the IRQ line', () => {
+    expect(irqName(0x81)).toBe('raster interrupt');
+    expect(irqName(0x01)).toBe('CIA 1 interrupt'); // latched at the compare line, not enabled
+    expect(irqName(0x00)).toBe('CIA 1 interrupt');
+    expect(irqName(0x82)).toBe('VIC-II interrupt'); // a sprite collision interrupt
+  });
+});
 
 describe('RasterTool', () => {
   it('records while open, shows the budget and the events, and stops when closed', async () => {
