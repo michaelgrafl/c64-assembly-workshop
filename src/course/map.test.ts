@@ -96,7 +96,7 @@ describe('coverage', () => {
     const c = landmarkCoverage(lessons, p);
     expect(c.find((x) => x.item.address === 0xd020)!.coverage).toBe('introduced');
     expect(c.find((x) => x.item.address === 0x0400)!.coverage).toBe('not-yet');
-    expect(c.find((x) => x.item.address === 0x0314)!.lesson).toBeNull();
+    expect(c.find((x) => x.item.address === 0xd400)!.lesson).toBeNull();
   });
 });
 
