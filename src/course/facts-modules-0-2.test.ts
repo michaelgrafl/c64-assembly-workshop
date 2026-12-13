@@ -69,7 +69,7 @@ describe('the machine when a program starts (lessons 0.3, 1.2, 1.3, 1.4, 2.1)', 
     expect(start[0xd021]! & 0x0f).toBe(6);
     expect(start[0xd020]).toBe(0xfe); // the unused upper bits read as 1s (lesson 0.3)
     for (let i = 0; i < 1000; i++) expect(start[0xd800 + i]! & 0x0f).toBe(14);
-    expect(start[0xd800]).toBe(0x0e); // this emulator reads colour RAM's upper bits as 0 (1.4)
+    expect(start[0xd800]).toBe(0xfe); // colour RAM's upper bits are not stored: they read as 1s (1.4, T-012)
   });
 
   it('has empty rows 0 and 12, and 0 at $0002', () => {

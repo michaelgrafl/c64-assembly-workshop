@@ -118,10 +118,11 @@ static uint8_t is_jam[256];
 #define REC_EVENTS      (256)
 #define REC_COUNTS      (256)
 #define REC_OTHER       (0)     // not the program, nor called by it (BASIC, the KERNAL's own loop)
-#define REC_STOLEN      (1)     // the VIC-II held the CPU (bad line, sprite DMA)
+#define REC_STOLEN      (1)     // the VIC-II held the CPU for a bad line
 #define REC_IRQ         (2)     // serving an interrupt outside the program's code (KERNAL handler)
 #define REC_CALL        (3)     // a subroutine outside the program that the program called (jsr)
 #define REC_WAIT        (4)     // the program's own idle-wait loop
+#define REC_SPRITE      (5)     // the VIC-II held the CPU to fetch sprite data (T-124)
 #define REC_PART        (8)     // first tag of the program's own code: part 1
 #define REC_IN_IRQ      (0x40)
 #define REC_EV_WRITE    (1)     // a: register ($00-$3F), b: raster IRQ line after it, value
@@ -193,6 +194,7 @@ static void rec_frame_start(void) {
     rec_hdr.num_events = 0;
     rec_hdr.lost_events = 0;
     rec_hdr.complete = 1;
+    rec_hdr.num_counts = rec_num_counts;
     for (uint32_t i = 0; i < rec_num_counts; i++) { rec_count[i] = 0; }
 }
 
@@ -228,8 +230,9 @@ static void rec_boundary(uint16_t pc, uint32_t idx) {
             // debugger's isInterruptEntry): its 7 cycles were the interrupt's
             if (rec_start <= idx) {
                 for (uint32_t i = rec_start; i < idx; i++) {
-                    rec_tags[i] = (rec_tags[i] == (REC_STOLEN | (rec_tags[i] & REC_IN_IRQ)))
-                        ? (REC_STOLEN | REC_IN_IRQ) : (REC_IRQ | REC_IN_IRQ);
+                    const uint8_t c = rec_tags[i] & 0x3F;
+                    rec_tags[i] = ((c == REC_STOLEN) || (c == REC_SPRITE))
+                        ? (uint8_t)(c | REC_IN_IRQ) : (REC_IRQ | REC_IN_IRQ);
                 }
             }
             if (rec_nctx < REC_CTX_MAX) {
@@ -276,7 +279,16 @@ static void rec_cycle(uint64_t pins, int stalled, uint32_t idx) {
     if ((pins & M6502_SYNC) && !stalled) {
         rec_boundary(M6502_GET_ADDR(pins), idx);
     }
-    rec_tags[idx] = stalled ? (uint8_t)(REC_STOLEN | (rec_tag & REC_IN_IRQ)) : rec_tag;
+    if (stalled) {
+        /* T-124: which unit held the CPU. A bad line takes cycles 12 to 54 of its line, sprite
+           fetches the cycles 55 to 62 and 0 to 10 (measured in frame-budget.test.ts; Bauer 3.6.3:
+           the sprite accesses are at the end of a line and the start of the next). */
+        const uint32_t c = idx % 63;
+        const uint8_t unit = ((c >= 12) && (c <= 54)) ? REC_STOLEN : REC_SPRITE;
+        rec_tags[idx] = (uint8_t)(unit | (rec_tag & REC_IN_IRQ));
+    } else {
+        rec_tags[idx] = rec_tag;
+    }
     if (!(pins & M6502_RW)) {
         const uint16_t addr = M6502_GET_ADDR(pins);
         if (sys.io_mapped && ((addr & 0xFC00) == 0xD000) && !M6510_CHECK_IO(pins)) {
@@ -314,6 +326,19 @@ EXPORT(c64w_rec_last_events) rec_event_t* c64w_rec_last_events(void) { return re
 EXPORT(c64w_rec_last_header) rec_header_t* c64w_rec_last_header(void) { return &rec_last_hdr; }
 EXPORT(c64w_rec_last_counts) uint32_t* c64w_rec_last_counts(void) { return rec_last_count; }
 EXPORT(c64w_rec_count_addrs) uint16_t* c64w_rec_count_addrs(void) { return rec_count_addr; }
+/* T-124: the frame being recorded. Its tags are this frame's up to the beam and still the frame
+   before's from there on (rec_tags is never cleared); events and counts are this frame's so far. */
+EXPORT(c64w_rec_cur_tags) uint8_t* c64w_rec_cur_tags(void) { return rec_tags; }
+EXPORT(c64w_rec_cur_events) rec_event_t* c64w_rec_cur_events(void) { return rec_events; }
+EXPORT(c64w_rec_cur_header) rec_header_t* c64w_rec_cur_header(void) { return &rec_hdr; }
+EXPORT(c64w_rec_cur_counts) uint32_t* c64w_rec_cur_counts(void) { return rec_count; }
+/* The beam: the index (line * 63 + cycle) of the next cycle to be recorded. */
+EXPORT(c64w_rec_beam) uint32_t c64w_rec_beam(void) {
+    const uint32_t v = sys.vic.rs.v_count, h = sys.vic.rs.h_count;
+    if (h) { return v * 63u + h; }
+    // the tick with h_count 0 starts the next line (see tick()); after line 311 the frame is whole
+    return (v >= 311) ? REC_CYCLES : (v + 1) * 63u;
+}
 
 /* SID write log for the SID view (T-077). Off by default; while off it costs one test per CPU
    write cycle. While on, every CPU store to the SID ($D400-$D7FF while I/O is mapped in; the SID
@@ -562,11 +587,33 @@ static void key_frame_tick(void) {
    instruction boundary: a breakpoint fires and a step ends there, and the stolen cycles count
    towards the instruction that follows. Whether a tick was such a repeat is decided from the
    pins going in (RW and RDY both set), which are part of c64_t and so of every snapshot. */
+/* T-012: what the CPU reads from colour RAM. The chip stores 4 bits per cell; the upper 4 data
+   lines are not connected to it, so their value on a read is not the cell's ("Mapping the
+   Commodore 64", 55296-56319: the upper bits are random, mask them with AND 15). A real machine
+   shows whatever was left on the bus. This core returns them as 1s, like the unused bits of the
+   VIC-II's colour registers: deterministic, and never equal to the plain colour number, so code
+   that compares without masking fails here as it would, sooner or later, on hardware. */
+static inline uint8_t color_ram_read(uint16_t addr) {
+    return (uint8_t)((sys.color_ram[addr & 0x3FF] & 0x0F) | 0xF0);
+}
+
 static inline int tick(void) {
     const uint16_t prev_v = sys.vic.rs.v_count;
     const uint8_t prev_h = sys.vic.rs.h_count;
     const bool stalled = (sys.pins & (M6502_RW|M6502_RDY)) == (M6502_RW|M6502_RDY);
+    const uint64_t pins_in = sys.pins;
     uint64_t pins = _c64_tick(&sys, sys.pins);
+    /* T-012: colour RAM is 4 bits wide. chips stores and returns whole bytes; here a write keeps
+       only the low nibble and a CPU read gets the upper nibble as 1s (see color_ram_read). The
+       condition is the one _c64_tick uses to decide that this cycle accessed colour RAM: the
+       address and RW the CPU put out in this tick, and RDY as it came in. */
+    if (!((pins_in & M6502_RDY) && (pins & M6502_RW)) && !M6510_CHECK_IO(pins) && sys.io_mapped) {
+        const uint16_t a = M6502_GET_ADDR(pins);
+        if ((a >= 0xD800) && (a < 0xDC00)) {
+            sys.color_ram[a & 0x3FF] &= 0x0F;
+            if (pins & M6502_RW) { M6502_SET_DATA(pins, color_ram_read(a)); }
+        }
+    }
     sys.pins = pins;
     ws.cycles += 1.0;
     if ((sys.vic.rs.v_count == 0) && (prev_v != 0)) {
@@ -669,8 +716,7 @@ static uint8_t peek(uint16_t addr) {
             uint64_t p = _m6581_read(&s, M6581_CS | M6581_RW | (addr & M6581_ADDR_MASK));
             return M6581_GET_DATA(p);
         } else if (addr < 0xDC00) {
-            // colour RAM is 4 bits wide; chips returns the stored byte on CPU reads
-            return sys.color_ram[addr & 0x3FF];
+            return color_ram_read(addr);
         } else if (addr < 0xDD00) {
             static m6526_t c;
             c = sys.cia_1;
@@ -710,7 +756,7 @@ static void poke(uint16_t addr, uint8_t data) {
             M6581_SET_DATA(p, data);
             _m6581_write(&sys.sid, p);
         } else if (addr < 0xDC00) {
-            sys.color_ram[addr & 0x3FF] = data;
+            sys.color_ram[addr & 0x3FF] = data & 0x0F;
         } else if (addr < 0xDD00) {
             _m6526_write(&sys.cia_1, addr & M6526_RS, data);
         } else if (addr < 0xDE00) {

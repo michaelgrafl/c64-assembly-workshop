@@ -14,6 +14,7 @@ import {
   TAG_IN_IRQ,
   TAG_IRQ,
   TAG_PART,
+  TAG_SPRITE,
   TAG_STOLEN,
   TAG_WAIT,
   type FrameEvent,
@@ -51,7 +52,8 @@ const CLASS_COLOURS: Record<string, string> = {
   call: '#cfd3e2', // ROM subroutines your code called
   wait: '#3b4a5e', // your idle wait
   irq: '#7d6a9a', // the KERNAL's interrupt handler
-  stolen: '#555b70', // VIC-II
+  stolen: '#555b70', // VIC-II, bad lines
+  sprites: '#8a6f58', // VIC-II, sprite data
   other: '#262935', // BASIC, the KERNAL's own loop
 };
 
@@ -76,10 +78,24 @@ function tagColours(): Uint32Array {
     else if (c === TAG_WAIT) hex = CLASS_COLOURS.wait!;
     else if (c === TAG_IRQ) hex = CLASS_COLOURS.irq!;
     else if (c === TAG_STOLEN) hex = CLASS_COLOURS.stolen!;
+    else if (c === TAG_SPRITE) hex = CLASS_COLOURS.sprites!;
     table[tag] = pack(rgb(hex));
   }
   tagTable = table;
   return table;
+}
+
+/** The same colours at 40%, over the pane's background: the frame before, below the beam (T-124). */
+let dimTable: Uint32Array | null = null;
+function dimColours(): Uint32Array {
+  if (dimTable) return dimTable;
+  const bg = rgb(CLASS_COLOURS.other!);
+  dimTable = tagColours().map((c) => {
+    const mix = (shift: number, to: number) =>
+      Math.round(((c >> shift) & 0xff) * 0.4 + to * 0.6) << shift;
+    return ((255 << 24) | mix(16, bg[2]) | mix(8, bg[1]) | mix(0, bg[0])) >>> 0;
+  });
+  return dimTable;
 }
 
 /** Names of the VIC-II registers a lesson is likely to write (Bauer 3.2, register list). */
@@ -187,10 +203,17 @@ function rest(b: Budget): Segment[] {
     },
     {
       key: 'stolen',
-      label: 'VIC-II',
-      title: `${fmt(b.stolen)} cycles in which the VIC-II held the CPU (bad lines, sprites)`,
+      label: 'bad lines',
+      title: `${fmt(b.stolen)} cycles in which the VIC-II held the CPU to fetch a row of characters (bad lines)`,
       cycles: b.stolen,
       colour: CLASS_COLOURS.stolen!,
+    },
+    {
+      key: 'sprites',
+      label: 'sprites',
+      title: `${fmt(b.sprites)} cycles in which the VIC-II held the CPU to fetch sprite data`,
+      cycles: b.sprites,
+      colour: CLASS_COLOURS.sprites!,
     },
     {
       key: 'other',
@@ -213,8 +236,22 @@ export function tagText(tag: number, parts: Part[]): string {
   if (c === TAG_CALL) return `a ROM subroutine your code called${inIrq}`;
   if (c === TAG_WAIT) return `your wait loop${inIrq}`;
   if (c === TAG_IRQ) return 'the KERNAL’s interrupt handler';
-  if (c === TAG_STOLEN) return `the VIC-II held the CPU${inIrq}`;
+  if (c === TAG_STOLEN) return `the VIC-II held the CPU for a bad line${inIrq}`;
+  if (c === TAG_SPRITE) return `the VIC-II held the CPU for sprite data${inIrq}`;
   return 'BASIC or the KERNAL';
+}
+
+/**
+ * What caused an interrupt, from $D019 as it was when the CPU took it (T-141). Bit 7 is set only
+ * while the VIC-II itself pulls the IRQ line, that is while a latched source is enabled in $D01A
+ * (Bauer, "The MOS 6567/6569 video controller (VIC-II)", 3.12); bit 0 alone is set at the compare
+ * line in every frame, enabled or not. With bit 7 clear the request came from the only other
+ * source on the IRQ line of a plain C64, CIA 1 (its timer, for the KERNAL's 60 Hz interrupt).
+ * Measured in src/runtime/frame-budget.test.ts.
+ */
+export function irqName(latch: number): string {
+  if (!(latch & 0x80)) return 'CIA 1 interrupt';
+  return latch & 1 ? 'raster interrupt' : 'VIC-II interrupt';
 }
 
 function eventText(e: FrameEvent, labelOf: (a: number) => string | null): string {
@@ -223,8 +260,7 @@ function eventText(e: FrameEvent, labelOf: (a: number) => string | null): string
     return `$D0${hex2(e.reg)} ← $${hex2(e.value)}${name ? ` (${name})` : ''}`;
   }
   if (e.kind === 'irq') {
-    const raster = e.latch & 1 ? 'raster interrupt' : 'interrupt';
-    return `${raster} → $${hex4(e.handler)}`;
+    return `${irqName(e.latch)} → $${hex4(e.handler)}`;
   }
   const to = labelOf(e.to);
   return `rti → $${hex4(e.to)}${to ? ` (${to})` : ''}`;
@@ -281,6 +317,29 @@ export function RasterTool({ client, status, debug }: ToolProps) {
     pull();
   }, [client, serial]);
 
+  // T-124: while paused, the frame being recorded up to the beam, over the one before. Fetched
+  // again whenever the CPU has moved (a step, a run to a breakpoint).
+  const paused = !!status && !status.running;
+  const cycles = status?.cpu.cycles ?? null;
+  const [fetchedCurrent, setCurrent] = useState<{ at: number; record: FrameRecord } | null>(null);
+  useEffect(() => {
+    if (!client || !paused || cycles === null) return;
+    let live = true;
+    client
+      .call({ op: 'currentFrame' })
+      .then((r) => {
+        if (live && r) setCurrent({ at: cycles, record: r });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [client, paused, cycles]);
+  // One fetched for another moment (before a step, or an earlier pause) is not shown.
+  const current = paused && fetchedCurrent?.at === cycles ? fetchedCurrent.record : null;
+  /** What the map shows: this frame so far while paused, else the last whole frame. */
+  const shown = current ?? record;
+
   const budget = useMemo(() => (record ? frameBudget(record) : null), [record]);
   const lines = useMemo(() => (record ? irqLines(record) : []), [record]);
   const runs = useMemo(() => (record ? ownLines(record.tags) : []), [record]);
@@ -300,8 +359,12 @@ export function RasterTool({ client, status, debug }: ToolProps) {
     const colours = tagColours();
     const img = sctx.createImageData(CYCLES_PER_LINE, LINES_PER_FRAME);
     const px = new Uint32Array(img.data.buffer);
-    if (record) for (let i = 0; i < CYCLES_PER_FRAME; i++) px[i] = colours[record.tags[i]!]!;
-    else px.fill(colours[0]!);
+    if (shown) {
+      const upTo = shown.upTo ?? CYCLES_PER_FRAME;
+      const dim = dimColours();
+      for (let i = 0; i < CYCLES_PER_FRAME; i++)
+        px[i] = (i < upTo ? colours : dim)[shown.tags[i]!]!;
+    } else px.fill(colours[0]!);
     sctx.putImageData(img, 0, 0);
     const rect = el.getBoundingClientRect();
     const dpr = globalThis.devicePixelRatio || 1;
@@ -309,7 +372,7 @@ export function RasterTool({ client, status, debug }: ToolProps) {
     el.height = Math.max(1, Math.round(rect.height * dpr));
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(src, 0, 0, el.width, el.height);
-  }, [record]);
+  }, [shown]);
 
   const onMove = (e: MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -323,8 +386,8 @@ export function RasterTool({ client, status, debug }: ToolProps) {
   const y = (line: number) => `${((line + 0.5) / LINES_PER_FRAME) * 100}%`;
   const x = (cycle: number) => `${((cycle + 0.5) / CYCLES_PER_LINE) * 100}%`;
   const beam = status && !status.running ? status.raster.line : null;
-  const writes = record?.events.filter((e) => e.kind === 'write') ?? [];
-  const irqs = record?.events.filter((e) => e.kind === 'irq') ?? [];
+  const writes = shown?.events.filter((e) => e.kind === 'write') ?? [];
+  const irqs = shown?.events.filter((e) => e.kind === 'irq') ?? [];
   const segs = budget ? segments(budget, pm.parts) : [];
   const others = budget ? rest(budget) : [];
   const counted = record
@@ -338,6 +401,7 @@ export function RasterTool({ client, status, debug }: ToolProps) {
       className="raster"
       aria-label="Raster view and frame budget"
       data-frame={record?.frame ?? 0}
+      data-upto={current?.upTo ?? ''}
     >
       <div className="rmap">
         <div className="raxis" aria-hidden="true">
@@ -431,10 +495,19 @@ export function RasterTool({ client, status, debug }: ToolProps) {
           <p className="rnote">Assemble &amp; run to see your program’s share by label.</p>
         )}
         <div className="rlist" data-testid="raster-events">
-          {hover && record && (
+          {current && (
+            <div className="rnote" data-testid="raster-paused">
+              Paused: the map shows this frame up to the beam, and below it, dimmed, the frame
+              before. The budget and this list are the last whole frame’s.
+            </div>
+          )}
+          {hover && shown && (
             <div className="rhover">
               line {hover.line}, cycle {hover.cycle}:{' '}
-              {tagText(record.tags[hover.line * CYCLES_PER_LINE + hover.cycle]!, pm.parts)}
+              {tagText(shown.tags[hover.line * CYCLES_PER_LINE + hover.cycle]!, pm.parts)}
+              {shown.upTo !== undefined && hover.line * CYCLES_PER_LINE + hover.cycle >= shown.upTo
+                ? ' (the frame before)'
+                : ''}
             </div>
           )}
           {runs.length > 0 && (

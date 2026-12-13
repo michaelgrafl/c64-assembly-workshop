@@ -1,7 +1,7 @@
 ---
 id: T-141
 title: 'Raster view: the KERNAL timer interrupt is listed as a "raster interrupt"'
-status: todo
+status: review
 depends: [T-076]
 decisions: []
 ---
@@ -33,3 +33,14 @@ may need `$D01A` (or the CIA's ICR) recorded with it.
   interrupt. The split-screen smoke test still says "raster interrupt".
 
 ## Log
+
+- 2026-12-13 (orchestrator): `irqName(latch)` in `src/ui/tools/RasterTool.tsx`: "raster interrupt"
+  only when bits 7 and 0 of the recorded `$D019` are set, "VIC-II interrupt" for bit 7 without
+  bit 0, "CIA 1 interrupt" when bit 7 is clear. Nothing new is recorded: bit 7 of `$D019` is the
+  VIC-II's own "I pull IRQ" bit (the core sets it from `int_latch & int_mask`, `m6569.h`), so it
+  already says whether `$D01A` allowed the source. Verified: a test on the emulator
+  (`frame-budget.test.ts`): the raster program's interrupt has `$81`, the frame loop without
+  `sei` has interrupts with bit 7 clear and bit 0 set on some; a unit test of the names.
+  `docs/raster.md` says how an interrupt is named. Open: lesson 5.1 could now quote the list's
+  words; left as it is.
+

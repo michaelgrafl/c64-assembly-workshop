@@ -6,15 +6,18 @@ introduces:
 predictions:
   - id: h-colour
     question: What byte is at `$D800` when the program returns?
-    answer: $07
+    answer: $F7
     measure: { kind: memory, address: $d800 }
+    explain: >-
+      The 7 is yellow, the colour the program stored. The F is the upper four bits, which colour
+      RAM does not store: they read as 1s here, as in `$D020` (lesson 0.3).
   - id: i-colour
     question: What byte is at `$D801`, the colour of the I?
-    answer: $0E
+    answer: $FE
     measure: { kind: memory, address: $d801 }
     explain: >-
       Nothing stored a colour there, so the I keeps the colour every cell had already: light
-      blue, 14. Storing a character never changes its colour.
+      blue, 14, which is `$E`. Storing a character never changes its colour.
 
 exercises:
   run:
@@ -187,8 +190,9 @@ set. [C64-Wiki (German), KERNAL, "Unterschiedliche Revisionen"](https://www.c64-
 ### Only four bits again
 
 Colour RAM is a chip of its own and stores only four bits per cell, the colour number. The upper
-four bits of a byte read from it are not stored anywhere, so don't rely on them; this emulator
-happens to show them as 0. As with `$D020`, the checks only look at the colour number.
+four bits of a byte read from it are not stored anywhere, so don't rely on them: on a real C64
+they are whatever was left on the wires, and this emulator shows them as 1s. Yellow, 7, reads
+back as `$F7`. As with `$D020`, the checks only look at the colour number.
 
 ### From screen address to colour address
 

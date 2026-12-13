@@ -14,6 +14,7 @@ import {
   TAG_IN_IRQ,
   TAG_IRQ,
   TAG_PART,
+  TAG_SPRITE,
   TAG_STOLEN,
   TAG_WAIT,
   type FrameRecord,
@@ -187,8 +188,10 @@ export interface Budget {
   irq: number;
   /** Of `own`, in an interrupt (the program's own handler). */
   handler: number;
-  /** Stolen by the VIC-II (bad lines, sprites), whoever was running. */
+  /** Stolen by the VIC-II for bad lines, whoever was running. */
   stolen: number;
+  /** Stolen by the VIC-II to fetch sprite data (T-124). */
+  sprites: number;
   /** Everything else: BASIC, the KERNAL's own loops, before the program started. */
   other: number;
 }
@@ -206,6 +209,7 @@ export function frameBudget(record: Pick<FrameRecord, 'tags'>): Budget {
     irq: 0,
     handler: 0,
     stolen: 0,
+    sprites: 0,
     other: 0,
   };
   counts.forEach((n, tag) => {
@@ -220,6 +224,7 @@ export function frameBudget(record: Pick<FrameRecord, 'tags'>): Budget {
     else if (c === TAG_WAIT) b.wait += n;
     else if (c === TAG_IRQ) b.irq += n;
     else if (c === TAG_STOLEN) b.stolen += n;
+    else if (c === TAG_SPRITE) b.sprites += n;
     else b.other += n; // TAG_OTHER
   });
   b.used = b.own + b.calls;

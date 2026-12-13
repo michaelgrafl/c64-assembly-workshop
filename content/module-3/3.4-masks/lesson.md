@@ -5,11 +5,15 @@ introduces:
 
 predictions:
   - id: col-20
-    question: What colour number does the ball in column 20 get? (Look at `$D814`.)
-    answer: 4
+    question: >-
+      What byte is at `$D814`, the colour cell of the ball in column 20, when the program returns?
+      Answer in hex.
+    answer: $F4
     measure: { kind: memory, address: $d814 }
     explain: >-
-      20 is `$14`, `%00010100`. `and #$0f` keeps the low 4 bits, `%0100`, which is 4: purple.
+      20 is `$14`, `%00010100`. `and #$0f` keeps the low 4 bits, `%0100`, which is 4: purple. The
+      F is colour RAM's upper four bits, which are not stored and read as 1s (lesson 1.4). A
+      program that reads a colour back needs `and #$0f` once more.
   - id: and-count
     question: 'How many times does line 8, `and #$0f`, run?'
     answer: 40

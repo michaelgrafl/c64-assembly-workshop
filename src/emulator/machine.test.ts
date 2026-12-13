@@ -97,6 +97,43 @@ describe('loading and running a PRG', () => {
   });
 });
 
+describe('known gaps of the core (T-012, ADR-0008)', () => {
+  // "Mapping the Commodore 64", 55296-56319: colour RAM has 4 bits per cell; the upper 4 bits of
+  // a byte read from it are not the cell's and must be masked off (AND 15). The core stores the
+  // low nibble only and returns the upper one as 1s (tools/emulator/c64wasm.c, color_ram_read).
+  it('colour RAM keeps 4 bits: a stored $A5 reads back as $F5, for the CPU and for read()', async () => {
+    const m = await bootedMachine();
+    // lda #$a5 / sta $d800 / lda $d800 / sta $c000 / cmp #$05 / php / pla / sta $c001 / rts
+    m.loadPrg(
+      prg(
+        0x0810,
+        [
+          0xa9, 0xa5, 0x8d, 0x00, 0xd8, 0xad, 0x00, 0xd8, 0x8d, 0x00, 0xc0, 0xc9, 0x05, 0x08, 0x68,
+          0x8d, 0x01, 0xc0, 0x60,
+        ],
+      ),
+    );
+    typeAndRun(m, 'SYS 2064\r', 20);
+    expect(m.read(0xc000, 1)[0]).toBe(0xf5); // what lda $d800 loaded
+    expect(m.read(0xc001, 1)[0]! & 0x02).toBe(0); // Z clear: cmp #5 without a mask does not match
+    expect(m.read(0xd800, 1)[0]).toBe(0xf5); // the memory view shows what the CPU sees
+    m.write(0xd801, new Uint8Array([0x3c])); // a host write keeps 4 bits too
+    expect(m.read(0xd801, 1)[0]).toBe(0xfc);
+    expect(m.read(0xd802, 1)[0]).toBe(0xfe); // untouched: light blue, 14
+  });
+
+  it('the CIA time-of-day clocks do not run: lessons must not use $DC08-$DC0B, $DD08-$DD0B', async () => {
+    const m = await bootedMachine();
+    m.write(0xdc08, new Uint8Array([0])); // writing the tenths starts the clock on hardware
+    const before = Array.from(m.read(0xdc08, 4));
+    m.runFrames(60); // more than a second
+    expect(Array.from(m.read(0xdc08, 4))).toEqual(before);
+    const cia2 = Array.from(m.read(0xdd08, 4));
+    m.runFrames(60);
+    expect(Array.from(m.read(0xdd08, 4))).toEqual(cia2);
+  });
+});
+
 describe('step and breakpoints', () => {
   // $C000: SEI / LDA #$42 / LDX #$10 / INX / STA $C100 / LDA #$80 / CLI / RTS
   const code = [0x78, 0xa9, 0x42, 0xa2, 0x10, 0xe8, 0x8d, 0x00, 0xc1, 0xa9, 0x80, 0x58, 0x60];

@@ -19,6 +19,7 @@ import {
   TAG_CLASS,
   TAG_IN_IRQ,
   TAG_PART,
+  TAG_SPRITE,
   TAG_STOLEN,
   type FrameRecord,
   type Machine,
@@ -210,6 +211,108 @@ describe('the raster view', () => {
     expect(handler.length).toBeGreaterThan(10);
     const b = frameBudget(rec);
     expect(b.handler).toBe(b.own);
+    m.recordFrames(null);
+  });
+
+  it("T-141: $D019 bit 7 tells a raster interrupt from the KERNAL's timer interrupt", () => {
+    const latches = (source: string) => {
+      const out: number[] = [];
+      for (const e of run(source).rec.events) if (e.kind === 'irq') out.push(e.latch);
+      m.recordFrames(null);
+      return out;
+    };
+    // The raster interrupt is enabled: the VIC-II pulls IRQ, bits 7 and 0 are set.
+    expect(latches(rasterIrq(100)).map((l) => l & 0x81)).toEqual([0x81]);
+    // A frame loop without sei: CIA 1's timer interrupts. Bit 7 is clear, whatever bit 0 says
+    // (it is latched at the compare line although $D01A is 0).
+    const timer = latches(`* = $0810
+loop:   lda $d012
+        cmp #250
+        bne loop
+        inc $c000
+        jmp loop
+`);
+    expect(timer.length).toBeGreaterThan(0);
+    expect(timer.every((l) => (l & 0x80) === 0)).toBe(true);
+    expect(timer.some((l) => (l & 1) === 1)).toBe(true);
+  });
+
+  it('T-124: cycles stolen for sprite data are a class of their own', () => {
+    const sprites = (on: number) => `* = $0810
+        sei
+        lda #${on}
+        sta $d015       ; sprites on
+        lda #100        ; all at X 100, Y 100: lines 100 to 120
+        ldx #0
+place:  sta $d000,x
+        inx
+        cpx #16
+        bne place
+stay:   jmp stay
+`;
+    const none = run(sprites(0));
+    expect(none.budget.sprites).toBe(0);
+    expect(none.budget.stolen).toBe(1075); // 25 bad lines of 43 cycles
+    m.recordFrames(null);
+    const all = run(sprites(255));
+    expect(all.budget.stolen).toBe(1075);
+    expect(all.budget.sprites).toBe(21 * 19); // 21 lines, 19 cycles each for 8 sprites
+    // Bad lines take cycles 12 to 54 of their line; sprite fetches 55 to 62 and 0 to 10.
+    const cyclesOf = (cls: number) => {
+      const out = new Set<number>();
+      all.rec.tags.forEach((t, i) => (t & TAG_CLASS) === cls && out.add(i % CYCLES_PER_LINE));
+      return [...out].sort((a, b) => a - b);
+    };
+    const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    expect(cyclesOf(TAG_STOLEN)).toEqual(range(12, 54));
+    expect(cyclesOf(TAG_SPRITE)).toEqual([...range(0, 10), ...range(55, 62)]);
+    const b = all.budget;
+    expect(b.own + b.calls + b.wait + b.irq + b.stolen + b.sprites + b.other).toBe(
+      CYCLES_PER_FRAME,
+    );
+    m.recordFrames(null);
+  });
+
+  it('T-124: currentFrame is this frame up to the beam, over the frame before', () => {
+    // Two loops; the test moves the CPU from one to the other by patching the jmp operands.
+    const { r, pm } = run(`* = $0810
+        sei
+one:    inc $c000       ; a store: not a wait loop
+        jmp one
+two:    inc $c001
+        jmp two
+`);
+    const one = r.labels.one!;
+    const two = r.labels.two!;
+    const to = (target: number) => new Uint8Array([target & 0xff, target >> 8]);
+    const classOf = (name: string) => TAG_PART - 1 + part(pm, name);
+    // Whole frames of "two": the last frame and the one being recorded hold nothing of "one".
+    m.write(one + 4, to(two));
+    m.runFrames(2);
+    const before = m.currentFrame()!;
+    expect(before.tags.some((t) => (t & TAG_CLASS) === classOf('one'))).toBe(false);
+    expect(before.serial).toBe(m.lastFrame()!.serial + 1);
+    // Back to "one" for 1000 instructions (500 passes of 9 cycles, less than a frame).
+    m.write(one + 4, to(one));
+    m.write(two + 4, to(one));
+    for (let i = 0; i < 1000; i++) m.step();
+    const now = m.currentFrame()!;
+    const upTo = now.upTo!;
+    const moved = (upTo - before.upTo! + CYCLES_PER_FRAME) % CYCLES_PER_FRAME;
+    expect(moved).toBeGreaterThanOrEqual(4480); // 4500 cycles, plus stolen ones
+    expect(moved).toBeLessThan(4500 + 1075);
+    // Every cycle of "one" is in the stretch the beam just passed, and nowhere else.
+    const ones: number[] = [];
+    now.tags.forEach((t, i) => (t & TAG_CLASS) === classOf('one') && ones.push(i));
+    expect(ones.length).toBeGreaterThan(4400);
+    expect(ones.length).toBeLessThanOrEqual(4500);
+    const passed = (i: number) => (upTo - 1 - i + CYCLES_PER_FRAME) % CYCLES_PER_FRAME < moved;
+    expect(ones.every(passed)).toBe(true);
+    // The rest of the map is still the frame before: "two" (and its bad lines).
+    const rest = now.tags.filter((_, i) => !passed(i));
+    expect(rest.every((t) => [classOf('two'), TAG_STOLEN].includes(t & TAG_CLASS))).toBe(true);
+    // The last whole frame is untouched by asking.
+    expect(m.lastFrame()!.tags.some((t) => (t & TAG_CLASS) === classOf('one'))).toBe(false);
     m.recordFrames(null);
   });
 

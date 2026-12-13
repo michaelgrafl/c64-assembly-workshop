@@ -72,10 +72,11 @@ export const CPU_HZ = 985248;
  * own code in part n (`recordFrames`); TAG_IN_IRQ is set while an interrupt is being served.
  */
 export const TAG_OTHER = 0; // not the program and not called by it: BASIC, the KERNAL's own loop
-export const TAG_STOLEN = 1; // the VIC-II held the CPU (bad line, sprites)
+export const TAG_STOLEN = 1; // the VIC-II held the CPU for a bad line
 export const TAG_IRQ = 2; // serving an interrupt outside the program (the KERNAL's handler)
 export const TAG_CALL = 3; // a subroutine outside the program that the program called with jsr
 export const TAG_WAIT = 4; // the program's own idle-wait loop
+export const TAG_SPRITE = 5; // the VIC-II held the CPU to fetch sprite data (T-124)
 export const TAG_PART = 8; // the program's own code, part 1
 export const TAG_IN_IRQ = 0x40;
 export const TAG_CLASS = 0x3f;
@@ -123,6 +124,11 @@ export interface FrameRecord {
   irqMask: number;
   /** Executions in the frame of each address marked MAP_COUNT. */
   counts: Map<number, number>;
+  /**
+   * Only from `currentFrame` (T-124): the beam, as an index into `tags`. Tags below it are the
+   * frame's being recorded, the others the frame before's.
+   */
+  upTo?: number;
 }
 
 /** Where a SID voice's envelope is (T-077): `decay` includes holding at the sustain level. */
@@ -262,6 +268,13 @@ export interface Machine {
   recordFrames(map: Uint8Array | null): void;
   /** The last whole frame recorded, or null if recording is off or no frame has ended yet. */
   lastFrame(): FrameRecord | null;
+  /**
+   * T-124: the frame being recorded, for a paused machine. `upTo` is the beam: `tags` below that
+   * index are this frame's, from there on still the frame before's; `events` are this frame's so
+   * far, then the frame before's from the beam on; `counts` are this frame's so far. Null while
+   * recording is off.
+   */
+  currentFrame(): FrameRecord | null;
   /** Its serial (0: none yet), cheaply; null while recording is off. */
   lastFrameSerial(): number | null;
   /** The SID's registers and envelopes now (always available, costs nothing until called). */
@@ -334,6 +347,11 @@ interface Exports {
   c64w_rec_last_header(): number;
   c64w_rec_last_counts(): number;
   c64w_rec_count_addrs(): number;
+  c64w_rec_cur_tags(): number;
+  c64w_rec_cur_events(): number;
+  c64w_rec_cur_header(): number;
+  c64w_rec_cur_counts(): number;
+  c64w_rec_beam(): number;
   c64w_sid_state(): number;
   c64w_sid_log_enable(on: number): void;
   c64w_sid_log(): number;
@@ -392,6 +410,50 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
 
   let breakpoints: number[] = [];
   let recording = false;
+
+  /** A frame record read from the core's buffers (rec_header_t, tags, rec_event_t[], counts). */
+  const frameAt = (
+    header: number,
+    tagsPtr: number,
+    eventsPtr: number,
+    countsPtr: number,
+  ): FrameRecord => {
+    const buf = w.memory.buffer;
+    const h = new DataView(buf, header, 40); // rec_header_t
+    const numEvents = h.getUint32(8, true);
+    const numCounts = h.getUint32(24, true);
+    const tags = new Uint8Array(buf, tagsPtr, CYCLES_PER_FRAME).slice();
+    const ev = new DataView(buf, eventsPtr, numEvents * 12);
+    const events: FrameEvent[] = [];
+    for (let i = 0; i < numEvents; i++) {
+      const o = i * 12;
+      const line = ev.getUint16(o, true);
+      const cycle = ev.getUint8(o + 2);
+      const kind = ev.getUint8(o + 3);
+      const a = ev.getUint16(o + 4, true);
+      const b = ev.getUint16(o + 6, true);
+      const pc = ev.getUint16(o + 8, true);
+      const value = ev.getUint8(o + 10);
+      if (kind === 1) events.push({ kind: 'write', line, cycle, reg: a, value, pc, irqLine: b });
+      else if (kind === 2) events.push({ kind: 'irq', line, cycle, handler: a, pc, latch: value });
+      else if (kind === 3) events.push({ kind: 'rti', line, cycle, to: a });
+    }
+    const counts = new Map<number, number>();
+    const addrs = new Uint16Array(buf, w.c64w_rec_count_addrs(), numCounts);
+    const n = new Uint32Array(buf, countsPtr, numCounts);
+    for (let i = 0; i < numCounts; i++) counts.set(addrs[i]!, n[i]!);
+    return {
+      serial: h.getUint32(0, true),
+      frame: h.getFloat64(32, true),
+      complete: h.getUint32(4, true) !== 0,
+      tags,
+      events,
+      lostEvents: h.getUint32(12, true),
+      irqLine: h.getUint32(16, true),
+      irqMask: h.getUint32(20, true),
+      counts,
+    };
+  };
   let recordingSid = false;
   if (w.c64w_sid_log_size() !== SID_LOG_SIZE || w.c64w_sid_event_size() !== 24) {
     throw new Error('c64.wasm does not match machine.ts (SID log); rebuild it');
@@ -585,44 +647,38 @@ export async function createMachine(roms: Roms, options: MachineOptions = {}): P
     },
     lastFrame() {
       if (!recording) return null;
-      const buf = w.memory.buffer;
-      const h = new DataView(buf, w.c64w_rec_last_header(), 40); // rec_header_t
-      const serial = h.getUint32(0, true);
-      if (serial === 0) return null;
-      const numEvents = h.getUint32(8, true);
-      const numCounts = h.getUint32(24, true);
-      const tagsPtr = w.c64w_rec_last_tags();
-      const tags = new Uint8Array(buf, tagsPtr, CYCLES_PER_FRAME).slice();
-      const ev = new DataView(buf, w.c64w_rec_last_events(), numEvents * 12);
-      const events: FrameEvent[] = [];
-      for (let i = 0; i < numEvents; i++) {
-        const o = i * 12;
-        const line = ev.getUint16(o, true);
-        const cycle = ev.getUint8(o + 2);
-        const kind = ev.getUint8(o + 3);
-        const a = ev.getUint16(o + 4, true);
-        const b = ev.getUint16(o + 6, true);
-        const pc = ev.getUint16(o + 8, true);
-        const value = ev.getUint8(o + 10);
-        if (kind === 1) events.push({ kind: 'write', line, cycle, reg: a, value, pc, irqLine: b });
-        else if (kind === 2)
-          events.push({ kind: 'irq', line, cycle, handler: a, pc, latch: value });
-        else if (kind === 3) events.push({ kind: 'rti', line, cycle, to: a });
-      }
-      const counts = new Map<number, number>();
-      const addrs = new Uint16Array(buf, w.c64w_rec_count_addrs(), numCounts);
-      const n = new Uint32Array(buf, w.c64w_rec_last_counts(), numCounts);
-      for (let i = 0; i < numCounts; i++) counts.set(addrs[i]!, n[i]!);
+      const r = frameAt(
+        w.c64w_rec_last_header(),
+        w.c64w_rec_last_tags(),
+        w.c64w_rec_last_events(),
+        w.c64w_rec_last_counts(),
+      );
+      return r.serial === 0 ? null : r;
+    },
+    currentFrame() {
+      if (!recording) return null;
+      const cur = frameAt(
+        w.c64w_rec_cur_header(),
+        w.c64w_rec_cur_tags(),
+        w.c64w_rec_cur_events(),
+        w.c64w_rec_cur_counts(),
+      );
+      const upTo = Math.min(w.c64w_rec_beam(), CYCLES_PER_FRAME);
+      const at = (e: FrameEvent) => e.line * CYCLES_PER_LINE + e.cycle;
+      const before =
+        cur.serial > 0
+          ? frameAt(
+              w.c64w_rec_last_header(),
+              w.c64w_rec_last_tags(),
+              w.c64w_rec_last_events(),
+              w.c64w_rec_last_counts(),
+            )
+          : null;
       return {
-        serial,
-        frame: h.getFloat64(32, true),
-        complete: h.getUint32(4, true) !== 0,
-        tags,
-        events,
-        lostEvents: h.getUint32(12, true),
-        irqLine: h.getUint32(16, true),
-        irqMask: h.getUint32(20, true),
-        counts,
+        ...cur,
+        serial: cur.serial + 1,
+        events: [...cur.events, ...(before?.events.filter((e) => at(e) >= upTo) ?? [])],
+        upTo,
       };
     },
     sid() {

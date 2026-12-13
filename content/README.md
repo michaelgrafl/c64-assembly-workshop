@@ -237,6 +237,26 @@ its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
   of the five lessons in Chromium. A program that returns to BASIC over the playfield leaves
   READY. on it (8.3, 8.4): the lesson text does not hide that.
 
+## What the emulator does not do (T-012, ADR-0008)
+
+Lessons must stay away from these; `src/emulator/machine.test.ts` ("known gaps of the core") pins
+the first two down.
+
+- **Colour RAM's upper four bits.** The chip stores 4 bits per cell. A byte read from
+  `$D800`–`$DBFF` has the colour in its low nibble and 1s in the upper one (`$F7` for yellow); a
+  real C64 shows whatever was left on the bus there ("Mapping the Commodore 64", 55296). So a
+  lesson that reads a colour back masks it with `and #$0f`, and no text quotes the upper nibble as
+  a fact about the C64 (1.4 says "1s in this emulator"). Checks compare only the low nibble.
+- **No time-of-day clocks, no serial port.** `$DC08`–`$DC0B` and `$DD08`–`$DD0B` do not count,
+  and the CIAs' serial registers (`$DC0C`, `$DD0C`) do nothing. Time in a lesson is frames
+  (`wait`) or a CIA timer. No disk or tape either: programs reach the C64 through the editor.
+- **VIC-II edge cases** the core fails in the VICE test suite: opening the side borders, the exact
+  horizontal place of a colour change in the middle of a line, some effects of a delayed bad line
+  (changing `$D011`'s scroll bits around a bad line). Lessons split the screen between lines,
+  hide a split behind a wall row or the border (7.3), say "from line L + 3 on" and never show a
+  split inside a line; no lesson scrolls with `$D011` near a split without trying it in VICE
+  first.
+
 ## Programs that never return (module 5 on)
 
 - The frame loop: `sei` first, then `loop: jsr wait`, the frame's work, `jmp loop`. `wait` waits
