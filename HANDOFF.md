@@ -69,10 +69,17 @@ T-072, T-095, T-071 (ADR-0019), T-090, T-066, T-073 (ADR-0021), T-100, T-116, T-
 tools T-074 (sprite editor), T-076 (raster view, frame budget), T-075 (character-set editor), T-109
 (Out), and the content T-080, T-081, T-082 (modules 3, 4, 5: 28 lessons on `main`).
 
-**In flight:** T-083 (module 6, with T-127), T-077 (sound and SID view; may propose ADR-0024),
-T-078 (Reference tab), T-121 with T-064 (one agent). Next: T-012 (accuracy gaps) after T-077, since
-both may rebuild `c64.wasm`; T-084 (Pong) after T-083; then T-085 to T-087, T-088, T-089. T-124
-(raster map while paused, sprite DMA) is open and low priority.
+Also done since: T-077 (sound on request, the SID view; no ADR-0024 was needed), T-078 (Reference
+tab), T-121 and T-064, T-083 with T-127 (module 6: 32 lessons on `main`).
+
+**In flight:** nothing. On 2026-12-12 the four running subagents stopped on the weekly rate limit
+of the owner's Claude account (it resets on 2026-12-14 at 10:00, Europe/Vienna). The orchestrator
+finished their branches itself (T-078 and T-083 were written but not committed or logged; T-012 had
+not started). Until the limit resets, the orchestrator does the tickets itself, one at a time.
+
+**Next:** T-084 (Pong), T-012 with T-124 and T-141 (accuracy gaps and raster view; may rebuild
+`c64.wasm`; ADR-0025 is reserved for it), then T-085 to T-087, T-088, T-089. Not yet done for
+module 6: nobody has tried its Run steps' prose by hand in the browser (T-089).
 
 Notes for whoever writes later content: `plot` uses `$02` and `$FB`-`$FD`, only `$FE` is free in
 zero page (see `content/README.md`); code blocks in lesson text must stay under about 37 characters
@@ -80,8 +87,9 @@ wide; ADR-0020 and ADR-0022 were reserved and not used.
 
 Every UI branch adds a line to `scripts/smoke-browser.mjs`, and tools add CSS at the end of
 `app.css`, so merges conflict there: resolve as a union (for `app.css`, take one side's file and
-append the other side's added block; git interleaves them badly). The machine is heavily loaded with
-four agents: the full check run takes more than 10 minutes, so run it in the background. On `main` now: 1530 tests, 28 lessons walked with 0 notes, all checks green.
+append the other side's added block; git interleaves them badly). With several agents running the full check run takes more than 10 minutes and a long test can
+time out: run it in the background, and rerun a timed-out test alone before believing it. On `main`
+now: 1753 tests, 32 lessons walked with 0 notes, all checks green.
 
 ## How the work is run
 
