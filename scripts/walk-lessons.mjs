@@ -129,7 +129,9 @@ try {
     console.log(`lesson ${l.id} ${l.front.title}`);
     if (l.front.project) {
       const open = `${url}${fixtures ? '?fixtures' : ''}#/lesson/${l.id}`;
-      await walkProject({ page, l, open, out, note }); // T-114
+      // T-084: --progress-screenshots puts the played match's pictures into docs/progress.
+      const shots = process.argv.includes('--progress-screenshots') ? `${root}docs/progress` : out;
+      await walkProject({ page, l, open, out, note, shots, fixtures }); // T-114
       continue;
     }
     await page.goto(`${url}#/lesson/${l.id}`);

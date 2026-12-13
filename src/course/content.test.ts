@@ -36,7 +36,9 @@ describe('content', () => {
       // T-073 (ADR-0021): the harness rules for projects, milestone by milestone.
       it('project: every milestone solution passes its own and earlier tests; the one before fails', () => {
         expect(projectHarness(runner, lesson)).toEqual([]);
-      });
+        // Pong (T-084): seven milestones, each reference run against every earlier one's tests,
+        // take about 30 s on a quiet machine.
+      }, 180_000);
     }
     for (const step of EXERCISE_STEPS) {
       const e = lesson.exercises[step];

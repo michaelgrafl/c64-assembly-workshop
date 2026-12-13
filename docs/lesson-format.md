@@ -411,7 +411,7 @@ each with tests, and no lesson loop. The learner keeps one set of files for the 
 Fixture: `src/course/fixtures/module-5/5.91-project-fixture` (open the app with `?fixtures`).
 
 ```
-content/module-6/6.9-pong/
+content/module-6/6.5-pong/
   lesson.md          front matter with project: + the brief
   main.asm           the learner's starting files (the starter is the entry)
   paddle.asm

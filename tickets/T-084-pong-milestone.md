@@ -1,7 +1,7 @@
 ---
 id: T-084
 title: Milestone: Pong
-status: todo
+status: review
 depends: [T-083, T-073]
 decisions: [ADR-0003]
 ---
@@ -26,3 +26,31 @@ Set the milestone module in `src/course/modules.ts`.
   smoke test (scripted joystick), and a screenshot is in `docs/progress/`.
 
 ## Log
+
+- 2026-12-13 (done by the orchestrator itself; the subagents were stopped by a rate limit):
+  - **Decided:** one player against a computer paddle (the course has one learner; no port 1,
+    which shares `$DC01` with the keyboard). Paddles are sprites 1 and 2, so the milestone uses
+    what module 6 taught. First to 3 points: the last milestone's test needs a whole lost match
+    inside ADR-0021's 300 frames, and an idle player has lost 0 : 3 by frame 229; the brief
+    invites changing the 3 afterwards.
+  - **What is there:** `content/module-6/6.5-pong/`: the brief, seven milestones (court, player,
+    serve, bounce, computer, score, win) with scripted tests and hints, the learner's four
+    starting files, the library `ball.asm`, `plot.asm`, `field.asm`, and a reference directory
+    per milestone (three files each plus the pictures). On the course map the lesson is under
+    "Milestone: Pong" (`lessons: ['6.5']` in `src/course/modules.ts`, `src/course/map.ts`); the
+    top bar says "Milestone › 6.5 Pong". Conventions in `content/README.md` ("Pong").
+  - **Verified:** the project harness passes (every milestone's reference passes its own and
+    earlier tests, the one before fails); its test in `content.test.ts` now has 180 s, since
+    seven milestones take about 30 s. `src/course/facts-pong.test.ts` (9 tests) measures in the
+    emulator what the brief states: the paddles' pixels, where the ball touches them, the Y
+    range, the overlap sum, and three matches (idle: 0 : 3 by frame 229; middle hits: no point
+    in 4000 frames; bottom-end hits: 3 : 0). Per-frame positions of two scripted runs were
+    printed and every timed check has at least 4 frames of margin.
+  - **In the browser:** `WALK_ONLY=6.5 node scripts/walk-lessons.mjs --progress-screenshots`:
+    the seven milestones pass one after the other, then `scripts/play-pong.mjs` plays a whole
+    match: it returns the first serve with the arrow keys, lets go, the computer wins 0 : 3,
+    GAME OVER shows, SPACE (fire) starts a new match. 0 notes. Screenshots looked at:
+    `docs/progress/T-084-pong-play.png`, `T-084-pong.png`.
+  - **Open:** nobody has played it by hand, so how it feels (ball speed, paddle speed, the
+    40-frame serve) is untested. The computer never misses a gentle ball, so a rally of middle
+    hits does not end; a point needs a hit with a paddle's end. For T-089.

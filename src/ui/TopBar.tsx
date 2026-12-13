@@ -1,4 +1,5 @@
 import {
+  MODULES,
   currentMilestone,
   lessonComplete,
   lessonProgress,
@@ -38,7 +39,12 @@ export function TopBar({ route, lesson, lessons, progress }: Props) {
           </>
         ) : lesson ? (
           <>
-            <a href={routeHref.map}>Module {lesson.module}</a> &nbsp;›&nbsp;{' '}
+            <a href={routeHref.map}>
+              {MODULES.some((m) => m.milestone && m.lessons?.includes(lesson.id))
+                ? 'Milestone'
+                : `Module ${lesson.module}`}
+            </a>{' '}
+            &nbsp;›&nbsp;{' '}
             <b>
               {lesson.id} {lesson.title}
               {lesson.project && ` · ${milestoneText(lesson, progress)}`}
