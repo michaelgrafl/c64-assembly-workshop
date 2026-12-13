@@ -11,10 +11,11 @@ A static single-page app (ADR-0002, ADR-0005). No backend.
 | `src/checks/` | Check engine: runs a lesson's checks against a `Machine`. Pure TS. | `Machine` interface, `runtime/launch.ts` (boot and launch) |
 | `src/course/` | Lesson format, loader, progress and its storage, the check service, review queue. | checks |
 | `src/runtime/` | Running programs: boot snapshot and launch, the web worker that owns the `Machine`, its message protocol and the async `MachineClient`. Pure TS apart from the worker entry. | assembler (types), emulator |
+| `src/reference/` | The Reference tab's data (T-078): instructions with modes, bytes, cycles and flags (`timing.ts`, measured in the emulator by `timing.test.ts`), the one-line texts, landmarks, which lesson introduces what, the search. Pure TS. The tab itself is `src/ui/reference/`. | assembler, course (lesson types, LANDMARKS) |
 | `src/ui/` | The three panes, course map, debugger views, the tools in the C64 pane (`src/ui/tools/`). | everything above |
 | `content/` | Lessons: Markdown with front matter, plus reference solutions. | lesson format |
 
-Rule: `assembler`, `emulator`, `checks` and `course` must run under Node without a DOM, so the test
+Rule: `assembler`, `emulator`, `checks`, `course` and `reference` must run under Node without a DOM, so the test
 suite can assemble every reference solution, run it in the real emulator and evaluate its checks.
 
 ## Interfaces
