@@ -78,3 +78,11 @@ export {
   bool,
   suggest,
 } from './schema';
+// T-083: sprite checks
+export {
+  SPRITE_KEYS,
+  type SpriteCondition,
+  type SpriteMovesCondition,
+  type ValueSpan,
+} from './spec';
+export { spriteState, type SpriteState } from './evaluate';

@@ -52,7 +52,11 @@ export type Condition =
   /** Every cell of screen memory in `range` that does not hold `blank` has colour `colour`. */
   | { kind: 'ink'; range: Range; colour: number; blank: number }
   /** T-070: the byte at `address` changed by `amount` since the end of the previous frame. */
-  | ChangeCondition;
+  | ChangeCondition
+  /** T-083: a sprite's switch, position (9th X bit included), colour and data. */
+  | SpriteCondition
+  /** T-083: a sprite moved by `dx`, `dy` since the end of the previous frame. */
+  | SpriteMovesCondition;
 
 export type CheckBody =
   | Condition
@@ -88,6 +92,8 @@ export const CHECK_KINDS: readonly CheckKind[] = [
   'count',
   'ink',
   'change',
+  'sprite',
+  'sprite-moves',
 ];
 const CONDITION_KINDS = [
   'memory',
@@ -97,6 +103,7 @@ const CONDITION_KINDS = [
   'text',
   'count',
   'ink',
+  'sprite',
 ] as const;
 
 /** How a program is run for its checks. See docs/lesson-format.md, "How a program is run". */
@@ -180,6 +187,8 @@ function parseCondition(
     count: { required: ['range', 'values'], optional: ['min', 'max', 'mask'] },
     ink: { required: ['range', 'equals'], optional: ['blank'] },
     change: { required: ['address', 'amount'], optional: ['mask'] },
+    sprite: { required: ['sprite'], optional: [...SPRITE_KEYS] },
+    'sprite-moves': { required: ['sprite', 'dx', 'dy'] },
   };
   const keys = keysFor[kind];
   record(v, path, issues, {
@@ -279,6 +288,10 @@ function parseCondition(
     }
     case 'change':
       return parseChange(v, mask, path, issues);
+    case 'sprite':
+      return parseSprite(v, path, issues);
+    case 'sprite-moves':
+      return parseSpriteMoves(v, path, issues);
   }
 }
 
@@ -332,6 +345,8 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
     case 'count':
     case 'ink':
     case 'change':
+    case 'sprite':
+    case 'sprite-moves':
       body = parseCondition(v, kind, path, issues, [...base, ...TIMING_KEYS]);
       break;
     case 'assembles':
@@ -377,7 +392,10 @@ export function parseCheck(v: unknown, path: string, issues: Issues): CheckSpec 
       break;
     }
   }
-  const timed = (CONDITION_KINDS as readonly string[]).includes(kind) || kind === 'change';
+  const timed =
+    (CONDITION_KINDS as readonly string[]).includes(kind) ||
+    kind === 'change' ||
+    kind === 'sprite-moves';
   const when = timed ? parseTiming(v, kind, path, issues) : undefined;
   if (issues.list.length > before || body === null || id === null || title === null) return null;
   return when ? { ...body, id, title, when } : { ...body, id, title };
@@ -531,10 +549,10 @@ function parseTiming(
   }
   const key = given[0];
   if (key === undefined) {
-    if (kind === 'change') {
+    if (kind === 'change' || kind === 'sprite-moves') {
       issues.add(
         path,
-        'a change check compares two frames, so it needs after, every or by (e.g. every: 5-15)',
+        `a ${kind} check compares two frames, so it needs after, every or by (e.g. every: 5-15)`,
       );
     }
     return undefined;
@@ -703,4 +721,106 @@ export function parseRuns(
     runs.push({ id, title, options, input, checks });
   });
   return runs;
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-083: sprite checks. A sprite's state is read from the VIC-II registers as the CPU sees them
+// (C64 Programmer's Reference Guide, chapter 3, "Sprites"; checked in
+// src/course/facts-module-6.test.ts): X in $D000 + 2n with its 9th bit in bit n of $D010, Y in
+// $D001 + 2n, on/off in bit n of $D015, the colour in $D027 + n (low 4 bits), and the pointer in
+// the last 8 bytes of screen memory (screen + $3F8 + n), whose value x 64 is the address of the
+// data in the VIC-II's 16 KB bank. See docs/lesson-format.md, "Sprite checks".
+
+/** Keys of a `sprite` check besides `sprite`; at least one must be given. */
+export const SPRITE_KEYS = ['on', 'x', 'y', 'colour', 'pointer', 'data'] as const;
+
+/** A value, or an inclusive range of values. */
+export interface ValueSpan {
+  min: number;
+  max: number;
+}
+
+/** What a `sprite` check requires of sprite `sprite` (0-7); keys left out are not looked at. */
+export interface SpriteCondition {
+  kind: 'sprite';
+  sprite: number;
+  on?: boolean;
+  /** The 9-bit X position, 0-511. */
+  x?: ValueSpan;
+  y?: ValueSpan;
+  colour?: number;
+  pointer?: number;
+  /** The address of its 63 bytes: pointer x 64 in the VIC-II's bank. */
+  data?: number;
+}
+
+/** Sprite `sprite` moved by `dx` (9-bit X) and `dy` since the end of the previous frame. */
+export interface SpriteMovesCondition {
+  kind: 'sprite-moves';
+  sprite: number;
+  dx: number;
+  dy: number;
+}
+
+/** `172`, `$ac`, or a range `32-328` / `$20-$148`. */
+function valueSpan(v: unknown, path: string, issues: Issues, max: number): ValueSpan | null {
+  if (typeof v === 'string' && /[0-9a-f]\s*[-–]/i.test(v)) {
+    const parts = v.split(/[-–]/).map((p) => parseNumber(p.trim()));
+    const [lo, hi] = parts;
+    if (parts.length !== 2 || lo == null || hi == null || lo > hi || hi > max) {
+      issues.add(
+        path,
+        `expected a number or a range going upwards, such as "32-328" (0-${max}), got ${describe(v)}`,
+      );
+      return null;
+    }
+    return { min: lo, max: hi };
+  }
+  const n = int(v, path, issues, 0, max);
+  return n === null ? null : { min: n, max: n };
+}
+
+function parseSprite(
+  v: Record<string, unknown>,
+  path: string,
+  issues: Issues,
+): SpriteCondition | null {
+  const before = issues.list.length;
+  const sprite = int(v.sprite, join(path, 'sprite'), issues, 0, 7);
+  if (SPRITE_KEYS.every((k) => v[k] === undefined)) {
+    issues.add(path, `a sprite check needs at least one of ${SPRITE_KEYS.join(', ')}`);
+  }
+  const out: SpriteCondition = { kind: 'sprite', sprite: sprite ?? 0 };
+  const set = <K extends keyof SpriteCondition>(key: K, value: SpriteCondition[K] | null) => {
+    if (value !== null) out[key] = value;
+  };
+  if (v.on !== undefined) set('on', bool(v.on, join(path, 'on'), issues));
+  if (v.x !== undefined) set('x', valueSpan(v.x, join(path, 'x'), issues, 511));
+  if (v.y !== undefined) set('y', valueSpan(v.y, join(path, 'y'), issues, 255));
+  if (v.colour !== undefined) set('colour', int(v.colour, join(path, 'colour'), issues, 0, 15));
+  if (v.pointer !== undefined) set('pointer', byte(v.pointer, join(path, 'pointer'), issues));
+  if (v.data !== undefined) {
+    const data = int(v.data, join(path, 'data'), issues, 0, 0xffc0);
+    if (data !== null && data % 64 !== 0) {
+      issues.add(
+        join(path, 'data'),
+        `sprite data starts at a multiple of 64; ${describe(v.data)} is not`,
+      );
+    }
+    set('data', data);
+  }
+  if (issues.list.length > before || sprite === null) return null;
+  return out;
+}
+
+function parseSpriteMoves(
+  v: Record<string, unknown>,
+  path: string,
+  issues: Issues,
+): SpriteMovesCondition | null {
+  const sprite = int(v.sprite, join(path, 'sprite'), issues, 0, 7);
+  const dx = int(v.dx, join(path, 'dx'), issues, -511, 511);
+  const dy = int(v.dy, join(path, 'dy'), issues, -255, 255);
+  if (sprite === null || dx === null || dy === null) return null;
+  return { kind: 'sprite-moves', sprite, dx, dy };
 }

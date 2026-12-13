@@ -305,6 +305,11 @@ there. For a moment there is no paddle at all, but nobody sees that: the program
 beam reaches line 250, the last line of the text rows (lesson 5.1), and is done long before the
 beam is back at row 23 in the next frame. The picture always shows a whole paddle.
 
+The **Raster** tab shows how long that takes. While the program runs, its frame budget says your
+code uses about 830 of 19 656 cycles, most of them in the ten `plot` calls, and the list says it
+ran on lines 250–263. Row 23 is lines 235 to 242, so the paddle is drawn again long before the beam
+gets there.
+
 ## Predict
 
 Read the program. `drawpad` is called twice per frame, once with spaces and once with blocks.
@@ -315,7 +320,10 @@ Press **Assemble & run**: the playfield appears, and the paddle slides from the 
 right wall in under a second and stops there.
 
 Put a breakpoint on `inc paddle` (line 19), press **Assemble & run** and type `$C000` into the
-address field above the memory view. Press ▶ a few times: `paddle` goes up by one per frame. Then
+address field above the memory view. Press ▶ a few times: `paddle` goes up by one per frame. Open
+the **Raster** tab: the white line across its map is the beam, a few lines below line 250, under
+the text rows, while the paddle is being redrawn. (While the C64 is paused, the rest of the map is
+the last whole frame.) Go back to **Memory**, then
 press **Step** twice, to `jsr drawpad` (line 21): the paddle is rubbed out and gone from row 23. Press
 **Over**: the five blocks are back, drawn by one call. Remove the breakpoint and press ▶.
 

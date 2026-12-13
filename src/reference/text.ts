@@ -342,6 +342,8 @@ export const LANDMARK_TEXT: Record<number, string> = {
   0xdc01: 'The keyboard: the keys of the line selected in $DC00, a bit at 0 while its key is held.',
   0xd000: 'The VIC-II register for sprite 0’s X position.',
   0xd015: 'The VIC-II register that switches sprites on, one bit per sprite.',
+  0xd027: 'Sprite 0’s colour, 0 to 15. Sprite n’s is at $D027 + n.',
+  0xd010: 'Bit 8 of each sprite’s X, one bit per sprite: set, the sprite’s X is 256 more.',
   0x07f8: 'The sprite pointers: the last 8 bytes of the 1 KB of screen RAM, one per sprite.',
   0x0314: 'The IRQ vector: the address the KERNAL’s interrupt jumps through.',
   0xd019: 'The VIC-II interrupt register.',

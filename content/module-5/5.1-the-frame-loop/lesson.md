@@ -262,6 +262,12 @@ A loop that calls `wait` once runs once per frame. The ball in this lesson moves
 pass, so it moves 50 columns a second. Without `wait` the loop runs as fast as the CPU can: the
 ball would cross the screen in a fraction of a frame, and you would only ever see it at the edge.
 
+The **Raster** tab under the C64 screen shows where in the frame the work happens. Open it while
+the program runs: its map is one frame, line 0 at the top, and almost all of it is the loop in
+`wait`, which the frame budget counts as _waiting_. The ball's work is a thin band just below line
+250: the list says "your code ran on lines 250–252" and "loop 1×", once per frame. The frame
+budget says your code uses fewer than 200 of 19 656 cycles.
+
 ### Keep the interrupt out
 
 Sixty times a second the KERNAL stops your program for a moment to read the keyboard and do a few
@@ -304,6 +310,12 @@ Empty the field and remove the breakpoint.
 Now turn `jsr wait` on line 14 into a comment: type a `;` between `loop:` and `jsr`, so that the
 line starts with `loop: ;jsr wait` (the label must stay). Press **Assemble & run**: the ball is at
 the right edge at once. Take the `;` away again.
+
+Last, the interrupt: turn `sei` (line 6) into a comment, `;sei`, open the **Raster** tab and press
+**Assemble & run**. The budget's legend now has a part called **KERNAL interrupt**, and the list
+names the line on which the interrupt came: watch it for a few seconds, and it is a different line
+each time the view updates. When it lands on line 250, `wait` misses the line. Take the `;` away
+again.
 
 ## Modify
 

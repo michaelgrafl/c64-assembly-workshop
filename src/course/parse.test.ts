@@ -113,7 +113,7 @@ describe('parseLesson', () => {
 
   it('rejects unknown check kinds and keys with a path', () => {
     expect(problems(FRONT.replace('kind: memory, range', 'kind: memroy, range'))).toEqual([
-      'exercises.make.checks[0].kind: expected one of assembles, memory, unchanged, register, flag, returns, cycles, uses, avoids, within, text, count, ink, change, got string "memroy" (did you mean "memory"?)',
+      'exercises.make.checks[0].kind: expected one of assembles, memory, unchanged, register, flag, returns, cycles, uses, avoids, within, text, count, ink, change, sprite, sprite-moves, got string "memroy" (did you mean "memory"?)',
       'exercises.make.hints[1].check: expected one of assembles, got string "border"',
     ]);
     expect(problems(FRONT.replace('range: $d020', 'rnage: $d020'))).toContain(

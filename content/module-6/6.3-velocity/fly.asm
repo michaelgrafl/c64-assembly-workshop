@@ -1,0 +1,89 @@
+; 6.3 Run: the ball flies up and to the right: each frame its velocity,
+; 2 pixels right and 1 up, is added to its X and Y.
+        * = $0810
+ballx   = $c010         ; the ball's X, its low 8 bits
+ballxh  = $c011         ; the ball's X, bit 8
+bally   = $c012         ; the ball's Y
+dx      = $c013         ; X velocity, pixels per frame: low byte
+dxh     = $c014         ; X velocity: high byte
+dy      = $c015         ; Y velocity, pixels per frame
+
+        sei             ; keep the KERNAL's interrupt out
+        jsr clear       ; an empty screen
+        lda #$80        ; the picture at $2000
+        sta $07f8
+        lda #1          ; white
+        sta $d027
+        lda #100
+        sta ballx
+        lda #0
+        sta ballxh      ; X 100
+        lda #220
+        sta bally       ; Y 220
+        lda #2
+        sta dx
+        lda #0
+        sta dxh         ; dx = +2
+        lda #$ff
+        sta dy          ; dy = -1
+        lda #%00000001
+        sta $d015       ; sprite 0 on
+
+loop:   jsr wait        ; once per frame
+        lda ballx       ; show the ball where it is
+        sta $d000
+        lda ballxh
+        sta $d010
+        lda bally
+        sta $d001
+        clc             ; X = X + dx, 16 bits
+        lda ballx
+        adc dx
+        sta ballx
+        lda ballxh
+        adc dxh
+        sta ballxh
+        clc             ; Y = Y + dy
+        lda bally
+        adc dy
+        sta bally
+        jmp loop
+
+; wait: wait until the beam reaches raster line 250
+; changes: A, the flags
+wait:   lda $d012       ; still on line 250 from the last pass?
+        cmp #250
+        beq wait        ; then let it go by
+wait2:  lda $d012       ; the beam's line (its low 8 bits)
+        cmp #250
+        bne wait2       ; not line 250 yet
+        rts
+
+        .include "plot.asm"
+
+        * = $2000       ; the ball's picture: pointer $80
+; sprite "ball", hires: 1 = sprite colour, 0 = transparent
+; 21 rows of 3 bytes and 1 byte to make 64. Its address must be a multiple of 64.
+ball:
+        .byte %00111100, %00000000, %00000000
+        .byte %01111110, %00000000, %00000000
+        .byte %11111111, %00000000, %00000000
+        .byte %11111111, %00000000, %00000000
+        .byte %11111111, %00000000, %00000000
+        .byte %11111111, %00000000, %00000000
+        .byte %01111110, %00000000, %00000000
+        .byte %00111100, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte %00000000, %00000000, %00000000
+        .byte 0           ; padding: 64th byte
