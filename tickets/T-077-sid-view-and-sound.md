@@ -1,7 +1,7 @@
 ---
 id: T-077
 title: Sound on, and a SID view
-status: review
+status: done
 depends: [T-079]
 decisions: []
 ---
@@ -124,3 +124,8 @@ The learner hears the SID and sees what their program wrote to it.
     - `npm run build`, `lint`, `typecheck`, `format:check`: pass.
     - `npm run test:browser`: passed, 441 checks ok.
     - `node scripts/walk-lessons.mjs`: 24 lessons, 0 notes.
+- 2026-12-13 (orchestrator): merged into `main`. Rebuilt `c64.wasm` with `tools/emulator/build.sh`:
+  byte-identical. Full check run on `main`: `npm test` 1589 passed in 77 files, none skipped;
+  lint, typecheck, format:check, build pass; browser smoke passed; 28 lessons walked, 0 notes.
+  (One run under load had a single timeout in `facts-module-5.test.ts`; it passes alone and in a
+  full rerun on a quiet machine.) The sound itself has not been listened to (T-138). Done.
