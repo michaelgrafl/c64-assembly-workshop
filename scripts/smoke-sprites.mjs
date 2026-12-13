@@ -5,8 +5,12 @@
 // 0 on, at X 300 (9th bit set) and Y 120, pointer $80 → $2000, its colour, and the drawn picture.
 // Multicolour: the pens name $D025, $D026 and the sprite's colour, and the live view shows the bit
 // pairs in those colours. Drawings survive a reload (they are saved with progress).
+// The character ROM (T-121): a program stores $FF bytes at $1000 and points sprite 0 there (bank
+// 0); the live view marks it "ROM" and shows the ROM's bytes, the same picture as the frame.
 //
 // `screenshotDir` saves docs/progress/T-074-{draw,multicolour,live,live-multicolour}.png.
+
+import { readFileSync } from 'node:fs';
 
 const LAYOUTS = [1440, 1280];
 
@@ -88,6 +92,7 @@ export async function spritesSmoke({ browser, url, check, screenshotDir }) {
     if (width === LAYOUTS[0]) {
       await hires(page, check, where, screenshotDir);
       await multicolour(page, check, where, screenshotDir);
+      await charRom(page, check, where);
     }
     check(
       errors.length === 0,
@@ -317,4 +322,105 @@ async function multicolour(page, check, where, screenshotDir) {
     `${where}: the live multicolour picture shows 01 in $D025, 10 in $D027, 11 in $D026`,
   );
   if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/T-074-live-multicolour.png` });
+}
+
+/** Sprite 0 at X 100, Y 150, yellow, hires, pointer $40 → $1000; the CPU stores $FF there. */
+const ROM_PROGRAM = `        * = $0810
+        lda #$ff
+        ldx #62
+fill    sta $1000,x     ; the RAM at $1000: the VIC-II reads the character ROM there
+        dex
+        bpl fill
+        lda #$40        ; pointer: $1000 / 64
+        sta $07f8
+        lda #100
+        sta $d000
+        lda #0
+        sta $d010
+        sta $d01c
+        sta $d021       ; black background
+        lda #150
+        sta $d001
+        lda #7          ; yellow
+        sta $d027
+        lda #1
+        sta $d015       ; sprite 0 on
+        rts
+`;
+
+/** Pixels as "x,y", moved so the top-left lit row and column are 0. */
+function normalised(points) {
+  const x0 = Math.min(...points.map((p) => p[0]));
+  const y0 = Math.min(...points.map((p) => p[1]));
+  return points.map(([x, y]) => `${x - x0},${y - y0}`).sort();
+}
+
+async function charRom(page, check, where) {
+  await view(page, 'Draw').click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.insertText(ROM_PROGRAM);
+  await page.getByRole('button', { name: /Assemble & run/ }).click();
+  await page.getByTestId('machine-summary').filter({ hasText: 'running' }).waitFor();
+  await view(page, 'In the C64').click();
+  const s0 = page.getByTestId('live-sprite-0');
+  await s0.filter({ hasText: '$40 → $1000' }).waitFor({ timeout: 20000 });
+  const rom = await page
+    .getByTestId('live-sprite-0-rom')
+    .isVisible()
+    .catch(() => false);
+  const title = await s0.locator('.livetext[title*="character ROM"]').count();
+  check(rom && title === 1, `${where}: data at $1000 in bank 0 is marked ROM, with why`);
+  const clipped = await s0
+    .locator('.livetext[title*="character ROM"]')
+    .evaluate((el) => el.scrollWidth - el.clientWidth);
+  check(clipped <= 0, `${where}: "$40 → $1000 ROM" fits its card (${clipped} px over)`);
+
+  // The ROM's first 63 bytes, hires: the picture the live view should show.
+  const chargen = readFileSync(new URL('../roms/chargen-901225-01.bin', import.meta.url));
+  const want = [];
+  for (let y = 0; y < 21; y++)
+    for (let x = 0; x < 24; x++)
+      if ((chargen[y * 3 + (x >> 3)] >> (7 - (x & 7))) & 1) want.push([x, y]);
+  const livePixels = () =>
+    s0.evaluate((el) => {
+      const pts = [];
+      for (const p of el.querySelectorAll('path[data-colour="7"]'))
+        for (const m of p.getAttribute('d').matchAll(/M(\d+) (\d+)/g)) pts.push([+m[1], +m[2]]);
+      return pts;
+    });
+  let live = await livePixels();
+  for (let i = 0; i < 50 && JSON.stringify(live) !== JSON.stringify(want); i++) {
+    await page.waitForTimeout(200);
+    live = await livePixels();
+  }
+  check(
+    JSON.stringify(live) === JSON.stringify(want),
+    `${where}: the live picture is the character ROM's bytes, not the $FF in RAM`,
+  );
+
+  // The frame: its yellow pixels form the same picture.
+  const fill = await s0.locator('path[data-colour="7"]').getAttribute('fill');
+  const frame = await page.evaluate(
+    (hex) =>
+      new Promise((resolve) => {
+        const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+        const off = globalThis.__c64.onFrame((f) => {
+          off();
+          const pts = [];
+          for (let i = 0; i < f.width * f.height; i++) {
+            const o = i * 4;
+            if (f.rgba[o] === rgb[0] && f.rgba[o + 1] === rgb[1] && f.rgba[o + 2] === rgb[2])
+              pts.push([i % f.width, Math.floor(i / f.width)]);
+          }
+          resolve(pts);
+        });
+      }),
+    fill,
+  );
+  check(
+    frame.length === want.length &&
+      JSON.stringify(normalised(frame)) === JSON.stringify(normalised(live)),
+    `${where}: the frame shows the same picture as the live view (${frame.length} yellow pixels, ${live.length} in the picture)`,
+  );
 }

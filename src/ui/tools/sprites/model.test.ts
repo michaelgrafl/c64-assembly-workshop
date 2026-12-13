@@ -24,6 +24,7 @@ import {
   parseSpriteBytes,
   pixelAt,
   pixelsAcross,
+  readSpriteMemory,
   shifted,
   spriteSource,
   videoMemory,
@@ -350,5 +351,90 @@ describe('the live view reads what the VIC-II uses', () => {
       false,
       false,
     ]);
+  });
+
+  /**
+   * What the live view shows (T-121): the registers as the CPU reads them (the worker's status),
+   * the pointers and the data through `readVic`, as the tool asks the worker for them.
+   */
+  async function liveVic() {
+    const vic = m.read(VIC_REGS.addr, VIC_REGS.length);
+    const cia = m.read(CIA2_PORTS.addr, CIA2_PORTS.length);
+    const mem = videoMemory(vic[0x18]!, cia[0]!, cia[2]!);
+    const read = await readSpriteMemory(mem, (a, l) => m.readVic(a, l));
+    const sprites = liveSprites(vic, read.pointers, mem);
+    return { mem, sprites, data: (n: number) => read.data.get(sprites[n]!.dataAddr!)! };
+  }
+
+  /** Where sprite 0 at X, Y lands in the frame: found from a picture with all four corners. */
+  function spriteOrigin(): { x0: number; y0: number } {
+    const fb = show(standardSetup(false), picture(false), false);
+    let x0 = Infinity;
+    let y0 = Infinity;
+    for (let i = 0; i < fb.length; i++) {
+      if (fb[i] !== COLOURS.sprite) continue;
+      x0 = Math.min(x0, i % SCREEN_WIDTH);
+      y0 = Math.min(y0, Math.floor(i / SCREEN_WIDTH));
+    }
+    return { x0, y0 };
+  }
+  const at = (fb: Uint8Array, o: { x0: number; y0: number }) =>
+    Array.from({ length: SPRITE_HEIGHT }, (_, y) =>
+      Array.from({ length: 24 }, (_, x) => fb[(o.y0 + y) * SCREEN_WIDTH + o.x0 + x]!),
+    );
+
+  it('data at $1000 in bank 0: the frame and the live picture show the character ROM', async () => {
+    const o = spriteOrigin();
+    const d = picture(false); // the program stores this at $1000 (RAM)
+    const fb = show(standardSetup(false, 0x40), d, false, '$1000');
+    const { sprites, data } = await liveVic();
+    expect(sprites[0]).toMatchObject({ enabled: true, pointer: 0x40, dataAddr: 0x1000 });
+    expect(sprites[0]!.charRom).toBe(true);
+    expect(Array.from(m.read(0x1000, 63))).toEqual(d); // the CPU sees the program's bytes
+    const rom = readFileSync(
+      fileURLToPath(new URL('../../../../roms/chargen-901225-01.bin', import.meta.url)),
+    );
+    expect(Array.from(data(0))).toEqual(Array.from(rom.subarray(0, 63))); // the live view: ROM
+    expect(at(fb, o)).toEqual(expected(data(0), false)); // and the frame shows the same
+    expect(at(fb, o)).not.toEqual(expected(d, false));
+  });
+
+  it('data at $E000 in bank 3: the frame and the live picture show the RAM under the KERNAL', async () => {
+    const o = spriteOrigin();
+    const d = picture(false);
+    const setup = [
+      // copy the picture from $2000 to $E000: a store there writes the RAM under the KERNAL
+      'ldx #62',
+      'copy: lda $2000,x',
+      'sta $e000,x',
+      'dex',
+      'bpl copy',
+      // a blank screen at $C400 (screen code 0 everywhere, its 8 bytes at $C000 zero)
+      'lda #0',
+      'ldx #0',
+      'clear: sta $c000,x',
+      'sta $c100,x',
+      'sta $c200,x',
+      'sta $c300,x',
+      'sta $c400,x',
+      'sta $c500,x',
+      'sta $c600,x',
+      'sta $c700,x',
+      'inx',
+      'bne clear',
+      'lda $dd00',
+      'and #%11111100', // bank 3: $C000-$FFFF
+      'sta $dd00',
+      'lda #%00010000', // screen at +$0400, characters at +$0000
+      'sta $d018',
+      ...standardSetup(false, 0x80, 0xc400), // $C000 + $80 x 64 = $E000
+    ];
+    const fb = show(setup, d, false);
+    const { mem, sprites, data } = await liveVic();
+    expect(mem).toEqual({ bank: 0xc000, screen: 0xc400, pointers: 0xc7f8 });
+    expect(sprites[0]).toMatchObject({ enabled: true, dataAddr: 0xe000, charRom: false });
+    expect(Array.from(m.read(0xe000, 63))).not.toEqual(d); // the CPU reads the KERNAL there
+    expect(Array.from(data(0))).toEqual(d); // the live view: the RAM, as the VIC-II reads it
+    expect(at(fb, o)).toEqual(expected(d, false));
   });
 });

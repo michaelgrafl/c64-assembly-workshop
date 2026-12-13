@@ -7,6 +7,10 @@
 // paused (Assemble & step), paused with the longest pill the machine shows ("CPU jammed at $xxxx
 // (reset to recover)"), and an assembly error while paused. The header is as high paused as running,
 // so the code does not jump when the pill comes and goes while stepping.
+//
+// The gutters (T-064): the paused note is at least NOTE_MIN px wide at every layout. In an editor
+// under 480 px the listing gutter shows the address only, with the bytes in its title; at 480 px
+// and wider it shows the bytes, and the gutters are as wide as before T-064.
 
 /** Viewports and stored pane widths; a huge course pane is clamped to the narrowest editor. */
 const LAYOUTS = [
@@ -78,6 +82,7 @@ export async function headerSmoke({ browser, url, check, screenshotDir }) {
       `${where}: the header is as high paused as running (${paused}, ${running} px)`,
     );
     await notesFit(page, check, `${where}, paused`);
+    await guttersFit(page, check, `${where}, paused`, width);
     await shot('paused');
 
     // An assembly error while paused: the debugger bar under the header says the code changed.
@@ -143,6 +148,40 @@ export async function headerFits(page, check, what) {
   check(
     r.bad.length === 0,
     `${what}: header controls fit (${r.names.join(' | ')})${r.bad.length ? ': ' + r.bad.join('; ') : ''}`,
+  );
+}
+
+/** The narrowest paused note T-064 allows (88 px at a 320 px editor before it, 179 after). */
+const NOTE_MIN = 160;
+/** The gutters' width before T-064, which an editor of 480 px or more keeps. */
+const WIDE_GUTTERS = 195;
+
+/**
+ * The paused note is readable (NOTE_MIN), and the listing gutter shows the bytes where there is
+ * room and keeps them in its title where there is not.
+ */
+async function guttersFit(page, check, what, editorWidth) {
+  const r = await page.evaluate(() => {
+    const pane = globalThis.document.querySelector('section.pane[aria-label="Editor"]');
+    const note = pane.querySelector('[data-testid="paused-note"]');
+    const line = pane.querySelector('.cm-listing-gutter .cm-paused-gutter > span');
+    const bytes = line?.querySelector('.cm-bytes');
+    return {
+      note: note ? Math.round(note.getBoundingClientRect().width) : 0,
+      gutters: pane.querySelector('.cm-gutters').offsetWidth,
+      title: line?.title ?? null,
+      shown: bytes ? bytes.getBoundingClientRect().width > 0 : null,
+      text: line?.textContent ?? null,
+    };
+  });
+  check(r.note >= NOTE_MIN, `${what}: the paused note is ${r.note} px wide (at least ${NOTE_MIN})`);
+  const wide = editorWidth >= 480;
+  check(
+    r.title === '$0810: A2 00' &&
+      r.text === '0810  A2 00' &&
+      r.shown === wide &&
+      (!wide || r.gutters === WIDE_GUTTERS),
+    `${what}: the listing ${wide ? 'shows the bytes' : 'shows the address, the bytes in its title'} (gutters ${r.gutters} px, title "${r.title}")`,
   );
 }
 

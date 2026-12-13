@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyProgress } from '../../../course';
+import type { MachineClient } from '../../../runtime/client';
 import type { MachineStatus, MemoryRange } from '../../../runtime/protocol';
 import { progressStore } from '../../course/progressStore';
 import { registerInserter } from '../../editor/insert';
@@ -189,38 +190,75 @@ describe('the sprites in the C64', () => {
     } as unknown as MachineStatus;
   }
 
-  it('asks for the registers, then the pointers, then the data, and shows each sprite', () => {
+  it('watches the registers, reads the pointers and data with readVic, and shows each sprite', async () => {
     const mem = new Map<number, number>();
     const poke = (a: number, ...v: number[]) => v.forEach((b, i) => mem.set(a + i, b));
     poke(0xd000, 44, 148); // sprite 0 at X 44 (+256), Y 148
     poke(0xd010, 0x01);
-    poke(0xd015, 0x03); // sprites 0 and 1 on
+    poke(0xd015, 0x07); // sprites 0, 1 and 2 on
     poke(0xd018, 0x15);
     poke(0xd01c, 0x02); // sprite 1 multicolour
     poke(0xd021, 6);
     poke(0xd025, 2, 7);
-    poke(0xd027, 1, 5);
+    poke(0xd027, 1, 5, 1);
     poke(0xdd00, 0x97, 0, 0x3f); // bank 0
-    poke(0x07f8, 0x80, 0x81);
-    poke(0x2000, 0xff); // top left 8 pixels of sprite 0
-    poke(0x2040, 0b01101100); // sprite 1: pairs 01 10 11 00
+    // What the VIC-II sees (readVic): the pointers and the data, and the character ROM at $1000
+    const vicMem = new Map<number, number>();
+    const vpoke = (a: number, ...v: number[]) => v.forEach((b, i) => vicMem.set(a + i, b));
+    vpoke(0x07f8, 0x80, 0x81, 0x40);
+    vpoke(0x2000, 0xff); // top left 8 pixels of sprite 0
+    vpoke(0x2040, 0b01101100); // sprite 1: pairs 01 10 11 00
+    vpoke(0x1000, 0x3c); // sprite 2 at $1000: the ROM's byte, not the CPU's
+    poke(0x1000, 0xff); // the CPU's view there (never shown)
+
+    const calls: { op: string; addr: number; length: number }[] = [];
+    const client = {
+      call: vi.fn((cmd: { op: string; addr: number; length: number }) => {
+        calls.push(cmd);
+        return Promise.resolve(
+          Uint8Array.from({ length: cmd.length }, (_, i) => vicMem.get(cmd.addr + i) ?? 0),
+        );
+      }),
+    } as unknown as MachineClient;
 
     let ranges: readonly MemoryRange[] = [];
     const onRanges = (r: readonly MemoryRange[]) => {
       ranges = r;
     };
-    const view = renderTool(null, onRanges);
+    const view = render(<ToolTabs {...props} client={client} onRanges={onRanges} />);
     expect(ranges).toEqual([]); // drawing needs no memory
     fireEvent.click(screen.getByRole('button', { name: 'In the C64' }));
     expect(ranges).toEqual([VIC_REGS, CIA2_PORTS]);
-    const update = () =>
-      view.rerender(<ToolTabs {...props} status={statusWith(ranges, mem)} onRanges={onRanges} />);
-    act(update);
-    expect(ranges).toContainEqual({ addr: 0x07f8, length: 8 });
-    act(update);
-    expect(ranges).toContainEqual({ addr: 0x2000, length: 64 });
-    expect(ranges).toContainEqual({ addr: 0x2040, length: 64 });
-    act(update);
+    expect(calls).toEqual([]);
+    await act(async () => {
+      view.rerender(
+        <ToolTabs
+          {...props}
+          client={client}
+          status={statusWith(ranges, mem)}
+          onRanges={onRanges}
+        />,
+      );
+    });
+    // only the registers are watched; the rest is read as the VIC-II sees it
+    expect(ranges).toEqual([VIC_REGS, CIA2_PORTS]);
+    expect(calls).toEqual([
+      { op: 'readVic', addr: 0x07f8, length: 8 },
+      { op: 'readVic', addr: 0x2000, length: 63 },
+      { op: 'readVic', addr: 0x2040, length: 63 },
+      { op: 'readVic', addr: 0x1000, length: 63 },
+      { op: 'readVic', addr: 0x0000, length: 63 }, // pointer 0 of the sprites that are off
+    ]);
+
+    const s2 = screen.getByTestId('live-sprite-2');
+    expect(s2.textContent).toContain('$40 → $1000');
+    expect(screen.getByTestId('live-sprite-2-rom').textContent).toBe(' ROM');
+    expect(s2.querySelector('.livetext[title*="character ROM"]')).toBeTruthy();
+    // the ROM's %00111100, not the CPU's $FF
+    expect(s2.querySelector('path[data-colour="1"]')!.getAttribute('d')).toBe(
+      'M2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1z',
+    );
+    expect(screen.queryByTestId('live-sprite-0-rom')).toBeNull();
 
     const s0 = screen.getByTestId('live-sprite-0');
     expect(s0.textContent).toContain('#0 on');
@@ -234,7 +272,7 @@ describe('the sprites in the C64', () => {
       '5', // 10: $D028, sprite 1's colour
       '7', // 11: $D026
     ]);
-    expect(screen.getByTestId('live-sprite-2').textContent).toContain('#2 off');
+    expect(screen.getByTestId('live-sprite-3').textContent).toContain('#3 off');
 
     // a copy of sprite 1 to edit
     fireEvent.click(screen.getByRole('button', { name: 'Edit a copy of sprite 1' }));

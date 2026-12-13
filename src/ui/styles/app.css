@@ -1402,6 +1402,24 @@ textarea.copy-text {
   color: var(--ed-gutter);
   white-space: pre;
 }
+/* A narrow editor (T-064): the gutters took 195 px of 320-374. Under 480 px the listing shows the
+   address only (the bytes stay in its title, and come back when the editor is wider), and the
+   gutters' padding is tighter. At 480 px and wider nothing changes. */
+@container (max-width: 479px) {
+  .ed .cm-listing-gutter .cm-bytes {
+    display: none;
+  }
+  .ed .cm-editor .cm-listing-gutter .cm-gutterElement {
+    padding-right: 8px;
+  }
+  .ed .cm-editor .cm-lineNumbers .cm-gutterElement {
+    min-width: 28px;
+    padding-right: 8px;
+  }
+  .ed .cm-editor .cm-cycles-gutter .cm-gutterElement {
+    padding-right: 6px;
+  }
+}
 .tabs .pill.paused {
   color: var(--warn);
   border-color: var(--warn);

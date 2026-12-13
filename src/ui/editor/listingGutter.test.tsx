@@ -72,6 +72,31 @@ describe('CodeEditor gutter', () => {
     expect(cells).toEqual([...listing.values()]);
   });
 
+  it('puts the bytes in a span of their own and in the title, for a narrow editor (T-064)', async () => {
+    const listing = new Map([
+      [1, 'C000'],
+      [2, '0814  9D 00 04'],
+    ]);
+    const { container } = render(
+      <CodeEditor {...props} file="main.asm" text={'table:\n sta $0400,x\n'} listing={listing} />,
+    );
+    await waitFor(() => expect(container.querySelector('.cm-bytes')).not.toBeNull());
+    const marks = [...container.querySelectorAll<HTMLElement>('.cm-listing-gutter span[title]')];
+    const shown = marks.filter(
+      (m) => m.closest<HTMLElement>('.cm-gutterElement')!.style.visibility !== 'hidden',
+    );
+    expect(
+      shown.map((m) => [
+        m.title,
+        m.querySelector('.cm-addr')?.textContent,
+        m.querySelector('.cm-bytes')?.textContent ?? null,
+      ]),
+    ).toEqual([
+      ['$C000', 'C000', null],
+      ['$0814: 9D 00 04', '0814', '  9D 00 04'],
+    ]);
+  });
+
   it('underlines errors from the assembler', async () => {
     const src = '* = $c000\n lda #$100\n';
     const r = assemble({ 'main.asm': src }, 'main.asm');
