@@ -323,6 +323,13 @@ machine state it shows is from the first failing run when the exercise has no ru
 under Node, see "How a program is run") plus about 1 ms per frame sampled for timed checks. Keep
 runs short: three runs of 40 frames cost about as much as a 120-frame run.
 
+**Bytes set by the test (T-088, ADR-0025).** An input entry may store bytes into memory instead of, or as
+well as, holding something: `- { frames: 10, set: { $c012: 200, $c015: 2 } }` stores 200 to
+`$C012` and 2 to `$C015` once, at the start of frame 10 (where a hold of frame 10 would begin).
+The frame is one number, not a span. A project's tests use it to put the ball somewhere or to set
+a counter, so that a milestone can be judged in a few frames; the addresses are the ones the
+brief's memory map names, and the run's title says what is set. Lessons do not need it.
+
 ## Sprite checks
 
 For lessons with sprites (module 6 on). Ticket: T-083. Tests: `src/checks/sprites.test.ts`; the

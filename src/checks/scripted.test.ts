@@ -208,6 +208,83 @@ describe('scripted input', () => {
   });
 });
 
+describe('bytes set by the test (T-088)', () => {
+  // Counts $C000 up once per frame; $C001 is left alone.
+  const COUNT = `
+        * = $0810
+        sei
+        lda #0
+        sta $c000
+loop    lda $d012
+        cmp #250
+        bne loop
+same    cmp $d012
+        beq same
+        inc $c000
+        jmp loop
+`;
+  const mem = (id: string, range: string, equals: unknown, when: object) => ({
+    id,
+    title: id,
+    kind: 'memory',
+    range,
+    equals,
+    ...when,
+  });
+
+  it('stores them once, at the start of the frame, and the program goes on from there', () => {
+    const runs = [
+      {
+        id: 'set',
+        title: 'set',
+        input: [{ frames: 10, set: { $c000: 100, $c001: '$aa' } }],
+        checks: [
+          mem('before', '$c001', 0, { after: 9 }),
+          mem('stored', '$c001', '$aa', { every: '10-30' }),
+          {
+            id: 'counts',
+            title: 'counts',
+            kind: 'change',
+            address: '$c000',
+            amount: 1,
+            every: '12-30',
+          },
+          mem('from-100', '$c000', 120, { by: '29-30' }),
+        ],
+      },
+      { id: 'plain', title: 'plain', checks: [mem('not-set', '$c001', 0, { after: 30 })] },
+    ];
+    expect(status(check(COUNT, [], runs))).toEqual({
+      assembles: 'pass',
+      before: 'pass',
+      stored: 'pass',
+      counts: 'pass',
+      'from-100': 'pass',
+      'not-set': 'pass',
+    });
+  });
+
+  it('rejects what it cannot store', () => {
+    const run = (input: unknown) => ({
+      id: 'r',
+      title: 'r',
+      input: [input],
+      checks: [mem('c', '$c000', 0, {})],
+    });
+    const issues = (input: unknown) => parse([], [run(input)]).issues;
+    expect(issues({ frames: '5-9', set: { $c000: 1 } })).toEqual([
+      'runs[0].input[0].frames: an entry with set names one frame, such as 10',
+    ]);
+    expect(issues({ frames: 5, set: { $c000: 256 } })).toEqual([
+      'runs[0].input[0].set.$c000: 256 is out of range (0 to 255)',
+    ]);
+    expect(issues({ frames: 5, set: {} })[0]).toContain('expected addresses and bytes');
+    expect(issues({ frames: 5 })).toEqual([
+      'runs[0].input[0]: says what is held: joy1, joy2 or keys (or what is set)',
+    ]);
+  });
+});
+
 describe('checks at a frame', () => {
   it('a frame is one pass of a raster-line loop: 19 656 cycles, 312 lines of 63', () => {
     const report = check(FRAME_COUNTER, [
@@ -299,7 +376,7 @@ describe('the format', () => {
       'checks[4].every: expected frames such as 15 or "5-15", got string "5-"',
       'runs[0].input[0].joy2: expected one of up, down, left, right, fire, none, got string "lfet" (did you mean "left"?)',
       'runs[0].input[1].keys[0]: expected a C64 key such as space, a, return or f1, got string "spcae" (did you mean "space"?)',
-      'runs[0].input[2]: says what is held: joy1, joy2 or keys',
+      'runs[0].input[2]: says what is held: joy1, joy2 or keys (or what is set)',
       "runs[0].checks[0].kind: a scripted run has no assembles check (the exercise's checks have one)",
       'runs[1].id: "r" is used by another run',
       'runs[1].checks[0].id: "g2" is used by another check',
