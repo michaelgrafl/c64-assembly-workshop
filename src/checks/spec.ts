@@ -613,6 +613,11 @@ export interface InputHold {
   joy1: number;
   joy2: number;
   keys: C64Key[];
+  /**
+   * T-088: bytes the test stores into memory at the start of frame `from` (once), as if the
+   * program had: a project's tests put the ball somewhere or set a counter this way.
+   */
+  set?: { address: number; value: number }[];
 }
 
 /** One run of an exercise's program with scripted input, and the checks judged on it. */
@@ -666,11 +671,35 @@ function parseKeys(v: unknown, path: string, issues: Issues): C64Key[] | null {
   return keys.length === raw.length ? keys : null;
 }
 
+/** `{ $c012: 200, $c015: 2 }`: one byte per address. */
+function parseSet(
+  v: unknown,
+  path: string,
+  issues: Issues,
+): { address: number; value: number }[] | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).length === 0) {
+    issues.add(path, `expected addresses and bytes such as { $c012: 200 }, got ${describe(v)}`);
+    return null;
+  }
+  const out: { address: number; value: number }[] = [];
+  let ok = true;
+  for (const [key, raw] of Object.entries(v)) {
+    const address = int(parseNumber(key) ?? key, join(path, key), issues, 0, 0xffff);
+    const value = int(raw, join(path, key), issues, 0, 0xff);
+    if (address === null || value === null) ok = false;
+    else out.push({ address, value });
+  }
+  return ok ? out : null;
+}
+
 function parseInput(v: unknown, frames: number, path: string, issues: Issues): InputHold[] {
   const holds: InputHold[] = [];
   (list(v, path, issues) ?? []).forEach((h, i) => {
     const p = join(path, i);
-    const r = record(h, p, issues, { required: ['frames'], optional: ['joy1', 'joy2', 'keys'] });
+    const r = record(h, p, issues, {
+      required: ['frames'],
+      optional: ['joy1', 'joy2', 'keys', 'set'],
+    });
     if (!r) return;
     const before = issues.list.length;
     const span = parseFrameSpan(r.frames, join(p, 'frames'), issues, true);
@@ -680,11 +709,27 @@ function parseInput(v: unknown, frames: number, path: string, issues: Issues): I
     const joy1 = r.joy1 === undefined ? 0 : parseJoystick(r.joy1, join(p, 'joy1'), issues);
     const joy2 = r.joy2 === undefined ? 0 : parseJoystick(r.joy2, join(p, 'joy2'), issues);
     const keys = r.keys === undefined ? [] : parseKeys(r.keys, join(p, 'keys'), issues);
-    if (r.joy1 === undefined && r.joy2 === undefined && r.keys === undefined) {
-      issues.add(p, 'says what is held: joy1, joy2 or keys');
+    const set = r.set === undefined ? undefined : parseSet(r.set, join(p, 'set'), issues);
+    if (
+      r.joy1 === undefined &&
+      r.joy2 === undefined &&
+      r.keys === undefined &&
+      r.set === undefined
+    ) {
+      issues.add(p, 'says what is held: joy1, joy2 or keys (or what is set)');
+    }
+    if (set && span && span.to !== span.from) {
+      issues.add(join(p, 'frames'), 'an entry with set names one frame, such as 10');
     }
     if (issues.list.length > before || !span || joy1 === null || joy2 === null || !keys) return;
-    holds.push({ from: span.from, to: Math.min(span.to ?? frames, frames), joy1, joy2, keys });
+    holds.push({
+      from: span.from,
+      to: Math.min(span.to ?? frames, frames),
+      joy1,
+      joy2,
+      keys,
+      ...(set ? { set } : {}),
+    });
   });
   return holds;
 }

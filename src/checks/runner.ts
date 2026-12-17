@@ -211,6 +211,8 @@ class ScriptedInput {
   private joy1 = 0;
   private joy2 = 0;
   private keys = new Set<C64Key>();
+  /** T-088: the holds whose `set` bytes were stored. */
+  private stored = new Set<InputHold>();
 
   constructor(
     private readonly m: Machine,
@@ -235,6 +237,11 @@ class ScriptedInput {
     while (this.index < this.changes.length && this.changes[this.index]! <= boundary) this.index++;
     if (this.holds.length === 0) return;
     const frame = boundary + 1;
+    for (const h of this.holds) {
+      if (!h.set || h.from > frame || this.stored.has(h)) continue;
+      this.stored.add(h);
+      for (const s of h.set) this.m.write(s.address, Uint8Array.of(s.value));
+    }
     let joy1 = 0;
     let joy2 = 0;
     const keys = new Set<C64Key>();

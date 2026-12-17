@@ -1,7 +1,7 @@
 ---
 id: T-088
 title: Capstone: Breakout
-status: todo
+status: in-progress
 depends: [T-087, T-073, T-072]
 decisions: [ADR-0003]
 ---
