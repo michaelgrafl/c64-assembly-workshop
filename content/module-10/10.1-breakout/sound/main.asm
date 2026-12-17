@@ -36,6 +36,8 @@ start:  sei             ; no interrupts while everything is set up
         sta $07f8
         lda #1          ; white
         sta $d027
+        lda #%00010000
+        sta fireold     ; the fire button is not held yet
         jsr newgame
 
         lda #$7f
@@ -164,8 +166,6 @@ newgame:
         jsr drawpad
         lda #0
         sta state       ; the ball waits on the paddle
-        lda #%00010000
-        sta fireold     ; the fire button: not held
         jsr onpaddle
         jsr showball
         lda #%00000001

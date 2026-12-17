@@ -44,14 +44,13 @@ afterEach(() => {
 });
 
 describe('course map', () => {
-  it('shows every planned module, the unwritten ones marked', () => {
+  it('shows every planned module, all of them written', () => {
     window.location.hash = '#/map';
     render(<App />);
     const cards = document.querySelectorAll('[data-module]');
     expect(cards).toHaveLength(12);
-    const unwritten = [...cards].filter((c) => c.getAttribute('data-status') === 'unwritten');
-    expect(unwritten.map((c) => c.getAttribute('data-module'))).toEqual(['10']);
-    expect(within(unwritten[0] as HTMLElement).getByText('not yet written')).toBeTruthy();
+    expect([...cards].filter((c) => c.getAttribute('data-status') === 'unwritten')).toEqual([]);
+    expect(screen.queryByText('not yet written')).toBeNull();
     expect(screen.getByText(/Complete a lesson/)).toBeTruthy();
   });
 

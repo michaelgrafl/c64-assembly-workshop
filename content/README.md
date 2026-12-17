@@ -7,11 +7,11 @@ programs. The format is documented in `docs/lesson-format.md`.
 `npm test` runs every reference solution in the emulator against its own checks, checks that every
 Modify and Make starter fails, and measures every prediction's answer on the machine (ADR-0003).
 `src/course/facts-modules-0-2.test.ts` and `src/course/facts-module-3.test.ts` to
-`src/course/facts-module-9.test.ts` check the C64 facts
+`src/course/facts-module-10.test.ts` check the C64 facts
 the lesson text states (screen-code glyphs, the colours after boot, flag behaviour, decimal mode)
 against the emulator and its ROMs.
 
-## Outline: modules 0 to 9
+## Outline: modules 0 to 10
 
 Each lesson may use only what it or an earlier lesson introduces. "New" lists what a lesson
 introduces; everything else it uses comes from an earlier row.
@@ -62,6 +62,7 @@ introduces; everything else it uses comes from an earlier row.
 | 9.1    | One voice                       | the SID at `$D400`–`$D418`, three voices of 7 registers; the frequency value (Hz × 17.03 on PAL), a note table; the control register `$D404`: waveform bits 4–7 and the gate; the pulse width; the volume in `$D418`; the registers cannot be read; the SID tab; the app's Sound switch                                                                   | Run, Modify, Make                                        |
 | 9.2    | The envelope                    | attack, decay, sustain, release in `$D405` and `$D406`; times and the sustain level (S × 17); the envelope starts when the gate goes from 0 to 1, so the gate has to go off                                                                                                                                                                               | Run, Modify, Make: debugging (the gate left on)          |
 | 9.3    | Sound effects                   | a driver: `sfx` starts, `sfxtick` once per frame ends; effects as tables (`efreq`, `ewave`, `etime`, `estep`); one voice, the newest sound wins; a slide with a copy of the frequency byte; subroutines that report in the carry flag                                                                                                                     | Run, Modify, Make: **project**, bounce and break sounds  |
+| 10.1   | Breakout                        | nothing new: the capstone, a project of seven milestones without starter code (frame loop on a raster interrupt, paddle, ball, bricks, score and lives, sound, title and levels); the cell ahead of the ball                                                                                                                                              | **Project** (ADR-0021)                                   |
 
 Every lesson has a review bank (`review:` in the front matter) of questions on its opcodes, flags
 and addresses, for the review queue (T-009). The instructions and memory landmarks in "New" are
@@ -264,6 +265,24 @@ its `lesson.md` is the spec; `facts-pong.test.ts` measures what it states.
   the emulator's samples and registers, but whether they sound good is for a human to say.
 - **In the browser:** `node scripts/try-module-9.mjs` (after `npm run build`) tries the Run steps
   in Chromium, including the Sound switch.
+
+## Breakout (lesson 10.1, T-088)
+
+- **The learner starts from an empty `main.asm`.** The brief fixes what the tests read: the
+  screen, the codes of bricks and paddle, and the bytes in its memory map.
+- **The tests place the ball** with `set` in a run's input (ADR-0025), so a milestone is judged
+  in a few frames. An early milestone's tests also hold for the later programs: the title is text
+  shown while the first ball waits, not a state of its own, and the speed changes from level 2.
+- **Different from module 8:** the game tests the cell the ball is about to enter (over it flying
+  up, under it flying down), so it does not sink into a brick; the paddle's five cells set `dx`
+  (−3, −2, unchanged, +2, +3); there is no bottom wall; the side walls turn the ball only when it
+  flies towards them, because the paddle can send it back to a wall it still touches and it would
+  then stay there. A hit from the side still turns `dy`: a rule of the game, said in the brief.
+- **The reference solutions:** the seven directories share their code, so a fix usually has to go
+  into several of them.
+- **Played:** by a bot for 33 000 frames (eleven walls cleared, no missed frame, `left` always the
+  number of bricks on the screen); by `scripts/play-breakout.mjs` in the lesson walk; and the
+  exported file in VICE 3.9 (x64sc), from the title to GAME OVER.
 
 ## What the emulator does not do (T-012, ADR-0008)
 

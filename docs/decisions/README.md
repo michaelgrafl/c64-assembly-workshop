@@ -47,3 +47,4 @@ Rules:
 | 0018 | Exercises have scripted runs with joystick and key input, and state checks can be judged at a frame | accepted |
 | 0019 | An exercise is a set of files; the learner's other files are an additive field of progress version 1 | accepted |
 | 0021 | A project is a lesson with a brief and milestones; one set of files, tests per milestone | accepted |
+| 0025 | A scripted run can set bytes of memory at a frame | accepted |

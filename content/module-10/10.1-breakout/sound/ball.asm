@@ -27,22 +27,27 @@ moveball:
         sta bally
         rts
 
-; bouncex: turn round at the side walls, X 32 and X 328
+; bouncex: turn round at the side walls, X 32 and X 328, but only when
+; the ball flies towards the wall: the paddle can send it back to a wall
+; it still touches, and turning it in every frame would keep it there
 ; out:     carry set = the ball hit a wall, carry clear = it did not
 ; changes: A, the flags
 bouncex:
+        lda dxh
+        cmp #$80
+        bcs bxleft      ; dx is negative: the ball flies left
         lda ballxh
-        bne right       ; X 256 or more: test the right wall
+        beq bxno        ; X 255 or less: far from the right wall
         lda ballx
-        cmp #33
-        bcc turnx       ; X 32 or less: the left wall
-        clc             ; no wall
-        rts
-right:  lda ballx
         cmp #72         ; 256 + 72 = 328
         bcs turnx       ; X 328 or more: the right wall
-        clc             ; no wall
+bxno:   clc             ; no wall
         rts
+bxleft: lda ballxh
+        bne bxno        ; X 256 or more: far from the left wall
+        lda ballx
+        cmp #33
+        bcs bxno        ; X 33 or more: not there yet
 turnx:  sec             ; dx = 0 - dx, 16 bits
         lda #0
         sbc dx

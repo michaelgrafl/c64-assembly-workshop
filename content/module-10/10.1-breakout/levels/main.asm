@@ -19,7 +19,7 @@ state   = $c030         ; 0 = the ball waits on the paddle,
 lives   = $c032         ; balls left
 score   = $c033         ; 3 bytes, two decimal digits in each,
                         ; the lowest two first
-level   = $c036         ; the level, from 1
+level   = $c036         ; the level, from 1, two decimal digits
 fireold = $c037         ; the fire button a frame ago
 jump    = $c040         ; 2 bytes: the address of the state's code
 sfxtime = $c050         ; frames until the effect ends; 0: none plays
@@ -37,6 +37,8 @@ start:  sei             ; no interrupts while everything is set up
         sta $07f8
         lda #1          ; white
         sta $d027
+        lda #%00010000
+        sta fireold     ; the fire button is not held yet
         jsr newgame
 
         lda #$7f
@@ -171,8 +173,6 @@ newgame:
         jsr drawpad
         lda #0
         sta state       ; the ball waits on the paddle
-        lda #%00010000
-        sta fireold     ; the fire button: not held
         jsr onpaddle
         jsr showball
         lda #%00000001

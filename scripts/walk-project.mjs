@@ -8,10 +8,11 @@
 // in the Brief and Hints tabs as the walk does for lesson steps, and screenshots the course pane
 // after each milestone.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { playBreakout } from './play-breakout.mjs';
 import { playPong } from './play-pong.mjs';
 
 /** Projects the walk also plays after the last milestone: lesson id to player (T-084). */
-const PLAYS = { 6.5: playPong };
+const PLAYS = { 6.5: playPong, 10.1: playBreakout };
 
 /** The files of a milestone's solution directory, by the learner's names (subdirectories too). */
 function solutionFiles(dir, prefix = '') {
@@ -144,7 +145,7 @@ export async function walkProject({ page, l, open, out, note, shots = out, fixtu
   // T-084: play the finished game for a whole match.
   const play = PLAYS[l.id];
   if (play && !fixtures) {
-    const r = await play({ page, id: l.id, shots, note });
+    const r = await play({ page, id: l.id, shots, out, note });
     console.log(`  ${l.id}: played a whole match: ${JSON.stringify(r)}`);
   }
 }

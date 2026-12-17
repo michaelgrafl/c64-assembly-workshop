@@ -95,7 +95,12 @@ smash:  lda col
 ; put the ball back on the paddle.
 ; changes: A, X, Y, the flags, $02, bnum, bcol, brow
 nextlevel:
-        inc level
+        sed             ; decimal: level 10 is $10
+        clc
+        lda level
+        adc #1
+        sta level
+        cld
         jsr wall
         jsr showlevel
         lda #0
