@@ -166,7 +166,7 @@ exercises:
 quiz:
   recall:
     - id: data
-      question: Which directive puts single bytes into a program, as in lesson 2.5?
+      question: What do you write in front of single bytes to put them into a program, as in lesson 2.5?
       answer: .byte
     - id: lda-y
       question: >-

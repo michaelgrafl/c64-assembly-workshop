@@ -156,6 +156,9 @@ column `paddle` to `paddle` + 4, moved one column per frame by joystick 2.
   range and `every` for "stays inside", and `sprite` with `by` for "reaches the wall". Leave a
   frame of slack around each bounce (the frame of the turn moves by the old velocity).
 
+- **In the browser:** `node scripts/try-module-6.mjs` (after `npm run build`) tries the Run steps
+  of 6.1 to 6.4 in Chromium, and 6.1's Modify (draw the ball, Insert at cursor).
+
 ### Pong (lesson 6.5, T-084)
 
 The milestone between modules 6 and 7 is a project (ADR-0021): `content/module-6/6.5-pong/`, on

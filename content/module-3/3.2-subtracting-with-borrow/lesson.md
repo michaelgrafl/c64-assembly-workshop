@@ -101,8 +101,8 @@ exercises:
           went round: is the branch `bcs`, and does it come after the `sbc`?
       - check: returns
         text: >-
-          A loop that never ends is usually a branch that is always taken. `bcs` goes round only
-          while `sbc` did not borrow, so `sec` must come right before every `sbc`.
+          A loop that never ends starts from 100 again in every pass. The loop label belongs after
+          `lda #100`, on the `sta $c000`, so that A keeps what is left from one pass to the next.
 
 quiz:
   recall:

@@ -229,7 +229,8 @@ Read the program. The ball starts at X 100, Y 220 with `dx` = 2 and `dy` = −1.
 ## Run
 
 Press **Assemble & run**: the ball flies up and to the right until it is gone behind the right
-border.
+border. Nothing stops it there: X and Y go on counting and wrap round, so two seconds later it
+comes back at the bottom left.
 
 Put a breakpoint on `sta bally` in the loop (line 49) and press **Assemble & run**. Type `$C010`
 into the address field above the memory view: `$C010` to `$C015` are `ballx`, `ballxh`, `bally`,

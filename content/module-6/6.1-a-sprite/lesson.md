@@ -75,12 +75,19 @@ exercises:
         range: $2000
         mask: $80
         equals: 0
+      - id: across
+        title: Row 3 of the ball reaches from column 0 to column 7
+        kind: memory
+        range: $2009
+        mask: $81
+        equals: $81
       - id: drawn
-        title: The ball is in the top 8 rows
+        title: The ball fills rows 0 to 7 and no column past 7
         kind: count
         range: $2000-$2017
         values: $01-$ff
-        min: 6
+        min: 8
+        max: 8
       - id: below
         title: Rows 8 to 20 are empty
         kind: count
@@ -96,6 +103,14 @@ exercises:
         text: >-
           A ball 8 pixels across leaves its four corners empty: in the top row only the middle four
           pixels are set, `%00111100`. The first byte at `$2000` must not have its bit 7 set.
+      - check: across
+        text: >-
+          The ball is 8 pixels wide at the left of the grid. The first byte of row 3 is at `$2009`,
+          and its bits 7 and 0 are the pixels in columns 0 and 7.
+      - check: drawn
+        text: >-
+          Each of the rows 0 to 7 has pixels in its first byte only, columns 0 to 7. A pixel further
+          right goes into the row's second or third byte: click it again to clear it.
       - check: below
         text: >-
           Draw the ball in rows 0 to 7 of the grid only, at the top. If something is drawn lower
