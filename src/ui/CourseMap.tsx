@@ -249,8 +249,8 @@ export function CourseMap({ lessons, progress }: { lessons: Lesson[]; progress: 
   const modules = moduleViews(lessons, progress);
   const ops = instructionCoverage(lessons, progress, MNEMONICS);
   const met = ops.filter((o) => o.coverage !== 'not-yet').length;
+  const untaught = ops.filter((o) => !o.lesson);
   const landmarks = landmarkCoverage(lessons, progress);
-  const written = modules.filter((m) => m.status !== 'unwritten').length;
 
   return (
     <main className="map">
@@ -261,10 +261,7 @@ export function CourseMap({ lessons, progress }: { lessons: Lesson[]; progress: 
         <p className="intro">
           Eleven modules and a Pong milestone. Every module ends in something you can see or hear on
           the machine, and from module 5 on each project is a piece of the final game.{' '}
-          <span className="dim">
-            {lessons.length} lessons in {written} modules are written so far; the others are marked
-            “not yet written”.
-          </span>
+          <span className="dim">{lessons.length} lessons.</span>
         </p>
         {next && (
           <p>
@@ -291,7 +288,11 @@ export function CourseMap({ lessons, progress }: { lessons: Lesson[]; progress: 
               role="listitem"
               className={o.coverage}
               data-op={o.item}
-              title={`${o.item}: ${COVERAGE_TITLE[o.coverage]}${o.lesson ? ` (lesson ${o.lesson.id})` : ''}`}
+              title={
+                o.lesson
+                  ? `${o.item}: ${COVERAGE_TITLE[o.coverage]} (lesson ${o.lesson.id})`
+                  : `${o.item}: not in the course; see the Reference tab`
+              }
             >
               {o.item.toUpperCase()}
             </span>
@@ -314,6 +315,10 @@ export function CourseMap({ lessons, progress }: { lessons: Lesson[]; progress: 
         <p className="dim small rule">
           Introduced: you completed the lesson that teaches it. Fluent: you answered every review
           question of that lesson right twice in a row.
+          {untaught.length > 0 &&
+            ` The course does without ${untaught.length} of them (${untaught
+              .map((o) => o.item.toUpperCase())
+              .join(', ')}); the Reference tab beside every lesson explains those.`}
         </p>
         <h2>Memory landmarks</h2>
         <div className="ops mem" role="list" aria-label="Memory landmarks">

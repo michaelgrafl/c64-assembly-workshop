@@ -35,6 +35,11 @@ For the browser smoke test, install Playwright's Chromium once, project-locally:
 | `npm run format`       | Format with Prettier (`format:check` only checks)   |
 | `npm run board`        | Print the ticket board from `tickets/`              |
 
+After a build, `node scripts/walk-lessons.mjs [out-dir]` works through every lesson in Chromium as a
+learner would (`WALK_ONLY=6.` walks one module), `node scripts/try-module-<n>.mjs` tries what the Run
+steps of a module promise, and `node scripts/measure-speed.mjs` checks that the C64 keeps full speed
+with every tool tab open.
+
 ## Layout
 
 ```
@@ -44,6 +49,7 @@ src/
   runtime/     boot and launch, the web worker that owns the machine, MachineClient
   checks/      check engine (pure TS)
   course/      lesson format, loader, progress, review queue (pure TS)
+  reference/   data of the Reference tab (pure TS)
   ui/          React: top bar, the three panes, course map
   main.tsx     browser entry point
 content/       lessons and reference solutions

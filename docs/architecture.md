@@ -20,8 +20,8 @@ suite can assemble every reference solution, run it in the real emulator and eva
 
 ## Interfaces
 
-These are drafts. The ticket that implements a module owns the final shape and must update this
-file when it changes it.
+The shapes as built, shortened. The types in the code are the truth; a ticket that changes an
+interface updates this file.
 
 ### Assembler (T-003)
 
@@ -381,8 +381,8 @@ The C64 pane is, top to bottom: the header (Speed, Keys), the screen, the transp
 Step, the debugger's moves, Frame, Reset), the breakpoint condition, the status line (with the
 paused note and "Show the beam" while paused), the registers and flags, a splitter, and then one tab
 strip with the open tool under it. Everything above the tab strip stays visible whichever tool is
-open. The tools are the Memory, Watch, Stack and Trace views and the game tools to come (raster view,
-sprites, character set, SID). Tabs wrap to a second row when the pane is narrow; none is hidden.
+open. The tools are the Memory, Watch, Stack and Trace views and the game tools Raster, Sprites,
+Characters and SID. Tabs wrap to a second row when the pane is narrow; none is hidden.
 The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
 pane cannot show falls back to the first tab.
 
@@ -453,7 +453,10 @@ How a tool gets machine data, and why a closed tool costs the worker nothing:
   a key prefixed by the tool's id, so it is kept when the tab closes; work they must not lose
   (drawings) goes in progress or localStorage.
 
-Four tools added in parallel touch disjoint files apart from one line each in `TOOLS`.
+Tools touch disjoint files apart from one line each in `TOOLS`.
+
+`node scripts/measure-speed.mjs` (after a build) runs Breakout with each tab open in turn and fails
+when one brings the C64 below 99 % of its speed.
 
 **The first real tool: the sprite editor (T-074), as a pattern for the next ones.**
 `src/ui/tools/sprites/`: `model.ts` (pure: the data, its edits, the 64tass source it generates and

@@ -94,9 +94,9 @@ describe('Reference tab', () => {
     expect(chip.textContent).toBe('3.1');
     expect(chip.getAttribute('aria-label')).toBe('Comes in lesson 3.1, Adding with carry');
     expect(chip.getAttribute('href')).toBe('#/lesson/3.1');
-    // No lesson introduces bit yet.
+    // No lesson introduces bit.
     expect(item('bit')!.className).toContain('notyet');
-    expect(within(item('bit')!).getByText('later')).toBeTruthy();
+    expect(within(item('bit')!).getByText('extra')).toBeTruthy();
     // Memory: $D020 comes in 0.3, not opened.
     expect(item('$d020')!.className).toContain('notyet');
     expect(within(item('$d020')!).getByRole('link').getAttribute('href')).toBe('#/lesson/0.3');

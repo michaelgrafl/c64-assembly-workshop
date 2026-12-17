@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { MNEMONICS } from '../assembler';
 import { loadCourse } from './content';
+import { instructionCoverage, landmarkCoverage } from './map';
 import { answerText } from './questions';
 import { EXERCISE_STEPS, type Lesson } from './lesson';
 import {
@@ -48,6 +50,14 @@ function completed(...ls: Lesson[]): Progress {
       if (l.exercises[s])
         lp.exercises[s] = { ...emptyExerciseProgress(), attempts: 1, passed: true };
     }
+    // A project is complete when every milestone's tests have passed (T-073).
+    if (l.project)
+      lp.milestones = Object.fromEntries(
+        l.project.milestones.map((m) => [
+          m.id,
+          { ...emptyExerciseProgress(), attempts: 1, passed: true },
+        ]),
+      );
     // Complete also means every quiz question settled (T-021): answered right the first time.
     lp.quiz = Object.fromEntries(
       Object.values(l.quiz)
@@ -103,6 +113,27 @@ describe('Leitner boxes', () => {
 });
 
 describe('the queue', () => {
+  it('asks about every module once the course is complete', () => {
+    const due = dueItems(lessons, completed(...lessons), at('2026-12-12'));
+    expect([...new Set(due.map((i) => i.lesson.module))]).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ]);
+    expect(new Set(due.map((i) => i.lesson.id)).size).toBe(
+      lessons.filter((l) => l.review.length > 0).length,
+    );
+  });
+
+  it('covers every landmark, and every instruction but eleven the course does without', () => {
+    const p = completed(...lessons);
+    const open = (c: { coverage: string }) => c.coverage === 'not-yet';
+    expect(landmarkCoverage(lessons, p).filter(open)).toEqual([]);
+    expect(
+      instructionCoverage(lessons, p, MNEMONICS)
+        .filter(open)
+        .map((c) => c.item),
+    ).toEqual(['bit', 'bmi', 'bpl', 'brk', 'bvc', 'bvs', 'clv', 'nop', 'rti', 'tsx', 'txs']);
+  });
+
   it('is empty until a lesson is complete; then its whole review bank is due', () => {
     expect(reviewItems(lessons, emptyProgress())).toEqual([]);
     const started = emptyProgress();
