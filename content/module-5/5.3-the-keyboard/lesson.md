@@ -145,6 +145,17 @@ exercises:
             range: $c000
             equals: 0
             every: 24-25
+      - id: right-wall
+        title: With X held all the time
+        input:
+          - { frames: 1-, keys: x }
+        checks:
+          - id: right-wall-stops
+            title: The ball stops at the right edge
+            kind: memory
+            range: $c000
+            equals: 39
+            every: 24-25
       - id: still
         title: With no key held
         checks:
@@ -171,6 +182,9 @@ exercises:
       - check: wall-stops
         text: >-
           Before `dex`, `cpx #0` and `beq` past it, as in lesson 5.2.
+      - check: right-wall-stops
+        text: >-
+          Before `inx`, `cpx #39` and `beq` past it, as in lesson 5.2.
 
 quiz:
   recall:

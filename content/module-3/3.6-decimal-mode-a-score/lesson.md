@@ -199,9 +199,8 @@ Three rules:
 - **Trust C, not Z.** The C64's processor, the 6510, works like the original 6502 here: it sets
   Z from the binary sum, not the decimal one. `$99` + `$01` gives A = `$00` with Z clear. C is
   right.
-- **Switch it off with `cld` straight after the sum.** The 6502 never clears D by itself, not even
-  when an interrupt arrives. If a
-  program returns to BASIC with D set, BASIC's own sums go wrong: `PRINT 9+1` then answers
+- **Switch it off with `cld` straight after the sum.** The 6502 never clears D by itself. If a program
+  returns to BASIC with D set, BASIC's own sums go wrong: `PRINT 9+1` then answers
   `?OVERFLOW  ERROR`.
 
 ### Printing a BCD byte

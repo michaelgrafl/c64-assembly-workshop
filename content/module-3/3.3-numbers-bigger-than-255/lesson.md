@@ -54,7 +54,7 @@ exercises:
         frames: 1
     hints:
       - >-
-        Four changes: the two bytes you start from (`$18` and `$05`), `sec` instead of `clc`, and
+        Five changes: the two bytes you start from (`$18` and `$05`), `sec` instead of `clc`, and
         `sbc` instead of `adc`, twice.
       - check: low
         text: >-
@@ -90,7 +90,7 @@ exercises:
       - check: high
         text: >-
           If `$FC` is still `$04`, the carry never reached the high byte. Every pass needs both
-          halves: '`clc`, low byte `adc #40`, then high byte `adc #0`.'
+          halves: `clc`, the low byte with `adc #40`, then the high byte with `adc #0`.
       - check: low
         text: >-
           Put a breakpoint on `dex` and press **Assemble & run**. Each stop is one pass. With `$FB`

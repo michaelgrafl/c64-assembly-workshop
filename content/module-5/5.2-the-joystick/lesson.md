@@ -149,6 +149,17 @@ exercises:
             range: $c001
             equals: 0
             every: 18-25
+      - id: bottom
+        title: With the joystick held down all the time
+        input:
+          - { frames: 1-, joy2: down }
+        checks:
+          - id: bottom-stops
+            title: The ball stops at row 24
+            kind: memory
+            range: $c001
+            equals: 24
+            every: 18-25
       - id: left
         title: With the joystick held left for 5 frames
         input:
@@ -183,6 +194,9 @@ exercises:
         text: >-
           Before `dey`, compare Y with 0 (`cpy #0`) and jump over the `dey` when it is equal, as the
           program does for X.
+      - check: bottom-stops
+        text: >-
+          Before `iny`, `cpy #24` and `beq` past it. Row 24 is the last row of the screen.
 
   make:
     starter: fire.asm

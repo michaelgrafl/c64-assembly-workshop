@@ -276,9 +276,9 @@ line and the ball skips a frame. `sei` at the start turns the interrupt off.
 
 ### A byte with a name
 
-The ball's column is a value the program keeps from frame to frame. Zero page is full: `plot`
-uses `$02` and `$FB`–`$FD`. The free RAM at `$C000` has room, and a line at the top gives the byte
-a name:
+The ball's column is a value the program keeps from frame to frame. Zero page is nearly full: `plot`
+uses `$02` and `$FB`–`$FD`, which leaves one free byte, `$FE`. The free RAM at `$C000` has room, and
+a line at the top gives the byte a name:
 
 ```
 col = $c000

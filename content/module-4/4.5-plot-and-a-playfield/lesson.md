@@ -246,8 +246,8 @@ From lessons 4.2 and 4.4.
 
 ### One routine for every character
 
-Everything that appears on the screen from now on, a paddle, a ball, a brick, is a character in
-some row and column. `plot` puts it there:
+A wall, a paddle, a ball: in the next lessons each of them is drawn with characters, every one in
+some row and column. `plot` puts a character there:
 
 ```
 ; plot: put a character on

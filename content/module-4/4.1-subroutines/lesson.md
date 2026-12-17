@@ -155,7 +155,7 @@ From lessons 3.6 and 2.5.
 
 ### Write it once, call it twice
 
-In lesson 3.6 you printed three score bytes, each with the same nine instructions: written out
+In lesson 3.6 you printed three score bytes, each with the same eleven instructions: written out
 three times, or wrapped in a loop. A **subroutine** is a piece of program with a label in front and
 `rts` at the end. You write it once and run it wherever you need it with `jsr` (**j**ump to
 **s**ub**r**outine):
