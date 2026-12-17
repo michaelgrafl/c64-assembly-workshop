@@ -87,7 +87,7 @@ with `+logcolorize`. T-088's Log says how Breakout was driven in it.
 - **Three decisions were made by the orchestrator as defaults and never confirmed:** the stack
   (ADR-0005), our own assembler with 64tass syntax (ADR-0006), and original ROMs fetched locally
   (ADR-0007). ADR-0008 to 0016 were accepted by the orchestrator on subagent proposals.
-- **Old worktrees:** 19 worktrees and their merged `t3/*` branches under
+- **Old worktrees:** about 40 worktrees and their merged `t3/*` branches under
   `~/.t3/worktrees/c64programming-course/` have not been cleaned up. Every branch is merged into
   `main`. Ask the owner before deleting them.
 

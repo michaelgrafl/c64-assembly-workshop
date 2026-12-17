@@ -178,7 +178,8 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, readVic, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
-// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109).
+// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109); the tools:
+// recordFrames, lastFrame, currentFrame, recordSid, sid.
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
 // setBreakpoints { addrs, when? }: when = { register, op, value } (condition.ts, T-040, ADR-0017).
 
@@ -212,7 +213,8 @@ export type CheckSpec = { id: string; title: string } & (
   | { kind: 'returns'; frames: number }
   | { kind: 'cycles'; max: number }
   | { kind: 'uses' | 'avoids'; instruction: Mnemonic }
-  | { kind: 'within'; frames: number; condition: Condition });  // Condition: memory | unchanged | register | flag
+  | { kind: 'text' | 'count' | 'ink' | 'change' | 'sprite' | 'sprite-moves' | 'picture' | 'sid'; … }
+  | { kind: 'within'; frames: number; condition: Condition });  // Condition: any check of the machine's state
 
 export function bootToReady(machine: Machine): Uint8Array;     // cold start to READY., returns the snapshot
 export class ProgramRunner {
@@ -243,7 +245,7 @@ export function describeCheck(check: CheckSpec): string;        // `expected`, b
 Scripted runs (T-070, ADR-0018): a state check may carry `when: Timing` (`after` a frame, `every`
 frame of a range, `by` some frame of a range), a `change` condition compares a byte with the frame
 before, and `runChecks(..., runs?: ScriptedRun[])` runs the program once more per scripted run with
-its `InputHold`s (joysticks, keys) applied at frame boundaries (`RunHooks.input`). Results of a
+its `InputHold`s (joysticks, keys, bytes of memory: ADR-0025) applied at frame boundaries (`RunHooks.input`). Results of a
 run's checks carry `run` (its title); `CheckReport.runs` has each run's record.
 
 ### Course (T-004)

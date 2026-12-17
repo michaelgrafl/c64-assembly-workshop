@@ -41,7 +41,10 @@ files and memory map, what each milestone's tests look at. Multi-file reference 
     each, no missed frame. That run was before the level counter became decimal.
   - The exported `breakout.prg` was autostarted in VICE 3.9 (built under `.toolchain/vice`, headless
     I/O, no system packages): title, serve, bricks, lost balls and GAME OVER are right
-    (`docs/progress/T-088-vice.png`).
+    (`docs/progress/T-088-vice.png`). How it was driven: `x64sc +logcolorize -sounddev dummy
+    -controlport2device 37 -remotemonitor -remotemonitoraddress ip4://127.0.0.1:6519
+    -autostartprgmode 1 -autostart breakout.prg`, then in the monitor `jpdb 1 ef` (fire down on
+    port 2), `jpdb 1 ff` (up) and `scrsh "file.bmp" 0`.
   - Fixed on the way: a held fire button that restarted and served in one press; a ball stuck
     against a side wall after a paddle hit (walls now turn the ball only when it flies at them, and
     a test covers it).
