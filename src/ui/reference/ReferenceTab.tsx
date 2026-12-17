@@ -121,8 +121,8 @@ export function ReferenceTab({
 function LessonChip({ lesson, met }: { lesson: Lesson | null; met: boolean }) {
   if (!lesson) {
     return (
-      <span className="refchip later" title="No lesson introduces this yet">
-        later
+      <span className="refchip later" title="Not in the course">
+        extra
       </span>
     );
   }
@@ -229,7 +229,7 @@ function InstructionItem({
                 .
               </>
             ) : (
-              'No lesson introduces it yet.'
+              'The course does without it.'
             )}
           </p>
         </div>

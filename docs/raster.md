@@ -97,8 +97,7 @@ out in the worker with the tab closed and open and checks that open is not more 
 While the tab is open the tool fetches the last frame (19,656 bytes of tags plus events) about 10
 times a second, after the statuses the pane receives.
 
-## Not shown (yet)
+## While paused
 
-- While paused, the map shows the last whole frame, not the part of the current frame up to the
-  beam.
-- Sprite DMA is in "VIC-II" with the bad lines; the view does not tell them apart.
+The map shows the frame in progress up to the beam, and the frame before it below the beam, dimmed
+(T-124). The budget and the list of events are still the last whole frame's; a note says so.

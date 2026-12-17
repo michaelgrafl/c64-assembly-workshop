@@ -336,7 +336,8 @@ left wall, and so on, forever.
 Put a breakpoint on `turnx: sec` (line 79) and press **Assemble & run**. The C64 stops when the
 ball has reached the right wall. Type `$C010` into the address field above the memory view:
 `ballx` is `$48` (72) and `ballxh` `$01`, so X is 328. `dx` and `dxh` are `$02` and `$00`. Press
-**Out** to finish `bouncex`: they are `$FE` and `$FF`, −2. Press ▶: the next stop is at the left
+**Out**, which runs on to the end of a subroutine and stops after its `jsr`: `bouncex` is done, and
+they are `$FE` and `$FF`, −2. Press ▶: the next stop is at the left
 wall, with `ballx` `$20` (32) and `ballxh` `$00`. Remove the breakpoint and press ▶.
 
 Open the **Raster** tab: the list says "your code ran on lines 250–252", below the playfield, and

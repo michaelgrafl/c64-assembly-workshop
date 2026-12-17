@@ -88,7 +88,7 @@ exercises:
           60 fits into one byte, so `ballxh` becomes 0. `lda #<60` and `lda #>60` do that for
           you: the low byte of 60 is 60 and its high byte is 0.
       - check: yellow
-        text: Yellow is colour 7 (lesson 1.2).
+        text: Yellow is colour 7 (lesson 0.3).
 
   make:
     starter: trail.asm

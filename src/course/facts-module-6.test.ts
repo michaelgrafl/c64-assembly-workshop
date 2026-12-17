@@ -362,6 +362,17 @@ describe('velocity: minus in a byte (lesson 6.3)', () => {
     expect([r.lo, r.hi]).toEqual([0x2a, 0x01]);
   });
 
+  it('the Run ball goes behind the right border and comes back at the bottom left', () => {
+    const fly = lessonFile('6.3', 'fly.asm');
+    const whites = (frame: number) => box(run(fly, frame, '6.3').picture, 1);
+    expect(whites(120).n).toBe(BALL_PIXELS); // X 336, the last place where all of it shows
+    expect(whites(140).n).toBe(0);
+    expect(whites(220).n).toBe(0); // about two seconds (100 frames) out of sight
+    const back = whites(240); // after 237 moves: X 574 - 512 = 62, Y -17 + 256 = 239
+    expect(back.n).toBe(BALL_PIXELS);
+    expect([back.x0, back.line0]).toEqual([62 + 8, 239 + 1]);
+  });
+
   it('0 - v turns the velocity round: 2 <-> $FE, and $0002 <-> $FFFE in two bytes', () => {
     expect(calc('sec\nlda #0\nsbc #2')).toMatchObject({ a: 0xfe });
     expect(calc('sec\nlda #0\nsbc #$fe')).toMatchObject({ a: 2 });

@@ -205,7 +205,7 @@ introduces:
 
 ## Recall
 
-From lessons 5.1, 4.3 and 4.1.
+From lessons 5.1, 4.4 and 4.2.
 
 ## Learn
 

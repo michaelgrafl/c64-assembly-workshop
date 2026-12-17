@@ -196,7 +196,7 @@ The text area ends at X 343, and a byte stops at 255. So each sprite's X has a 9
 worth 256. The low 8 bits are in `$D000` (sprite 0), and the eight sprites' bit 8 share one
 register, `$D010`: bit 0 for sprite 0, bit 1 for sprite 1, and so on. X 300 is 256 + 44: `$D000`
 holds 44 and bit 0 of `$D010` is 1. Y needs no 9th bit: the last pixel row of the text area is
-Y 249.
+Y 249. (That is raster line 250: a sprite's top row is drawn on line Y + 1.)
 
 ### Two bytes for X
 

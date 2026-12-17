@@ -20,8 +20,8 @@ suite can assemble every reference solution, run it in the real emulator and eva
 
 ## Interfaces
 
-These are drafts. The ticket that implements a module owns the final shape and must update this
-file when it changes it.
+The shapes as built, shortened. The types in the code are the truth; a ticket that changes an
+interface updates this file.
 
 ### Assembler (T-003)
 
@@ -178,7 +178,8 @@ export function createWorkerClient(): { client: MachineClient; worker: Worker };
 // Commands: init, boot, reset, launch, loadPrg, run, pause, step, stepFrame, runFrames, setSpeed,
 // cpu, read, readRam, readColorRam, readVic, write, snapshot, restore, setBreakpoints, typeText,
 // keyDown, keyUp, releaseKeys, setJoystick, watch, setAudio, refresh; debugger (T-006): setSource,
-// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109).
+// stepInto, stepOver, runToSource, stepBack, trace; runToReturn (T-041); stepOut (T-109); the tools:
+// recordFrames, lastFrame, currentFrame, recordSid, sid.
 // launch { prg, plan, start?: { entry, pause? } }: follow the program; pause at its entry (T-041).
 // setBreakpoints { addrs, when? }: when = { register, op, value } (condition.ts, T-040, ADR-0017).
 
@@ -212,7 +213,8 @@ export type CheckSpec = { id: string; title: string } & (
   | { kind: 'returns'; frames: number }
   | { kind: 'cycles'; max: number }
   | { kind: 'uses' | 'avoids'; instruction: Mnemonic }
-  | { kind: 'within'; frames: number; condition: Condition });  // Condition: memory | unchanged | register | flag
+  | { kind: 'text' | 'count' | 'ink' | 'change' | 'sprite' | 'sprite-moves' | 'picture' | 'sid'; … }
+  | { kind: 'within'; frames: number; condition: Condition });  // Condition: any check of the machine's state
 
 export function bootToReady(machine: Machine): Uint8Array;     // cold start to READY., returns the snapshot
 export class ProgramRunner {
@@ -243,7 +245,7 @@ export function describeCheck(check: CheckSpec): string;        // `expected`, b
 Scripted runs (T-070, ADR-0018): a state check may carry `when: Timing` (`after` a frame, `every`
 frame of a range, `by` some frame of a range), a `change` condition compares a byte with the frame
 before, and `runChecks(..., runs?: ScriptedRun[])` runs the program once more per scripted run with
-its `InputHold`s (joysticks, keys) applied at frame boundaries (`RunHooks.input`). Results of a
+its `InputHold`s (joysticks, keys, bytes of memory: ADR-0025) applied at frame boundaries (`RunHooks.input`). Results of a
 run's checks carry `run` (its title); `CheckReport.runs` has each run's record.
 
 ### Course (T-004)
@@ -381,8 +383,8 @@ The C64 pane is, top to bottom: the header (Speed, Keys), the screen, the transp
 Step, the debugger's moves, Frame, Reset), the breakpoint condition, the status line (with the
 paused note and "Show the beam" while paused), the registers and flags, a splitter, and then one tab
 strip with the open tool under it. Everything above the tab strip stays visible whichever tool is
-open. The tools are the Memory, Watch, Stack and Trace views and the game tools to come (raster view,
-sprites, character set, SID). Tabs wrap to a second row when the pane is narrow; none is hidden.
+open. The tools are the Memory, Watch, Stack and Trace views and the game tools Raster, Sprites,
+Characters and SID. Tabs wrap to a second row when the pane is narrow; none is hidden.
 The open tab is remembered in localStorage (`workbench.machineTool`); a remembered tool that this
 pane cannot show falls back to the first tab.
 
@@ -453,7 +455,10 @@ How a tool gets machine data, and why a closed tool costs the worker nothing:
   a key prefixed by the tool's id, so it is kept when the tab closes; work they must not lose
   (drawings) goes in progress or localStorage.
 
-Four tools added in parallel touch disjoint files apart from one line each in `TOOLS`.
+Tools touch disjoint files apart from one line each in `TOOLS`.
+
+`node scripts/measure-speed.mjs` (after a build) runs Breakout with each tab open in turn and fails
+when one brings the C64 below 99 % of its speed.
 
 **The first real tool: the sprite editor (T-074), as a pattern for the next ones.**
 `src/ui/tools/sprites/`: `model.ts` (pure: the data, its edits, the 64tass source it generates and

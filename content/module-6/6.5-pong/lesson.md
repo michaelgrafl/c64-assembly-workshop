@@ -53,7 +53,7 @@ project:
           data: $2040
           after: 20
         - id: court-vars
-          title: pady1 and pady2 hold 130, bally 138
+          title: pady1 and pady2 hold 130
           kind: memory
           range: $c000-$c001
           equals: [130, 130]
@@ -334,7 +334,7 @@ project:
           frames: 130
           checks:
             - id: lost-zero
-              title: The score starts as 0 and 0, white, in columns 17 and 22 of the top wall
+              title: The score starts as 0 and 0; your digit is in column 17 of the top wall
               kind: memory
               range: $0411
               equals: $30
@@ -346,9 +346,16 @@ project:
               equals: $30
               after: 5
             - id: lost-white
-              title: Both digits are white
+              title: Your digit is white
               kind: memory
               range: $d811
+              mask: $0f
+              equals: 1
+              after: 5
+            - id: lost-white-right
+              title: The computer's digit is white
+              kind: memory
+              range: $d816
               mask: $0f
               equals: 1
               after: 5
@@ -439,9 +446,8 @@ project:
               after: 245
             - id: end-white
               title: It is white
-              kind: memory
-              range: $d9ef
-              mask: $0f
+              kind: ink
+              range: $05ef-$05f7
               equals: 1
               after: 245
             - id: end-ball
@@ -450,8 +456,14 @@ project:
               sprite: 0
               on: false
               after: 245
+            - id: end-paddle-left
+              title: Your paddle is still on
+              kind: sprite
+              sprite: 1
+              on: true
+              after: 245
             - id: end-paddles
-              title: The paddles are still on
+              title: The computer's paddle is still on
               kind: sprite
               sprite: 2
               on: true

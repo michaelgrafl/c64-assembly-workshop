@@ -244,7 +244,7 @@ review:
 
 ## Recall
 
-From lessons 7.2, 3.6 and 5.1.
+From lessons 7.2 and 3.6.
 
 ## Learn
 

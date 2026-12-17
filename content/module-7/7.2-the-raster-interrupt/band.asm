@@ -10,7 +10,7 @@
         lda #>split
         sta $0315
         lda #130
-        sta $d012       ; interrupt at line 100 (its low 8 bits)
+        sta $d012       ; interrupt at line 130 (its low 8 bits)
         lda $d011
         and #%01111111
         sta $d011       ; bit 8 of the line: 0
@@ -24,8 +24,8 @@
 split:  lda #%00000001
         sta $d019       ; tell the VIC-II: seen
         lda $d012       ; which line is this?
-        cmp #150
-        bcs lower       ; 150 or more: the interrupt at line 170
+        cmp #140
+        bcs lower       ; 140 or more: the interrupt at line 170
         lda #5          ; line 130: green from here on
         sta $d020
         sta $d021
@@ -37,5 +37,5 @@ lower:  lda #14         ; line 170: light blue border
         lda #6          ; and blue screen from here on
         sta $d021
         lda #130
-        sta $d012       ; the next interrupt: line 100
+        sta $d012       ; the next interrupt: line 130
         jmp $ea31       ; once a frame: the KERNAL's handler

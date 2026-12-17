@@ -12,7 +12,11 @@ Three panes, as in `design/screenshots/`:
 1. **Course**: the lesson text, a step bar, predictions, checks, hints, notes.
 2. **Editor**: assembly source, an "Assemble & run" button, assembler output.
 3. **C64**: the emulator screen, transport controls (run, pause, step, step back, reset),
-   registers and flags, and a memory / watch / stack view. Later: sprite editor, raster view.
+   registers and flags, and one tool at a time under them: memory, watch, stack, execution trace,
+   raster view with the frame budget, sprite editor, character-set editor, SID view.
+
+The course pane also has a **Reference** tab (instructions and memory landmarks), and the finished
+program can be exported as a `.prg` file.
 
 Plus a **course map** page with module progress, a review queue, and a map of which instructions and
 memory addresses the learner has met.
@@ -61,10 +65,12 @@ a "Copy for AI chat" button.
 | 9 | SID voices, ADSR, a small effects driver | Bounce and break sounds |
 | 10 | Capstone: Breakout | `breakout.prg` that runs on a real C64 |
 
-About 42 lessons. Lessons, checks, hints and reference solutions are all written up front, and every
+45 lessons, two of them projects (Pong and Breakout: a brief and milestones with tests instead of
+steps, ADR-0021). Lessons, checks, hints and reference solutions are all written up front, and every
 reference solution is run against its own checks in the emulator as an automated test.
 
-## Build order
+## State
 
-First slice: emulator, assembler, checks, workbench UI and modules 0–2, end to end. Then the
-debugger extras, the remaining modules, and the game tools (sprite editor, raster view, SID).
+Everything above is built. It was built in slices: emulator, assembler, checks, workbench and modules
+0–2 first; then the debugger extras; then the remaining modules, each after the tools it needs.
+`HANDOFF.md` lists what nobody has verified yet.

@@ -3,7 +3,7 @@
 // memory landmark. Opcodes, modes and sizes come from the assembler, cycles and flags from
 // timing.ts; nothing here repeats them.
 //
-// Sources for the instructions no lesson introduces yet (bit, bmi, bpl, brk, bvc, bvs, cli, clv,
+// Sources for the instructions no lesson introduces (bit, bmi, bpl, brk, bvc, bvs, clv,
 // nop, rti, tsx, txs): masswerk.at, "6502 Instruction Set" (the same page as timing.ts). What they
 // do to the flags is measured in timing.test.ts; `brk` going through the vector at $FFFE in
 // text.test.ts.
@@ -321,8 +321,7 @@ export function modeSyntax(m: Mnemonic, mode: Mode): string {
 
 /**
  * One line per memory landmark (`LANDMARKS` in src/course/modules.ts), in the words of the lesson
- * that introduces it. Landmarks no lesson introduces yet get a line that only restates what
- * modules.ts says (and checks) about them. A landmark missing here shows its name alone.
+ * that introduces it. A landmark missing here shows its name alone.
  */
 export const LANDMARK_TEXT: Record<number, string> = {
   0x0810: 'Where the course’s programs start (`* = $0810`): the CPU reads your bytes from here on.',
