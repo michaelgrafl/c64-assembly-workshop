@@ -231,7 +231,7 @@ review:
 
 ## Recall
 
-From lessons 2.1, 4.3 and 4.4.
+From lessons 1.3, 4.3 and 4.4.
 
 ## Learn
 
