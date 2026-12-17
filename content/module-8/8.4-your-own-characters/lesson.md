@@ -144,8 +144,8 @@ exercises:
         corners move up one row.
       - check: flat
         text: >-
-          Left end: rows 1 to 5 full, row 6 `%01111111`, rows 7 and 8 `%00000000`. Middle: six
-          full rows, two empty ones. Right end: row 6 `%11111100`, then two empty rows.
+          Left end: rows 1 to 5 stay, row 6 `%01111111`, rows 7 and 8 `%00000000`. Middle: six
+          full rows, two empty ones. Right end: rows 1 to 5 stay, row 6 `%11111100`, then two empty rows.
 
   make:
     starter: paddle.asm
@@ -270,7 +270,7 @@ review:
 
 ## Recall
 
-From lessons 2.1 and 6.1.
+From lessons 1.3, 3.5 and 6.1.
 
 ## Learn
 

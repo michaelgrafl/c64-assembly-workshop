@@ -24,7 +24,7 @@ exercises:
     frames: 20
     checks:
       - id: above
-        title: Above line 100 the border is light blue and the screen blue
+        title: Above line 100 the border is light blue
         kind: picture
         line: 60
         equals: 14
@@ -106,17 +106,16 @@ exercises:
         equals: 6
     hints:
       - >-
-        Five numbers change: the first line (in the setup), the two lines the handler asks for
-        next, the line it compares with, and the colour.
+        Four numbers change: the first line (in the setup), the two lines the handler asks for
+        next, and the colour. `cmp #140` can stay: 130 is below 140, and 170 is above it.
       - check: green
         text: >-
           The setup stores the first line in `$D012`: 130. In the handler, the upper part stores
           5 (green) in `$D020` and `$D021` and asks for line 170.
       - check: after
         text: >-
-          The handler tells its two interrupts apart with `cmp #140`. Lines 130 and 170 are
-          on either side of 150, not of 140: change the number, or line 170 will be taken for
-          the upper one.
+          The light blue comes back at the second interrupt. The upper part of the handler must
+          ask for line 170 as the next interrupt, not 180.
       - check: old
         text: >-
           The lower part must ask for line 130 as the next interrupt, not 100.
@@ -338,8 +337,9 @@ Put a breakpoint on `lda $d012` (line 26) and press **Assemble & run**. The C64 
 handler; press **Step** once and A holds the line, `$64` (100) or `$B4` (180), or one more. Press
 ▶: the next stop is the other interrupt of the frame. Remove the breakpoint and press ▶.
 
-Now turn the first two lines of the handler into comments, `;lda #%00000001` and `;sta $d019`,
-and press **Assemble & run**. The red starts at the top of the picture now, and nothing you type
+Now turn the first two instructions of the handler into comments: type a `;` between `split:` and
+`lda #%00000001` (the label must stay), and another before `sta $d019`. Press **Assemble & run**.
+The red starts at the top of the picture now, and nothing you type
 on the C64 appears: the handler runs without end, at every line, and BASIC gets no time. Take the
 two semicolons out again.
 

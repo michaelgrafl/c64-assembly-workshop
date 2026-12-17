@@ -175,6 +175,12 @@ exercises:
             range: $0413
             equals: $33
             after: 8
+          - id: digit-white
+            title: The digit is white
+            kind: memory
+            range: $d813
+            equals: 1
+            after: 8
           - id: moved
             title: The paddle moves to column 32
             kind: memory
@@ -269,6 +275,8 @@ exercises:
           `showlives`: white into `$02`, `lda lives`, `clc`, `adc #$30` for the digit's screen
           code, column 19 in X, row 0 in Y, `jsr plot`. Call it in `newgame` after `sta lives`,
           and at `miss` after `dec lives`.
+      - check: digit-white
+        text: '`plot` takes the colour from `$02`: store 1 there before the `jsr plot`.'
       - check: over
         text: >-
           When the timer of state 2 runs out, look at `lives` before serving: `lda lives`,

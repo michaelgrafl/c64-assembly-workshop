@@ -508,7 +508,8 @@ project:
         column 7, BALLS from column 17 with one digit in column 23. A brick is worth 10 points on
         row 9, 20 on row 8, up to 50 on row 5. Keep the score in decimal in three bytes. A game
         has three balls. When the last one is lost, `state` becomes 2, the ball's sprite goes off
-        and GAME OVER stands on row 12 from column 15. Pressing fire then starts a new game.
+        and GAME OVER stands on row 12 from column 15. Pressing fire then starts a new game. Its
+        first ball waits on the paddle until fire is let go and pressed again.
       checks:
         - id: status-score
           title: The status line says SCORE 000000
@@ -845,10 +846,10 @@ project:
       description: |
         A game starts with two white lines on the playfield: BREAKOUT on row 11 from column 16,
         PRESS FIRE on row 13 from column 15. They go when fire serves the ball. The status line
-        says LEVEL from column 30, with the level's last digit in column 36. When the last brick is gone,
-        `level` counts up, the next wall is drawn and the ball waits on the paddle again. Odd
-        levels have the first wall, even levels the second. From level 2 on, the ball is served
-        with `dy` −3.
+        says LEVEL from column 30, with the level's last digit in column 36. When the last brick
+        is gone, `level` counts up, the next wall is drawn and the ball waits on the paddle again.
+        Odd levels have the first wall, even levels the second. From level 2 on, the ball is
+        served with `dy` −3.
       checks:
         - id: title-name
           title: BREAKOUT is on row 11, from column 16
@@ -1067,6 +1068,8 @@ Click the C64 screen to play: the arrow keys are the joystick, SPACE or Ctrl is 
   wall: a ball that falls past the paddle is lost.
 - A brick that is hit goes away and gives points.
 - You have three balls. After the last one the game is over, and fire starts a new one.
+- One press of fire does one thing. The press that starts a new game does not also serve its
+  first ball: that takes a new press.
 - When all bricks are gone, the next level begins, with another wall and a faster ball.
 
 ## The screen
