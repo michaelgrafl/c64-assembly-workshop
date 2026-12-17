@@ -13,7 +13,7 @@ owner (Michael, the only user) ends up writing Breakout. Read `AGENTS.md` first,
 
 **The application is finished as designed:** 45 lessons in modules 0 to 10, two of them projects (Pong,
 6.5, and Breakout, 10.1), and every tool in `docs/design.md`. `node scripts/board.mjs` prints the
-tickets. Open: T-138 (a person listens to the sound), and whatever T-089 filed.
+tickets. Open: only T-138 (a person listens to the sound).
 
 The report of the final pass is in the Log of `tickets/T-089-*.md`: what was checked, how, and what
 was not.
@@ -22,7 +22,9 @@ was not.
 questions, the orchestrator makes all decisions.** This never covered destructive or outward-facing
 actions (deleting the old worktrees, pushing, publishing a build): those wait for the owner.
 
-@@CHECKS@@
+Last full check run, 2026-12-17, before the merge of T-089: 1995 tests in 89 files, lint, typecheck,
+format, build and the browser smoke test pass; 45 lessons walked with 0 notes; the C64 stays at 100 %
+speed with every tool tab open (`node scripts/measure-speed.mjs`).
 
 ## How the work is run
 
@@ -40,7 +42,7 @@ actions (deleting the old worktrees, pushing, publishing a build): those wait fo
 ### Lessons learned
 
 - **Parallel subagents pick the same ticket and ADR numbers.** Give each a range in the brief
-  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-161, ADR-0026.
+  ("new tickets use T-060 to T-069"). Next free numbers: tickets from T-151, ADR-0026.
 - **Branches cut early conflict badly later.** When a merge has real conflicts in shared UI files
   (`src/ui/Workbench.tsx`, `src/ui/panes/CoursePane.tsx`, `scripts/smoke-browser.mjs`,
   `src/ui/styles/app.css`), delegate an "integrate branch X onto main" task: it needs a browser run
