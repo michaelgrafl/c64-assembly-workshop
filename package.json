@@ -1,6 +1,8 @@
 {
   "name": "c64-assembly-workshop",
   "private": true,
+  "license": "MIT",
+  "description": "Learn C64 6502 assembly in the browser: a course, an editor and a real C64 emulator side by side",
   "version": "0.0.0",
   "type": "module",
   "scripts": {
