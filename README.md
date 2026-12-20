@@ -27,10 +27,14 @@ There is no backend and no account: progress stays in your browser and can be ex
 There is no AI in the app either. Feedback comes from the checks, and a "Copy for AI chat" button
 puts your code and the machine's state on the clipboard if you want to ask one yourself.
 
-More pictures: [the course map](docs/progress/T-009-map.png),
-[the sprite editor](docs/progress/T-074-draw.png),
-[the raster view](docs/progress/T-076-raster-interrupt.png),
-[Pong](docs/progress/T-084-pong-play.png).
+## Pictures
+
+|                                                                                                                            |                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [![A lesson with the raster view](docs/readme/lesson-raster.png)](docs/readme/lesson-raster.png)                           | [![The debugger, paused on a line](docs/readme/debugger.png)](docs/readme/debugger.png)                                        |
+| **A lesson.** The raster interrupt of lesson 7.2 splits the screen; the Raster tab shows where in the frame your code ran. | **The debugger.** Paused on a line, with what the next instruction will do, step back, and the registers and memory beside it. |
+| [![Pong with the sprite view](docs/readme/pong-sprites.png)](docs/readme/pong-sprites.png)                                 | [![The course map](docs/progress/T-009-map.png)](docs/progress/T-009-map.png)                                                  |
+| **Pong,** the first whole game, with the sprite tool showing the machine's eight sprites.                                  | **The course map:** modules, the review queue, and the instructions and addresses you have met.                                |
 
 ## Run it
 
