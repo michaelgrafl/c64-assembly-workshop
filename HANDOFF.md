@@ -1,6 +1,6 @@
 # Handoff
 
-State of the project as of 2026-12-17, for whoever picks it up next. Update this file when the state
+State of the project as of 2026-12-20, for whoever picks it up next. Update this file when the state
 changes; delete sections that stop being true.
 
 ## What this is
@@ -18,9 +18,15 @@ tickets. Open: only T-138 (a person listens to the sound).
 The report of the final pass is in the Log of `tickets/T-089-*.md`: what was checked, how, and what
 was not.
 
+**Published on 2026-12-20** at the owner's request: `main` is on GitHub as the public repository
+`michaelgrafl/c64-assembly-workshop` (remote `origin`, over SSH), under the MIT licence, with a README
+written for visitors (T-151). The old worktrees and their merged `t3/*` branches were deleted the same
+day. `gh` on this machine has no working login (its token is in a locked keyring), so repository
+settings are changed from the owner's own machine. There is no CI: the tests need the ROMs.
+
 **The owner said on 2026-12-12: keep going until the application is finished, no further
 questions, the orchestrator makes all decisions.** This never covered destructive or outward-facing
-actions (deleting the old worktrees, pushing, publishing a build): those wait for the owner.
+actions (pushing, publishing a build): those wait for the owner, each time.
 
 Last full check run, 2026-12-17, before the merge of T-089: 1995 tests in 89 files, lint, typecheck,
 format, build and the browser smoke test pass; 45 lessons walked with 0 notes; the C64 stays at 100 %
@@ -89,9 +95,6 @@ with `+logcolorize`. T-088's Log says how Breakout was driven in it.
 - **Three decisions were made by the orchestrator as defaults and never confirmed:** the stack
   (ADR-0005), our own assembler with 64tass syntax (ADR-0006), and original ROMs fetched locally
   (ADR-0007). ADR-0008 to 0016 were accepted by the orchestrator on subagent proposals.
-- **Old worktrees:** about 40 worktrees and their merged `t3/*` branches under
-  `~/.t3/worktrees/c64programming-course/` have not been cleaned up. Every branch is merged into
-  `main`. Ask the owner before deleting them.
 
 ## Things not verified
 
