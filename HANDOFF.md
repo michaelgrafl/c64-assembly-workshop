@@ -21,8 +21,7 @@ was not.
 **Published on 2026-12-20** at the owner's request: `main` is on GitHub as the public repository
 `michaelgrafl/c64-assembly-workshop` (remote `origin`, over SSH), under the MIT licence, with a README
 written for visitors (T-151). The old worktrees and their merged `t3/*` branches were deleted the same
-day. `gh` on this machine has no working login (its token is in a locked keyring), so repository
-settings are changed from the owner's own machine. There is no CI: the tests need the ROMs.
+day. `gh` on this machine is logged in with its token in `~/.config/gh/hosts.yml`. There is no CI: the tests need the ROMs.
 
 **The owner said on 2026-12-12: keep going until the application is finished, no further
 questions, the orchestrator makes all decisions.** This never covered destructive or outward-facing

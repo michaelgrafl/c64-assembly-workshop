@@ -29,7 +29,10 @@ README for visitors.
   the README, `license` and `description` in `package.json`. Removed 43 worktrees and 50 merged
   branches (all were ancestors of `main`; two worktrees held only an untracked early scaffold that
   `main` has). No CI workflow: the tests need the ROMs, which must not be downloaded into a public
-  build. Not done from this machine: the repository's description and topics (no `gh` login here).
+  build.
 - 2026-12-20 (orchestrator): fresh pictures for the README in `docs/readme/`, taken from the built
   app by `scripts/readme-screenshots.mjs`; the course map picture (`docs/progress/T-009-map.png`)
   retaken, since the old one showed modules as not yet written.
+- 2026-12-20 (orchestrator): the owner logged `gh` in on this machine. Created
+  `michaelgrafl/c64-assembly-workshop` (public, with a description and topics) and pushed `main`.
+  GitHub shows the MIT licence, and the README's pictures load.
